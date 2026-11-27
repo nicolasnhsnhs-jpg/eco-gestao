@@ -22,6 +22,7 @@ import {
   type TipoBebedouro,
 } from '../tipos/bebedouro'
 import { BotoesCodigo } from './ExecucaoPragas'
+import { ItemNaoRealizado } from './ItemNaoRealizado'
 
 type Props = {
   os: OsCompleta
@@ -155,6 +156,7 @@ function Bebedouro({
     limpo?: boolean | null
     filtro_trocado?: boolean | null
     observacao?: string | null
+    nao_realizado?: string | null
   }) => void
 }) {
   const [obs, setObs] = useState(bebedouro.observacao ?? '')
@@ -167,35 +169,48 @@ function Bebedouro({
         )}
       </p>
       <UltimaLimpeza data={bebedouro.ultima_limpeza} />
-      <div className="flex flex-wrap gap-x-6 gap-y-2">
-        <Pergunta texto="Limpo hoje? *">
-          <BotoesCodigo
-            opcoes={SIM_NAO}
-            valor={paraBotao(bebedouro.limpo)}
-            desabilitado={!aberta}
-            aoMudar={(v) => anotar({ limpo: doBotao(v) })}
-          />
-        </Pergunta>
-        <Pergunta texto="Trocou o filtro?">
-          <BotoesCodigo
-            opcoes={SIM_NAO}
-            valor={paraBotao(bebedouro.filtro_trocado)}
-            desabilitado={!aberta}
-            aoMudar={(v) => anotar({ filtro_trocado: doBotao(v) })}
-          />
-        </Pergunta>
-      </div>
-      <Input
-        aria-label={`Observação de ${bebedouro.area}`}
-        placeholder={bebedouro.limpo === false ? 'Motivo de não limpar' : 'Obs. (opcional)'}
-        disabled={!aberta}
-        value={obs}
-        onChange={(e) => setObs(e.target.value)}
-        onBlur={() => {
-          if (obs.trim() !== (bebedouro.observacao ?? ''))
-            anotar({ observacao: obs.trim() || null })
-        }}
+      {/* Não realizado / outra visita: grava "não limpo" (fica fora do certificado). */}
+      <ItemNaoRealizado
+        valor={bebedouro.nao_realizado}
+        observacao={bebedouro.observacao}
+        aberta={aberta}
+        aoMarcar={(v) => anotar({ nao_realizado: v, limpo: false, filtro_trocado: null })}
+        aoDesfazer={() => anotar({ nao_realizado: null, limpo: null })}
+        aoMudarMotivo={(m) => anotar({ observacao: m })}
       />
+      {!bebedouro.nao_realizado && (
+        <>
+          <div className="flex flex-wrap gap-x-6 gap-y-2">
+            <Pergunta texto="Limpo hoje? *">
+              <BotoesCodigo
+                opcoes={SIM_NAO}
+                valor={paraBotao(bebedouro.limpo)}
+                desabilitado={!aberta}
+                aoMudar={(v) => anotar({ limpo: doBotao(v) })}
+              />
+            </Pergunta>
+            <Pergunta texto="Trocou o filtro?">
+              <BotoesCodigo
+                opcoes={SIM_NAO}
+                valor={paraBotao(bebedouro.filtro_trocado)}
+                desabilitado={!aberta}
+                aoMudar={(v) => anotar({ filtro_trocado: doBotao(v) })}
+              />
+            </Pergunta>
+          </div>
+          <Input
+            aria-label={`Observação de ${bebedouro.area}`}
+            placeholder={bebedouro.limpo === false ? 'Motivo de não limpar' : 'Obs. (opcional)'}
+            disabled={!aberta}
+            value={obs}
+            onChange={(e) => setObs(e.target.value)}
+            onBlur={() => {
+              if (obs.trim() !== (bebedouro.observacao ?? ''))
+                anotar({ observacao: obs.trim() || null })
+            }}
+          />
+        </>
+      )}
     </div>
   )
 }

@@ -11,6 +11,7 @@ import {
   type RespostaSimNao,
   type TipoBebedouro,
 } from '../tipos/bebedouro'
+import { NAO_REALIZADO, type NaoRealizado } from '../tipos/arCondicionado'
 import type { EscritorPdf } from './pragasPdf'
 
 /** "Sim", "Não — motivo" ou "—". */
@@ -38,7 +39,13 @@ export function escreverBebedouro(w: EscritorPdf, os: OsCompleta, pontos: PontoO
         [
           b.codigo_filtro && `filtro ${b.codigo_filtro}`,
           `anterior ${b.ultima_limpeza ? formatarData(b.ultima_limpeza) : '—'}`,
-          b.limpo == null ? 'limpeza —' : b.limpo ? 'Ok!' : 'não limpo',
+          b.nao_realizado
+            ? (NAO_REALIZADO[b.nao_realizado as NaoRealizado] ?? 'não limpo')
+            : b.limpo == null
+              ? 'limpeza —'
+              : b.limpo
+                ? 'Ok!'
+                : 'não limpo',
           `troca de filtro: ${simNao(b.filtro_trocado)}`,
           b.observacao?.trim(),
         ]

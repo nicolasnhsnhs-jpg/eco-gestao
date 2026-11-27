@@ -24,6 +24,7 @@ import {
 } from './pragasPdf'
 import { escreverTelas } from './telasPdf'
 import { formatarM3, nomeResiduo, quantidadeValida, residuoDoChecklist } from '../tipos/residuo'
+import { NAO_REALIZADO, type NaoRealizado } from '../tipos/arCondicionado'
 
 /*
  * PDF da OS para enviar ao cliente e arquivar. Feito no navegador com pdf-lib
@@ -399,7 +400,13 @@ export async function gerarPdfOs(os: OsCompleta, arquivos: Arquivo[], pragas?: D
         r.area,
         [
           descreverReservatorio(r),
-          r.limpo == null ? 'limpeza —' : r.limpo ? 'limpo' : 'não limpo',
+          r.nao_realizado
+            ? (NAO_REALIZADO[r.nao_realizado as NaoRealizado] ?? 'não limpo')
+            : r.limpo == null
+              ? 'limpeza —'
+              : r.limpo
+                ? 'limpo'
+                : 'não limpo',
           ultimaLimpeza(r.ultima_limpeza).replace('Última limpeza', 'anterior'),
           r.observacao?.trim(),
         ]

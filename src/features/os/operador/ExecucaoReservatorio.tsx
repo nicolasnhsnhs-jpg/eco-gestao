@@ -10,6 +10,7 @@ import { descreverReservatorio } from '../EscopoReservatorio'
 import { useAnotarPontos, usePontosOs, type PontoOs } from '../pragasApi'
 import { Etapa, Pergunta, UltimaLimpeza } from './ExecucaoBebedouro'
 import { BotoesCodigo } from './ExecucaoPragas'
+import { ItemNaoRealizado } from './ItemNaoRealizado'
 
 type Props = {
   os: OsCompleta
@@ -75,7 +76,11 @@ function Reservatorio({
 }: {
   reservatorio: PontoOs
   aberta: boolean
-  anotar: (campos: { limpo?: boolean | null; observacao?: string | null }) => void
+  anotar: (campos: {
+    limpo?: boolean | null
+    observacao?: string | null
+    nao_realizado?: string | null
+  }) => void
 }) {
   const [obs, setObs] = useState(r.observacao ?? '')
   return (
@@ -84,24 +89,37 @@ function Reservatorio({
         {r.area} · {descreverReservatorio(r)}
       </p>
       <UltimaLimpeza data={r.ultima_limpeza} />
-      <Pergunta texto="Limpo hoje? *">
-        <BotoesCodigo
-          opcoes={SIM_NAO}
-          valor={r.limpo == null ? null : r.limpo ? 'sim' : 'nao'}
-          desabilitado={!aberta}
-          aoMudar={(v) => anotar({ limpo: v === null ? null : v === 'sim' })}
-        />
-      </Pergunta>
-      <Input
-        aria-label={`Observação de ${r.area}`}
-        placeholder={r.limpo === false ? 'Motivo de não limpar' : 'Obs. (opcional)'}
-        disabled={!aberta}
-        value={obs}
-        onChange={(e) => setObs(e.target.value)}
-        onBlur={() => {
-          if (obs.trim() !== (r.observacao ?? '')) anotar({ observacao: obs.trim() || null })
-        }}
+      {/* Não realizado / outra visita: grava "não limpo" (fica fora do certificado). */}
+      <ItemNaoRealizado
+        valor={r.nao_realizado}
+        observacao={r.observacao}
+        aberta={aberta}
+        aoMarcar={(v) => anotar({ nao_realizado: v, limpo: false })}
+        aoDesfazer={() => anotar({ nao_realizado: null, limpo: null })}
+        aoMudarMotivo={(m) => anotar({ observacao: m })}
       />
+      {!r.nao_realizado && (
+        <>
+          <Pergunta texto="Limpo hoje? *">
+            <BotoesCodigo
+              opcoes={SIM_NAO}
+              valor={r.limpo == null ? null : r.limpo ? 'sim' : 'nao'}
+              desabilitado={!aberta}
+              aoMudar={(v) => anotar({ limpo: v === null ? null : v === 'sim' })}
+            />
+          </Pergunta>
+          <Input
+            aria-label={`Observação de ${r.area}`}
+            placeholder={r.limpo === false ? 'Motivo de não limpar' : 'Obs. (opcional)'}
+            disabled={!aberta}
+            value={obs}
+            onChange={(e) => setObs(e.target.value)}
+            onBlur={() => {
+              if (obs.trim() !== (r.observacao ?? '')) anotar({ observacao: obs.trim() || null })
+            }}
+          />
+        </>
+      )}
     </div>
   )
 }
