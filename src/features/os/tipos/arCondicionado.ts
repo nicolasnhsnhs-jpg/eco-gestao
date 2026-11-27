@@ -40,14 +40,26 @@ export type ChecklistAr = { produto_ml?: number }
 /** Escopo (guardado no escopo da OS e do modelo). */
 export type EscopoAr = { produto?: string }
 
-/** Aparelho sem alguma das limpezas ou das fotos respondidas. */
+/**
+ * Item da OS que não foi feito nesta visita (ar-condicionado, coifa): as perguntas
+ * dele deixam de ser pedidas. O motivo vai na observação do item.
+ */
+export const NAO_REALIZADO = {
+  nao_realizado: 'Não realizado',
+  outra_visita: 'Fica para outra visita',
+} as const
+export type NaoRealizado = keyof typeof NAO_REALIZADO
+
+/** Aparelho sem alguma das limpezas ou das fotos respondidas (e não marcado como não feito). */
 export function aparelhoIncompleto(p: {
+  nao_realizado?: string | null
   limpeza_serpentina?: string | null
   limpeza_gabinete?: string | null
   limpeza_dreno?: string | null
   foto_etiqueta?: boolean | null
   fotos_limpeza?: boolean | null
 }) {
+  if (p.nao_realizado) return false
   return (
     p.limpeza_serpentina == null ||
     p.limpeza_gabinete == null ||

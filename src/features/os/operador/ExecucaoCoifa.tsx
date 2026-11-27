@@ -24,6 +24,7 @@ import {
   type RespostaSimNao,
 } from '../tipos/coifa'
 import { BotoesCodigo } from './ExecucaoPragas'
+import { ItemNaoRealizado } from './ItemNaoRealizado'
 
 type Props = {
   os: OsCompleta
@@ -222,27 +223,44 @@ function Coifa({ osId, coifa, aberta }: { osId: string; coifa: PontoOs; aberta: 
         tela(s)
       </p>
       {anotar.isError && <Aviso tipo="erro">{mensagemDeErro(anotar.error)}</Aviso>}
-      <Pergunta texto="Nível de sujidade *">
-        <BotoesCodigo
-          opcoes={SUJIDADE}
-          valor={coifa.sujidade}
-          desabilitado={!aberta}
-          aoMudar={(v) => anotar.mutate({ ids: [coifa.id], campos: { sujidade: v } })}
-        />
-      </Pergunta>
-      <Pergunta texto="Registro fotográfico antes?">
-        <BotoesCodigo
-          opcoes={SIM_NAO}
-          valor={coifa.foto_antes == null ? null : coifa.foto_antes ? 'sim' : 'nao'}
-          desabilitado={!aberta}
-          aoMudar={(v) =>
-            anotar.mutate({
-              ids: [coifa.id],
-              campos: { foto_antes: v === null ? null : v === 'sim' },
-            })
-          }
-        />
-      </Pergunta>
+      <ItemNaoRealizado
+        valor={coifa.nao_realizado}
+        observacao={coifa.observacao}
+        aberta={aberta}
+        aoMarcar={(v) =>
+          anotar.mutate({
+            ids: [coifa.id],
+            campos: { nao_realizado: v, sujidade: null, foto_antes: null },
+          })
+        }
+        aoDesfazer={() => anotar.mutate({ ids: [coifa.id], campos: { nao_realizado: null } })}
+        aoMudarMotivo={(m) => anotar.mutate({ ids: [coifa.id], campos: { observacao: m } })}
+      />
+      {!coifa.nao_realizado && (
+        <>
+          <Pergunta texto="Nível de sujidade *">
+            <BotoesCodigo
+              opcoes={SUJIDADE}
+              valor={coifa.sujidade}
+              desabilitado={!aberta}
+              aoMudar={(v) => anotar.mutate({ ids: [coifa.id], campos: { sujidade: v } })}
+            />
+          </Pergunta>
+          <Pergunta texto="Registro fotográfico antes?">
+            <BotoesCodigo
+              opcoes={SIM_NAO}
+              valor={coifa.foto_antes == null ? null : coifa.foto_antes ? 'sim' : 'nao'}
+              desabilitado={!aberta}
+              aoMudar={(v) =>
+                anotar.mutate({
+                  ids: [coifa.id],
+                  campos: { foto_antes: v === null ? null : v === 'sim' },
+                })
+              }
+            />
+          </Pergunta>
+        </>
+      )}
     </div>
   )
 }

@@ -11,6 +11,8 @@ import {
   type ChecklistAr,
   type EscopoAr,
   type SimNaoNa,
+  NAO_REALIZADO,
+  type NaoRealizado,
 } from '../tipos/arCondicionado'
 import { etiqueta } from '../tipos/bebedouro'
 import type { EscritorPdf } from './pragasPdf'
@@ -33,6 +35,13 @@ export function escreverArCondicionado(w: EscritorPdf, os: OsCompleta, pontos: P
         .filter(Boolean)
         .join(' · '),
     )
+    if (a.nao_realizado) {
+      w.item(
+        `${NAO_REALIZADO[a.nao_realizado as NaoRealizado] ?? a.nao_realizado}:`,
+        a.observacao?.trim() || 'sem motivo informado',
+      )
+      continue
+    }
     w.item(
       [
         `Anterior ${a.ultima_limpeza ? formatarData(a.ultima_limpeza) : '—'} · limpeza ${data}`,

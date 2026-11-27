@@ -22,6 +22,7 @@ import {
 import { etiqueta } from '../tipos/bebedouro'
 import { Etapa, Pergunta } from './ExecucaoBebedouro'
 import { BotoesCodigo } from './ExecucaoPragas'
+import { ItemNaoRealizado } from './ItemNaoRealizado'
 
 type Props = {
   os: OsCompleta
@@ -42,6 +43,7 @@ type CamposAparelho = {
   foto_etiqueta?: boolean | null
   fotos_limpeza?: boolean | null
   observacao?: string | null
+  nao_realizado?: string | null
 }
 
 /** Etapas próprias da limpeza de ar-condicionado na tela do operador. */
@@ -144,7 +146,7 @@ function Aparelho({
             {aparelho.ultima_limpeza ? formatarData(aparelho.ultima_limpeza) : 'sem registro'}
           </p>
         </div>
-        {aberta && aparelhoIncompleto(aparelho) && (
+        {aberta && !aparelho.nao_realizado && aparelhoIncompleto(aparelho) && (
           <button
             type="button"
             className="min-h-11 rounded-xl border-2 border-verde px-3 text-sm font-semibold text-verde-escuro"
@@ -154,38 +156,60 @@ function Aparelho({
           </button>
         )}
       </div>
-      {LIMPEZAS.map((l) => (
-        <Pergunta key={l.campo} texto={`${l.texto} *`}>
-          <BotoesCodigo
-            opcoes={NA_CURTO}
-            valor={aparelho[l.campo]}
-            desabilitado={!aberta}
-            aoMudar={(v) => anotar({ [l.campo]: v })}
-          />
-        </Pergunta>
-      ))}
-      <div className="flex flex-wrap gap-x-6 gap-y-3">
-        {FOTOS_APARELHO.map((f) => (
-          <Pergunta key={f.campo} texto={`${f.texto} *`}>
-            <BotoesCodigo
-              opcoes={SIM_NAO}
-              valor={aparelho[f.campo] == null ? null : aparelho[f.campo] ? 'sim' : 'nao'}
-              desabilitado={!aberta}
-              aoMudar={(v) => anotar({ [f.campo]: v === null ? null : v === 'sim' })}
-            />
-          </Pergunta>
-        ))}
-      </div>
-      <Input
-        aria-label={`Não conformidade de ${aparelho.area}`}
-        placeholder="Alguma não conformidade encontrada? (opcional)"
-        disabled={!aberta}
-        value={obs}
-        onChange={(e) => setObs(e.target.value)}
-        onBlur={() => {
-          if (obs.trim() !== (aparelho.observacao ?? '')) anotar({ observacao: obs.trim() || null })
-        }}
+      <ItemNaoRealizado
+        valor={aparelho.nao_realizado}
+        observacao={aparelho.observacao}
+        aberta={aberta}
+        aoMarcar={(v) =>
+          anotar({
+            nao_realizado: v,
+            limpeza_serpentina: null,
+            limpeza_gabinete: null,
+            limpeza_dreno: null,
+            foto_etiqueta: null,
+            fotos_limpeza: null,
+          })
+        }
+        aoDesfazer={() => anotar({ nao_realizado: null })}
+        aoMudarMotivo={(m) => anotar({ observacao: m })}
       />
+      {!aparelho.nao_realizado && (
+        <>
+          {LIMPEZAS.map((l) => (
+            <Pergunta key={l.campo} texto={`${l.texto} *`}>
+              <BotoesCodigo
+                opcoes={NA_CURTO}
+                valor={aparelho[l.campo]}
+                desabilitado={!aberta}
+                aoMudar={(v) => anotar({ [l.campo]: v })}
+              />
+            </Pergunta>
+          ))}
+          <div className="flex flex-wrap gap-x-6 gap-y-3">
+            {FOTOS_APARELHO.map((f) => (
+              <Pergunta key={f.campo} texto={`${f.texto} *`}>
+                <BotoesCodigo
+                  opcoes={SIM_NAO}
+                  valor={aparelho[f.campo] == null ? null : aparelho[f.campo] ? 'sim' : 'nao'}
+                  desabilitado={!aberta}
+                  aoMudar={(v) => anotar({ [f.campo]: v === null ? null : v === 'sim' })}
+                />
+              </Pergunta>
+            ))}
+          </div>
+          <Input
+            aria-label={`Não conformidade de ${aparelho.area}`}
+            placeholder="Alguma não conformidade encontrada? (opcional)"
+            disabled={!aberta}
+            value={obs}
+            onChange={(e) => setObs(e.target.value)}
+            onBlur={() => {
+              if (obs.trim() !== (aparelho.observacao ?? ''))
+                anotar({ observacao: obs.trim() || null })
+            }}
+          />
+        </>
+      )}
     </div>
   )
 }

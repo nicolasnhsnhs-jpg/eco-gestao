@@ -23,6 +23,7 @@ type Ponto = {
   situacao_armadilha?: string | null
   capturas?: unknown
   sujidade?: string | null
+  nao_realizado?: string | null
   limpo?: boolean | null
   coletado?: boolean | null
   hora_coleta?: string | null
@@ -178,7 +179,7 @@ export function pendenciasLocais(
       falta.push('escoamento do piso')
     }
     const semSujidade = pontos
-      .filter((p) => p.tipo === 'coifa' && !p.sujidade)
+      .filter((p) => p.tipo === 'coifa' && !p.sujidade && !p.nao_realizado)
       .sort((a, b) => a.numero - b.numero)
       .map((p) => p.area)
     if (semSujidade.length) falta.push(`sujidade de: ${semSujidade.join(', ')}`)

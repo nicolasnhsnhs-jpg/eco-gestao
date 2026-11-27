@@ -15,6 +15,7 @@ import {
   type EscopoCoifa,
   type RespostaSimNao,
 } from '../tipos/coifa'
+import { NAO_REALIZADO, type NaoRealizado } from '../tipos/arCondicionado'
 import type { EscritorPdf } from './pragasPdf'
 
 /** "Sim", "Não — motivo" ou "—". */
@@ -51,6 +52,11 @@ export function escreverCoifa(w: EscritorPdf, os: OsCompleta, pontos: PontoOs[])
       `${coifa.quantidade ?? 1}× ${coifa.area}`,
       [
         MATERIAIS[coifa.material as keyof typeof MATERIAIS],
+        ...(coifa.nao_realizado
+          ? [
+              `${NAO_REALIZADO[coifa.nao_realizado as NaoRealizado] ?? coifa.nao_realizado}: ${coifa.observacao?.trim() || 'sem motivo informado'}`,
+            ]
+          : []),
         `sujidade ${coifa.sujidade ? SUJIDADE[coifa.sujidade as keyof typeof SUJIDADE] : '—'}`,
         `${coifa.quantidade_telas ?? 0} tela(s)`,
         `foto antes: ${coifa.foto_antes == null ? '—' : coifa.foto_antes ? 'sim' : 'não'}`,

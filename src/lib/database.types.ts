@@ -4392,6 +4392,7 @@ export type Database = {
           marca: string | null
           material: string | null
           modelo_armadilha: string | null
+          nao_realizado: string | null
           nivel: string | null
           numero: number
           numero_serie: string | null
@@ -4439,6 +4440,7 @@ export type Database = {
           marca?: string | null
           material?: string | null
           modelo_armadilha?: string | null
+          nao_realizado?: string | null
           nivel?: string | null
           numero: number
           numero_serie?: string | null
@@ -4486,6 +4488,7 @@ export type Database = {
           marca?: string | null
           material?: string | null
           modelo_armadilha?: string | null
+          nao_realizado?: string | null
           nivel?: string | null
           numero?: number
           numero_serie?: string | null

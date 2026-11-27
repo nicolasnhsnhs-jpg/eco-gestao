@@ -271,6 +271,15 @@ describe('pendenciasLocais', () => {
     ).toEqual([])
     expect(etapaDaPendencia('ar-condicionado: 03')).toBe('Aparelhos de ar-condicionado')
   })
+
+  it('aparelho "não realizado" ou "outra visita" não pede as perguntas', () => {
+    expect(
+      pendenciasLocais('ar_condicionado', { ...comum, checklist: { produto_ml: 200 } }, [
+        { tipo: 'ar_condicionado', numero: 3, area: 'TST', nao_realizado: 'outra_visita' },
+        { tipo: 'ar_condicionado', numero: 4, area: 'Sala', nao_realizado: 'nao_realizado' },
+      ]),
+    ).toEqual([])
+  })
 })
 
 describe('reservatórios', () => {

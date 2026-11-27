@@ -233,6 +233,7 @@ type CamposPonto = Pick<
   | 'foto_etiqueta'
   | 'fotos_limpeza'
   | 'nivel'
+  | 'nao_realizado'
 >
 
 /**
