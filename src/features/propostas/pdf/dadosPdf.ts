@@ -65,6 +65,10 @@ export type PropostaBase = {
   contato_nome: string | null
   contato_telefone: string | null
   contato_email: string | null
+  /** Observação em negrito no começo, antes da apresentação. */
+  observacao_destaque?: string | null
+  /** Número do pedido de compra do cliente (sai abaixo do vendedor). */
+  pedido_compra?: string | null
   introducao: string | null
   acrescimo_fora_horario: number | null
   /** Texto próprio do atendimento fora do horário (vazio = padrão). */
@@ -134,6 +138,10 @@ export type DadosPdfProposta = {
   rascunho: boolean
   data: string
   cliente: { nome: string; linhas: string[] }
+  /** Observação em negrito antes da apresentação ('' = nada). */
+  observacaoDestaque: string
+  /** Número do pedido de compra, na caixinha verde abaixo do vendedor. */
+  pedidoCompra: string | null
   introducao: string
   itens: { titulo: string; escopo: string }[]
   metodologia: string[]
@@ -198,6 +206,8 @@ export function montarDadosPdf(
     rascunho: !p.numero,
     data: p.data_envio,
     cliente: { nome, linhas },
+    observacaoDestaque: p.observacao_destaque?.trim() ?? '',
+    pedidoCompra: p.pedido_compra?.trim() || null,
     vendedor: vendedor ?? { nome: '', telefone: null, email: null },
   }
   if (p.tipo === 'contrato' && p.contrato_modelo === 'completo') {

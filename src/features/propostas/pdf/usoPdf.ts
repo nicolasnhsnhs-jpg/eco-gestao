@@ -41,6 +41,8 @@ export function propostaGravadaParaBase(p: PropostaCompleta): PropostaBase {
     contato_nome: p.contato_nome,
     contato_telefone: p.contato_telefone,
     contato_email: p.contato_email,
+    observacao_destaque: p.observacao_destaque,
+    pedido_compra: p.pedido_compra,
     introducao: p.introducao,
     acrescimo_fora_horario:
       p.acrescimo_fora_horario == null ? null : Number(p.acrescimo_fora_horario),

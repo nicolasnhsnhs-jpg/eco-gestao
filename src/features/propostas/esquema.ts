@@ -65,6 +65,7 @@ export const esquemaProposta = z
     contato_nome: textoAte(120),
     contato_telefone: textoAte(120),
     contato_email: textoAte(300),
+    observacao_destaque: textoAte(1000),
     introducao: textoAte(2000),
     /** "28" ou parcelado: "21/42" (também aceita traço ou vírgula). */
     prazo_pagamento_dias: z
@@ -246,6 +247,7 @@ export function propostaParaBanco(f: FormProposta) {
       contato_nome: ouNulo(f.contato_nome),
       contato_telefone: ouNulo(f.contato_telefone),
       contato_email: ouNulo(f.contato_email),
+      observacao_destaque: ouNulo(f.observacao_destaque),
       introducao: ouNulo(f.introducao),
       ...camposPrazo(f.prazo_pagamento_dias),
       condicao_pagamento: ouNulo(f.condicao_pagamento),
@@ -289,6 +291,8 @@ export function formParaBase(f: FormProposta, numero?: string | null): PropostaB
     contato_nome: ouNulo(f.contato_nome ?? ''),
     contato_telefone: ouNulo(f.contato_telefone ?? ''),
     contato_email: ouNulo(f.contato_email ?? ''),
+    observacao_destaque: ouNulo(f.observacao_destaque ?? ''),
+    pedido_compra: f.pedido_compra_situacao === 'sim' ? ouNulo(f.pedido_compra ?? '') : null,
     introducao: ouNulo(f.introducao ?? ''),
     acrescimo_fora_horario: acrescimo,
     texto_atendimento: ouNulo(f.texto_atendimento ?? ''),

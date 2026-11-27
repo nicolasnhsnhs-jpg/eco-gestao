@@ -110,6 +110,7 @@ function valoresIniciais(
       contato_nome: proposta.contato_nome ?? '',
       contato_telefone: proposta.contato_telefone ?? '',
       contato_email: proposta.contato_email ?? '',
+      observacao_destaque: proposta.observacao_destaque ?? '',
       introducao: proposta.introducao ?? '',
       prazo_pagamento_dias: prazosParaCampo(proposta),
       condicao_pagamento: proposta.condicao_pagamento ?? '',
@@ -161,6 +162,7 @@ function valoresIniciais(
     contato_nome: '',
     contato_telefone: '',
     contato_email: '',
+    observacao_destaque: '',
     introducao: '',
     prazo_pagamento_dias: '28',
     condicao_pagamento: 'boleto bancário',
@@ -570,6 +572,19 @@ function Formulario({ proposta }: { proposta?: PropostaCompleta }) {
                 </Campo>
               </div>
             )}
+            <Campo
+              rotulo="Observação em destaque (opcional)"
+              htmlFor="observacao_destaque"
+              className="sm:col-span-2"
+              dica="Sai em negrito no começo da proposta, logo abaixo dos dados do cliente e antes da apresentação. Em branco, não aparece."
+            >
+              <Textarea
+                id="observacao_destaque"
+                rows={2}
+                className="font-semibold"
+                {...form.register('observacao_destaque')}
+              />
+            </Campo>
             {valores.introducao?.trim() === SEM_INTRODUCAO ? (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-borda p-3 sm:col-span-2">
                 <p className="text-sm text-texto-suave">

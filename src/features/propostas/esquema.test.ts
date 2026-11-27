@@ -57,6 +57,7 @@ describe('esquemaProposta', () => {
     contato_nome: '',
     contato_telefone: '',
     contato_email: '',
+    observacao_destaque: '',
     introducao: '',
     prazo_pagamento_dias: '15',
     condicao_pagamento: '',

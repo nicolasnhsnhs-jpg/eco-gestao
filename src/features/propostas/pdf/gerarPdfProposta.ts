@@ -253,6 +253,17 @@ export async function gerarPdfProposta(d: DadosPdfProposta): Promise<Blob> {
   // ---------------------------------------------------------------------------
   // Apresentação
   // ---------------------------------------------------------------------------
+  // Observação em destaque (negrito), antes da apresentação.
+  if (d.observacaoDestaque) {
+    y -= 4
+    for (const l of d.observacaoDestaque.split('\n')) {
+      const linha = l.trim().replace(/\*\*/g, '')
+      if (linha) rico([{ texto: textoSeguro(linha), negrito: true }], { justificar: true })
+      else y -= 4
+    }
+    y -= 4
+  }
+
   if (d.introducao) {
     y -= 4
     rico(partesRicas(d.introducao), { justificar: true })
@@ -402,6 +413,35 @@ function cabecalhoPrimeira(p: PDFPage, f: Fontes, logo: PDFImage, d: DadosPdfPro
   if (contato) {
     y -= ENTRELINHA
     escrever(p, contato, A4.largura - M, y, T, f.normal, COR.texto, 'direita')
+  }
+  // Pedido de compra do cliente: caixinha verde abaixo do vendedor.
+  if (d.pedidoCompra) {
+    const rotulo = 'Pedido de compra nº '
+    const numero = caber(d.pedidoCompra, f.negrito, T, 200)
+    const largura =
+      f.medio.widthOfTextAtSize(rotulo, T) + f.negrito.widthOfTextAtSize(numero, T) + 14
+    y -= ENTRELINHA + 4
+    p.drawRectangle({
+      x: A4.largura - M - largura,
+      y: y - 4,
+      width: largura,
+      height: T + 7,
+      color: COR.limaClaro,
+      borderColor: COR.verde,
+      borderWidth: 0.8,
+    })
+    escrever(p, numero, A4.largura - M - 7, y, T, f.negrito, COR.verde, 'direita')
+    escrever(
+      p,
+      rotulo,
+      A4.largura - M - 7 - f.negrito.widthOfTextAtSize(numero, T),
+      y,
+      T,
+      f.medio,
+      COR.verde,
+      'direita',
+    )
+    y -= 4
   }
   y -= 16
 

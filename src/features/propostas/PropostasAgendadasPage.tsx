@@ -29,14 +29,16 @@ export function PropostasAgendadasPage() {
   const ate = semana ? somarDias(dia, 6) : dia
   const agendadas = usePropostasAgendadas(dia, ate)
   const podeEmitirOs = PAPEIS_GESTAO.includes(usePerfil().papel)
-  const osEmitidas = useOsDasPropostas(
-    podeEmitirOs ? (agendadas.data ?? []).map((p) => p.id!) : [],
-  )
+  const osEmitidas = useOsDasPropostas(podeEmitirOs ? (agendadas.data ?? []).map((p) => p.id!) : [])
   /** A OS da proposta naquele dia; se não houver, a mais recente dela (outro dia). */
   function osDa(p: PropostaAgendada) {
     const daProposta = (osEmitidas.data ?? []).filter((o) => o.proposta_id === p.id)
     const noDia = daProposta.find((o) => o.data_agendada === p.execucao_data)
-    return noDia ? { os: noDia, noDia: true } : daProposta[0] ? { os: daProposta[0], noDia: false } : null
+    return noDia
+      ? { os: noDia, noDia: true }
+      : daProposta[0]
+        ? { os: daProposta[0], noDia: false }
+        : null
   }
 
   function mudar(novo: Record<string, string | null>) {

@@ -5105,6 +5105,7 @@ export type Database = {
           introducao: string | null
           motivo_recusa: string | null
           numero: string
+          observacao_destaque: string | null
           observacoes: string | null
           pagamento_fixo: boolean
           pedido_compra: string | null
@@ -5145,6 +5146,7 @@ export type Database = {
           introducao?: string | null
           motivo_recusa?: string | null
           numero?: string
+          observacao_destaque?: string | null
           observacoes?: string | null
           pagamento_fixo?: boolean
           pedido_compra?: string | null
@@ -5185,6 +5187,7 @@ export type Database = {
           introducao?: string | null
           motivo_recusa?: string | null
           numero?: string
+          observacao_destaque?: string | null
           observacoes?: string | null
           pagamento_fixo?: boolean
           pedido_compra?: string | null
@@ -6422,6 +6425,7 @@ export type Database = {
           introducao: string | null
           motivo_recusa: string | null
           numero: string | null
+          observacao_destaque: string | null
           observacoes: string | null
           pagamento_fixo: boolean | null
           pedido_compra: string | null
@@ -6464,6 +6468,7 @@ export type Database = {
           introducao?: string | null
           motivo_recusa?: string | null
           numero?: string | null
+          observacao_destaque?: string | null
           observacoes?: string | null
           pagamento_fixo?: boolean | null
           pedido_compra?: string | null
@@ -6506,6 +6511,7 @@ export type Database = {
           introducao?: string | null
           motivo_recusa?: string | null
           numero?: string | null
+          observacao_destaque?: string | null
           observacoes?: string | null
           pagamento_fixo?: boolean | null
           pedido_compra?: string | null
