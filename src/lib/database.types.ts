@@ -7073,6 +7073,22 @@ export type Database = {
           valor: number
         }[]
       }
+      vendas_a_conferir: {
+        Args: never
+        Returns: {
+          cliente_nome: string
+          competencia: string
+          data_agendada: string
+          motivo: string
+          os_id: string
+          os_numero: string
+          proposta_numero: string
+          tipo_servico: string
+          valor_proposta: number
+          vendedor_id: string
+          vendedor_nome: string
+        }[]
+      }
     }
     Enums: {
       abrangencia_feriado: 'estadual' | 'municipal' | 'outro'

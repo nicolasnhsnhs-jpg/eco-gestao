@@ -98,3 +98,21 @@ export function useMinhasComissoes() {
     },
   })
 }
+
+/**
+ * Vendas avulsas cuja OS foi cancelada (serviço não realizado): ficam "a conferir"
+ * no mês do agendamento, com o motivo. O vendedor recebe só as dele; Admin e
+ * Financeiro recebem todas.
+ */
+export function useVendasAConferir() {
+  return useQuery({
+    queryKey: ['comissoes', 'a-conferir'],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('vendas_a_conferir')
+      if (error) throw error
+      return data
+    },
+  })
+}
+
+export type VendaAConferir = NonNullable<ReturnType<typeof useVendasAConferir>['data']>[number]

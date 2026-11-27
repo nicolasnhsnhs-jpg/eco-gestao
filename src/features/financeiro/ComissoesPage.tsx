@@ -19,8 +19,10 @@ import {
   useDiaUtil,
   useFecharComissoes,
   useFechamentos,
+  useVendasAConferir,
   type ComissaoAberta,
 } from './comissoesApi'
+import { LinhaConferir } from './MinhasComissoesPage'
 
 type Grupo = { vendedorId: string; nome: string; total: number; itens: ComissaoAberta[] }
 
@@ -36,6 +38,8 @@ export function ComissoesPage() {
   const ateMes = `${mes}-01`
   const abertas = useComissoesEmAberto(ateMes)
   const fechamentos = useFechamentos()
+  const conferir = useVendasAConferir()
+  const aConferir = (conferir.data ?? []).filter((v) => v.competencia <= ateMes)
   const [fechando, setFechando] = useState<Grupo | null>(null)
   const [aberto, setAberto] = useState<string | null>(null)
   const [mensagem, setMensagem] = useState<string | null>(null)
@@ -139,6 +143,25 @@ export function ComissoesPage() {
           ))}
         </ul>
       </section>
+
+      {aConferir.length > 0 && (
+        <section>
+          <h2 className="mb-2 flex items-center gap-2 text-lg font-bold">
+            Vendas a conferir até {formatarMes(ateMes)} <Etiqueta cor="amarelo">Conferir</Etiqueta>
+          </h2>
+          <Card className="p-4">
+            <p className="mb-2 text-sm text-texto-suave">
+              Vendas avulsas cuja ordem de serviço não foi concluída. Veja com o vendedor antes de
+              fechar as comissões.
+            </p>
+            <ul className="divide-y divide-borda text-sm">
+              {aConferir.map((v) => (
+                <LinhaConferir key={v.os_id} venda={v} comVendedor />
+              ))}
+            </ul>
+          </Card>
+        </section>
+      )}
 
       <section>
         <h2 className="mb-2 text-lg font-bold">Fechamentos</h2>
