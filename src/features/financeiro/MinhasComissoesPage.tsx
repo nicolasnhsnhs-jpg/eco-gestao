@@ -28,7 +28,7 @@ export function MinhasComissoesPage() {
     <>
       <PageHeader
         titulo="Minhas comissões"
-        descricao="Cada parcela que você vendeu gera comissão no mês dela, mesmo que o cliente ainda não tenha pago. O pagamento é feito no mês seguinte."
+        descricao="Cada serviço que você vendeu gera comissão no mês em que foi agendado (contratos: no mês de cada mensalidade), mesmo que o cliente ainda não tenha pago. O pagamento é feito no mês seguinte."
       />
       {comissoes.isPending && <Carregando />}
       {comissoes.isError && <Aviso tipo="erro">{mensagemDeErro(comissoes.error)}</Aviso>}
