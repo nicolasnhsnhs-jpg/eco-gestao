@@ -323,6 +323,17 @@ function esquecerArquivo(osId: string, id: string) {
   window.dispatchEvent(new CustomEvent(EVENTO_ARQUIVO_DESCARTADO, { detail: { osId, id } }))
 }
 
+/** Muda a legenda de uma foto que ainda está no celular (sobe já com ela). */
+export async function mudarDescricaoNaFila(id: string, descricao: string | null) {
+  await carregar()
+  itens = itens.map((i) =>
+    i.tipo === 'arquivo' && i.registro.id === id
+      ? { ...i, registro: { ...i.registro, descricao } }
+      : i,
+  )
+  await salvar()
+}
+
 /** Tira da fila uma foto que ainda não subiu (o operador apagou a foto errada). */
 export async function desistirDoArquivo(id: string) {
   await carregar()

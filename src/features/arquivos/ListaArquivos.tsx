@@ -4,6 +4,7 @@ import {
   FileSpreadsheet,
   FileText,
   LoaderCircle,
+  MessageSquarePlus,
   Trash2,
   Upload,
 } from 'lucide-react'
@@ -48,8 +49,8 @@ type Props = Vinculo & {
   semCategorias?: CategoriaArquivo[]
   /** Botão de salvar a foto no celular (fotos da OS na tela do operador). */
   podeSalvar?: boolean
-  /** Mostra só as fotos deste item da OS (ex.: "Reservatório 10.000 L"). */
-  descricao?: string
+  /** Botão de observação (legenda) em cada foto (fotos da OS no celular). */
+  aoLegendar?: (arquivo: Arquivo) => void
 }
 
 function IconeArquivo({ tipo }: { tipo: string | null }) {
@@ -75,17 +76,15 @@ export function ListaArquivos({
   miniaturas,
   semCategorias,
   podeSalvar,
-  descricao,
+  aoLegendar,
 }: Props) {
   const perfil = usePerfil()
   const equipe = useEquipe()
   const vinculo = { clienteId, propostaId, servicoId, osId }
   const arquivos = useArquivos(vinculo, filtrarPorCategoria ? categoria : undefined)
-  const visiveis = arquivos.data?.filter(
-    (a) =>
-      !semCategorias?.includes(a.categoria) &&
-      (descricao === undefined || a.descricao === descricao),
-  )
+  const visiveis = semCategorias
+    ? arquivos.data?.filter((a) => !semCategorias.includes(a.categoria))
+    : arquivos.data
   const enviar = useEnviarArquivos(vinculo)
   const links = useLinksDasImagens(miniaturas ? visiveis : undefined)
   const remover = useRemoverArquivo(clienteId)
@@ -169,13 +168,13 @@ export function ListaArquivos({
                     <IconeArquivo tipo={a.tipo_mime} />
                   )}
                 </button>
-                {/* Nome do item (reservatório, coifa) quando a foto foi tirada nele. */}
-                {a.descricao && descricao === undefined && (
+                {/* Observação da foto (ex.: o reservatório ou a coifa em que foi tirada). */}
+                {a.descricao && (
                   <span className="absolute inset-x-0 bottom-0 truncate bg-black/60 px-2 py-1 text-xs font-semibold text-white">
                     {a.descricao}
                   </span>
                 )}
-                {(podeSalvar || podeApagar(a)) && (
+                {(podeSalvar || aoLegendar || podeApagar(a)) && (
                   <span className="absolute top-1 right-1 flex gap-1">
                     {podeSalvar && (
                       <span className="rounded-lg bg-white/90">
@@ -184,6 +183,16 @@ export function ListaArquivos({
                           onClick={() => void aoSalvar(a)}
                         >
                           <Download className="size-4" />
+                        </BotaoIcone>
+                      </span>
+                    )}
+                    {aoLegendar && (
+                      <span className="rounded-lg bg-white/90">
+                        <BotaoIcone
+                          rotulo={`Observação de ${a.nome_original}`}
+                          onClick={() => aoLegendar(a)}
+                        >
+                          <MessageSquarePlus className="size-4" />
                         </BotaoIcone>
                       </span>
                     )}

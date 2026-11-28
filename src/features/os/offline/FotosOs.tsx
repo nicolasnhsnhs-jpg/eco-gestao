@@ -1,22 +1,32 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Camera, Download, Images, Trash2 } from 'lucide-react'
+import { Camera, Download, Images, MessageSquarePlus, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
 import { Aviso } from '@/components/ui/Aviso'
 import { BotaoIcone } from '@/components/ui/BotaoIcone'
+import { Button } from '@/components/ui/Button'
+import { Input } from '@/components/ui/Campo'
+import { Modal } from '@/components/ui/Modal'
 import { comprimirSeForFoto } from '@/lib/arquivos'
 import { mensagemDeErro } from '@/lib/erros'
 import { estaOnline } from '@/lib/offline'
+import { supabase } from '@/lib/supabase'
+import { cn } from '@/lib/utils'
 
-import { salvarNoCelular } from '../../arquivos/api'
+import { salvarNoCelular, type Arquivo } from '../../arquivos/api'
 import { ListaArquivos } from '../../arquivos/ListaArquivos'
 import { guardarArquivoDaOs, type CategoriaFotoOs } from '../api'
-import { arquivoGuardado, desistirDoArquivo, useFila } from './fila'
+import { descreverReservatorio } from '../EscopoReservatorio'
+import { usePontosOs } from '../pragasApi'
+import { arquivoGuardado, desistirDoArquivo, mudarDescricaoNaFila, useFila } from './fila'
 
 /**
  * Fotos da OS na tela do operador. A foto fica no celular na hora (com ou sem
  * sinal) e sobe pela fila. As que já subiram aparecem logo abaixo.
  * A categoria separa as fotos gerais das de antes e depois do serviço.
+ *
+ * Cada foto tem: salvar no celular, observação (legenda: o reservatório ou a
+ * coifa da OS, ou um texto) e apagar.
  */
 export function FotosOs({
   clienteId,
@@ -25,8 +35,6 @@ export function FotosOs({
   categoria = 'foto_os',
   rotuloBotao = 'Tirar foto',
   textoVazio = 'Nenhuma foto enviada ainda.',
-  descricao,
-  compacto,
 }: {
   clienteId: string
   osId: string
@@ -34,22 +42,16 @@ export function FotosOs({
   categoria?: CategoriaFotoOs
   rotuloBotao?: string
   textoVazio?: string
-  /**
-   * Fotos de um item da OS (reservatório, coifa): gravam o nome do item e só
-   * mostram as dele. Sem isto, mostra todas da categoria, com o nome do item.
-   */
-  descricao?: string
-  /** Botões menores (fotos por item). */
-  compacto?: boolean
 }) {
   const fila = useFila()
   const [erro, setErro] = useState<string | null>(null)
+  const [legendando, setLegendando] = useState<{
+    id: string
+    atual: string | null
+    naFila: boolean
+  } | null>(null)
   const pendentes = fila.itens.filter(
-    (i) =>
-      i.tipo === 'arquivo' &&
-      i.osId === osId &&
-      i.registro.categoria === categoria &&
-      (descricao === undefined || i.registro.descricao === descricao),
+    (i) => i.tipo === 'arquivo' && i.osId === osId && i.registro.categoria === categoria,
   )
 
   // Quando uma foto sai da fila (subiu), a lista das já enviadas precisa se atualizar.
@@ -71,7 +73,6 @@ export function FotosOs({
           nome: foto.name || original.name,
           tipo: foto.type || original.type || 'image/jpeg',
           categoria,
-          descricao,
         })
       }
     } catch (e) {
@@ -79,13 +80,28 @@ export function FotosOs({
     }
   }
 
+  async function gravarLegenda(descricao: string | null) {
+    if (!legendando) return
+    if (legendando.naFila) {
+      await mudarDescricaoNaFila(legendando.id, descricao)
+    } else {
+      const { error } = await supabase
+        .from('arquivos')
+        .update({ descricao })
+        .eq('id', legendando.id)
+      if (error) throw error
+      await queryClient.invalidateQueries({ queryKey: ['arquivos', clienteId, osId] })
+    }
+    setLegendando(null)
+  }
+
   return (
     <div className="flex flex-col gap-3">
       {erro && <Aviso tipo="erro">{erro}</Aviso>}
       {aberta && (
         <div className="grid grid-cols-2 gap-2">
-          <BotaoFoto camera rotulo={rotuloBotao} aoEscolher={adicionar} compacto={compacto} />
-          <BotaoFoto rotulo="Galeria" aoEscolher={adicionar} compacto={compacto} />
+          <BotaoFoto camera rotulo={rotuloBotao} aoEscolher={adicionar} />
+          <BotaoFoto rotulo="Galeria" aoEscolher={adicionar} />
         </div>
       )}
       {pendentes.length > 0 && (
@@ -93,7 +109,7 @@ export function FotosOs({
           <p className="text-sm text-texto-suave">
             {pendentes.length} foto(s) no celular, esperando envio
           </p>
-          <ul className="grid grid-cols-3 gap-2">
+          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {pendentes.map(
               (i) =>
                 i.tipo === 'arquivo' && (
@@ -101,7 +117,17 @@ export function FotosOs({
                     key={i.registro.id}
                     id={i.registro.id}
                     nome={i.registro.nome_original}
-                    legenda={descricao === undefined ? i.registro.descricao : null}
+                    legenda={i.registro.descricao}
+                    aoLegendar={
+                      aberta
+                        ? () =>
+                            setLegendando({
+                              id: i.registro.id,
+                              atual: i.registro.descricao ?? null,
+                              naFila: true,
+                            })
+                        : undefined
+                    }
                     aoApagar={
                       aberta
                         ? () => {
@@ -125,12 +151,131 @@ export function FotosOs({
           filtrarPorCategoria
           miniaturas
           podeSalvar
-          descricao={descricao}
+          aoLegendar={
+            aberta
+              ? (a: Arquivo) => setLegendando({ id: a.id, atual: a.descricao, naFila: false })
+              : undefined
+          }
           podeEnviar={false}
           podeApagar={aberta}
           textoVazio={pendentes.length ? '' : textoVazio}
         />
       )}
+      <Modal aberto={!!legendando} aoFechar={() => setLegendando(null)} titulo="Observação da foto">
+        {legendando && (
+          <EscolherLegenda
+            osId={osId}
+            atual={legendando.atual}
+            aoGravar={gravarLegenda}
+            aoFechar={() => setLegendando(null)}
+          />
+        )}
+      </Modal>
+    </div>
+  )
+}
+
+/**
+ * Escolha da legenda: os reservatórios e as coifas cadastrados na OS (o texto é o
+ * mesmo que aparece na tela da OS), ou um texto livre.
+ */
+function EscolherLegenda({
+  osId,
+  atual,
+  aoGravar,
+  aoFechar,
+}: {
+  osId: string
+  atual: string | null
+  aoGravar: (descricao: string | null) => Promise<void>
+  aoFechar: () => void
+}) {
+  const pontos = usePontosOs(osId)
+  const opcoes = (pontos.data ?? []).flatMap((p) =>
+    p.tipo === 'reservatorio'
+      ? [`${p.area} · ${descreverReservatorio(p)}`]
+      : p.tipo === 'coifa'
+        ? [`Coifa · ${p.area}`]
+        : [],
+  )
+  const [texto, setTexto] = useState(atual && !opcoes.includes(atual) ? atual : '')
+  const [gravando, setGravando] = useState(false)
+  const [erro, setErro] = useState<string | null>(null)
+
+  async function gravar(descricao: string | null) {
+    setErro(null)
+    setGravando(true)
+    try {
+      await aoGravar(descricao?.trim().slice(0, 200) || null)
+    } catch (e) {
+      setErro(mensagemDeErro(e))
+    } finally {
+      setGravando(false)
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      {erro && <Aviso tipo="erro">{erro}</Aviso>}
+      {opcoes.length > 0 && (
+        <>
+          <p className="text-sm text-texto-suave">De qual item é esta foto?</p>
+          <div className="flex flex-col gap-2">
+            {opcoes.map((o) => (
+              <button
+                key={o}
+                type="button"
+                disabled={gravando}
+                onClick={() => void gravar(o)}
+                className={cn(
+                  'min-h-12 rounded-xl border-2 px-3 text-left font-semibold',
+                  atual === o
+                    ? 'border-verde bg-verde text-white'
+                    : 'border-borda bg-white text-verde-escuro hover:bg-lima-claro',
+                )}
+              >
+                {o}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      <form
+        className="flex flex-col gap-2"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void gravar(texto)
+        }}
+      >
+        <label htmlFor="legenda-texto" className="text-sm text-texto-suave">
+          {opcoes.length > 0 ? 'Ou escreva:' : 'Escreva a observação:'}
+        </label>
+        <Input
+          id="legenda-texto"
+          value={texto}
+          maxLength={200}
+          placeholder="Ex.: tampa do reservatório"
+          onChange={(e) => setTexto(e.target.value)}
+        />
+        <div className="flex flex-wrap justify-end gap-2">
+          {atual && (
+            <Button
+              variante="fantasma"
+              type="button"
+              disabled={gravando}
+              onClick={() => void gravar(null)}
+            >
+              Tirar observação
+            </Button>
+          )}
+          <Button variante="fantasma" type="button" onClick={aoFechar}>
+            Voltar
+          </Button>
+          <Button type="submit" disabled={gravando || !texto.trim()}>
+            Gravar
+          </Button>
+        </div>
+      </form>
     </div>
   )
 }
@@ -143,10 +288,8 @@ function BotaoFoto({
   camera,
   rotulo,
   aoEscolher,
-  compacto,
 }: {
   camera?: boolean
-  compacto?: boolean
   rotulo: string
   aoEscolher: (arquivos: File[]) => Promise<void>
 }) {
@@ -154,10 +297,9 @@ function BotaoFoto({
   return (
     <label
       className={
-        (compacto ? 'text-sm ' : '') +
-        (camera
+        camera
           ? 'flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl bg-verde px-4 font-semibold text-white'
-          : 'flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-verde px-4 font-semibold text-verde')
+          : 'flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-verde px-4 font-semibold text-verde'
       }
     >
       <Icone className="size-5" aria-hidden /> {rotulo}
@@ -181,11 +323,13 @@ function Miniatura({
   id,
   nome,
   legenda,
+  aoLegendar,
   aoApagar,
 }: {
   id: string
   nome: string
   legenda?: string | null
+  aoLegendar?: () => void
   aoApagar?: () => void
 }) {
   const [url, setUrl] = useState<string | null>(null)
@@ -229,6 +373,13 @@ function Miniatura({
             <Download className="size-4" />
           </BotaoIcone>
         </span>
+        {aoLegendar && (
+          <span className="rounded-lg bg-white/90">
+            <BotaoIcone rotulo="Observação da foto" onClick={aoLegendar}>
+              <MessageSquarePlus className="size-4" />
+            </BotaoIcone>
+          </span>
+        )}
         {aoApagar && (
           <span className="rounded-lg bg-white/90">
             <BotaoIcone rotulo="Apagar foto" onClick={aoApagar}>
