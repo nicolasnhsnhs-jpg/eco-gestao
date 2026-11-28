@@ -1,4 +1,4 @@
-import { Car, ClipboardList, GraduationCap, Plus } from 'lucide-react'
+import { Car, ClipboardCheck, ClipboardList, GraduationCap, Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 
@@ -129,6 +129,11 @@ export function OsListaPage() {
                 </Button>
               </Link>
             )}
+            <Link to="/os/avaliacoes">
+              <Button variante="secundario">
+                <ClipboardCheck className="size-5" aria-hidden /> O.S de avaliação
+              </Button>
+            </Link>
             <Link to="/os/modelos">
               <Button variante="secundario">
                 <ClipboardList className="size-5" aria-hidden /> O.S salvas e rotas

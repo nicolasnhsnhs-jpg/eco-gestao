@@ -37,6 +37,7 @@ import { SeletorCategoria } from './SeletorCategoria'
  */
 export function OsFormPage() {
   const [parametros] = useSearchParams()
+  const navigate = useNavigate()
   const perfil = usePerfil()
   const [cliente, setCliente] = useState<ClienteEscolhido | null>(null)
   const [enderecoId, setEnderecoId] = useState(parametros.get('unidade') ?? '')
@@ -134,7 +135,19 @@ export function OsFormPage() {
           )}
           <Card className="flex flex-col gap-4">
             <Campo rotulo="Tipo da O.S" htmlFor="os-categoria" obrigatorio>
-              <SeletorCategoria id="os-categoria" valor={categoria} aoMudar={setCategoria} />
+              <SeletorCategoria
+                id="os-categoria"
+                valor={categoria}
+                aoMudar={setCategoria}
+                aoAvaliacao={() => {
+                  const q = new URLSearchParams()
+                  if (clienteId) q.set('cliente', clienteId)
+                  if (cliente?.nome || dadosCliente.data?.nome)
+                    q.set('cliente_nome', cliente?.nome || dadosCliente.data?.nome || '')
+                  if (unidade) q.set('unidade', unidade)
+                  navigate(`/os/avaliacoes/nova${q.size ? `?${q.toString()}` : ''}`)
+                }}
+              />
             </Campo>
 
             <Campo rotulo="Cliente" htmlFor="os-cliente" obrigatorio>

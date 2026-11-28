@@ -784,6 +784,176 @@ export type Database = {
         }
         Relationships: []
       }
+      avaliacao_tecnicos: {
+        Row: {
+          avaliacao_id: string
+          nome: string
+          ordem: number
+          perfil_id: string
+        }
+        Insert: {
+          avaliacao_id: string
+          nome: string
+          ordem?: number
+          perfil_id: string
+        }
+        Update: {
+          avaliacao_id?: string
+          nome?: string
+          ordem?: number
+          perfil_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'avaliacao_tecnicos_avaliacao_id_fkey'
+            columns: ['avaliacao_id']
+            isOneToOne: false
+            referencedRelation: 'avaliacoes'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'avaliacao_tecnicos_perfil_id_fkey'
+            columns: ['perfil_id']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      avaliacoes: {
+        Row: {
+          ano: number
+          atualizado_em: string
+          atualizado_por: string | null
+          cancelada_em: string | null
+          cliente_documento: string | null
+          cliente_id: string
+          cliente_nome: string
+          concluida_em: string | null
+          concluida_por: string | null
+          criado_em: string
+          criado_por: string | null
+          data: string
+          endereco_id: string | null
+          endereco_texto: string | null
+          hora: string | null
+          id: string
+          local: string | null
+          modelos: string[]
+          motivo_cancelamento: string | null
+          numero: number
+          observacoes: string | null
+          proposta_id: string | null
+          respostas: Json
+          solicitacao: Json
+          status: string
+        }
+        Insert: {
+          ano: number
+          atualizado_em?: string
+          atualizado_por?: string | null
+          cancelada_em?: string | null
+          cliente_documento?: string | null
+          cliente_id: string
+          cliente_nome: string
+          concluida_em?: string | null
+          concluida_por?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          data: string
+          endereco_id?: string | null
+          endereco_texto?: string | null
+          hora?: string | null
+          id?: string
+          local?: string | null
+          modelos: string[]
+          motivo_cancelamento?: string | null
+          numero: number
+          observacoes?: string | null
+          proposta_id?: string | null
+          respostas?: Json
+          solicitacao?: Json
+          status?: string
+        }
+        Update: {
+          ano?: number
+          atualizado_em?: string
+          atualizado_por?: string | null
+          cancelada_em?: string | null
+          cliente_documento?: string | null
+          cliente_id?: string
+          cliente_nome?: string
+          concluida_em?: string | null
+          concluida_por?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          data?: string
+          endereco_id?: string | null
+          endereco_texto?: string | null
+          hora?: string | null
+          id?: string
+          local?: string | null
+          modelos?: string[]
+          motivo_cancelamento?: string | null
+          numero?: number
+          observacoes?: string | null
+          proposta_id?: string | null
+          respostas?: Json
+          solicitacao?: Json
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'avaliacoes_atualizado_por_fkey'
+            columns: ['atualizado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'avaliacoes_cliente_id_fkey'
+            columns: ['cliente_id']
+            isOneToOne: false
+            referencedRelation: 'clientes'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'avaliacoes_concluida_por_fkey'
+            columns: ['concluida_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'avaliacoes_criado_por_fkey'
+            columns: ['criado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'avaliacoes_endereco_id_fkey'
+            columns: ['endereco_id']
+            isOneToOne: false
+            referencedRelation: 'enderecos'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'avaliacoes_proposta_id_fkey'
+            columns: ['proposta_id']
+            isOneToOne: false
+            referencedRelation: 'propostas'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'avaliacoes_proposta_id_fkey'
+            columns: ['proposta_id']
+            isOneToOne: false
+            referencedRelation: 'v_propostas'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       avisos: {
         Row: {
           certificado_anterior_id: string | null
@@ -4391,6 +4561,7 @@ export type Database = {
           limpo: boolean | null
           marca: string | null
           material: string | null
+          medicao_poco: Json | null
           modelo_armadilha: string | null
           nao_realizado: string | null
           nivel: string | null
@@ -4439,6 +4610,7 @@ export type Database = {
           limpo?: boolean | null
           marca?: string | null
           material?: string | null
+          medicao_poco?: Json | null
           modelo_armadilha?: string | null
           nao_realizado?: string | null
           nivel?: string | null
@@ -4487,6 +4659,7 @@ export type Database = {
           limpo?: boolean | null
           marca?: string | null
           material?: string | null
+          medicao_poco?: Json | null
           modelo_armadilha?: string | null
           nao_realizado?: string | null
           nivel?: string | null
@@ -6922,6 +7095,15 @@ export type Database = {
       }
       atualizar_avisos: { Args: never; Returns: number }
       atualizar_pontos_os: { Args: { os: string }; Returns: undefined }
+      avaliacao_definir_tecnicos: {
+        Args: { avaliacao: string; tecnicos: string[] }
+        Returns: undefined
+      }
+      avaliacao_reabrir: { Args: { avaliacao: string }; Returns: undefined }
+      avaliacao_salvar: {
+        Args: { avaliacao: string; concluir: boolean; respostas: Json }
+        Returns: undefined
+      }
       buscar_clientes: {
         Args: { incluir_inativos?: boolean; termo?: string }
         Returns: {
@@ -6973,6 +7155,10 @@ export type Database = {
       }
       cancelar_apr: {
         Args: { apr: string; motivo: string }
+        Returns: undefined
+      }
+      cancelar_avaliacao: {
+        Args: { avaliacao: string; motivo: string }
         Returns: undefined
       }
       cancelar_os: { Args: { motivo: string; os: string }; Returns: undefined }
@@ -7306,6 +7492,7 @@ export type Database = {
         | 'ar_condicionado'
         | 'pragas_simples'
         | 'reservatorio'
+        | 'poco'
       papel: 'admin' | 'financeiro' | 'vendedor' | 'recepcao' | 'operador' | 'administrativo'
       setor_atendimento: 'administrativo' | 'comercial' | 'financeiro' | 'operacional'
       status_comissao: 'prevista' | 'paga' | 'cancelada'
@@ -7493,6 +7680,7 @@ export const Constants = {
         'ar_condicionado',
         'pragas_simples',
         'reservatorio',
+        'poco',
       ],
       papel: ['admin', 'financeiro', 'vendedor', 'recepcao', 'operador', 'administrativo'],
       setor_atendimento: ['administrativo', 'comercial', 'financeiro', 'operacional'],

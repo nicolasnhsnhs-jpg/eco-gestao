@@ -20,6 +20,7 @@ import { UNIDADE } from '@/lib/unidade'
 import { cn } from '@/lib/utils'
 
 import { usePerfil } from '../auth/useAuth'
+import { ligarProposta } from '../avaliacoes/avaliacaoApi'
 import { equipeComercial, useCliente, useEquipe } from '../clientes/api'
 import { ClienteSeletor, type ClienteEscolhido } from '../clientes/ClienteSeletor'
 import { useTiposServico } from '../servicos/api'
@@ -155,7 +156,7 @@ function valoresIniciais(
     contrato_modelo: 'tradicional',
     cliente_id: parametros.get('cliente') ?? '',
     cliente_nome: parametros.get('cliente_nome') ?? '',
-    endereco_id: '',
+    endereco_id: parametros.get('unidade') ?? '',
     vendedor_id: vendedorId,
     data_envio: hoje,
     validade: somarDias(hoje, VALIDADE_PADRAO_DIAS),
@@ -272,6 +273,11 @@ function Formulario({ proposta }: { proposta?: PropostaCompleta }) {
         dados: propostaDados,
         itens: itensBanco,
       })
+      // Proposta feita a partir de uma O.S de avaliação: fica ligada a ela.
+      const avaliacaoId = !proposta && parametros.get('avaliacao')
+      if (avaliacaoId) {
+        await ligarProposta(avaliacaoId, idSalvo).catch(() => undefined)
+      }
       navegar(`/propostas/${idSalvo}?salva=1`, { replace: true })
     } catch (erro) {
       form.setError('root', { message: mensagemDeErro(erro) })

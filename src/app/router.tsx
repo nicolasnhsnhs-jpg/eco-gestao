@@ -1,6 +1,12 @@
 import { createBrowserRouter, Navigate, Outlet } from 'react-router'
 
 import { AgendaDiaPage } from '@/features/agenda/AgendaDiaPage'
+import {
+  AvaliacaoFormPage,
+  AvaliacaoPage,
+  AvaliacoesPage,
+} from '@/features/avaliacoes/AvaliacaoPages'
+import { PreencherAvaliacaoPage } from '@/features/avaliacoes/PreencherAvaliacaoPage'
 import { PresencaPage } from '@/features/agenda/PresencaPage'
 import { CronogramaPage } from '@/features/cronograma/CronogramaPage'
 import { AprFormPage, AprPage, AprsPage, DocumentosLayout } from '@/features/documentos/AprPages'
@@ -162,6 +168,17 @@ export const router = createBrowserRouter([
               </ExigePapel>
             ),
           },
+          ...(
+            [
+              ['avaliacoes', <AvaliacoesPage key="lista" />],
+              ['avaliacoes/nova', <AvaliacaoFormPage key="nova" />],
+              ['avaliacoes/:id', <AvaliacaoPage key="ver" />],
+              ['avaliacoes/:id/editar', <AvaliacaoFormPage key="editar" />],
+            ] as const
+          ).map(([path, pagina]) => ({
+            path,
+            element: <ExigePapel papeis={PAPEIS_ESCRITORIO_OS}>{pagina}</ExigePapel>,
+          })),
           {
             path: 'treinamento',
             element: (
@@ -220,6 +237,8 @@ export const router = createBrowserRouter([
           },
         ],
       },
+      // O.S de avaliação: o técnico preenche (o escritório também pode).
+      { path: 'avaliacao/:id', element: <PreencherAvaliacaoPage /> },
       // O operador só olha a agenda do dia (sem as outras abas de Serviços).
       {
         path: 'agenda-do-dia',

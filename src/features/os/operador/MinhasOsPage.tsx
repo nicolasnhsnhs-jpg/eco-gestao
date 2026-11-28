@@ -12,6 +12,7 @@ import { mensagemDeErro } from '@/lib/erros'
 import { cn } from '@/lib/utils'
 
 import { usePerfil } from '../../auth/useAuth'
+import { MinhasAvaliacoes } from '../../avaliacoes/MinhasAvaliacoes'
 import { osAberta, useOrdensServico } from '../api'
 import { useBaixarOsDoDia } from '../offline/baixar'
 import { CartaoOs } from '../OsListaPage'
@@ -159,6 +160,8 @@ export function MinhasOsPage() {
           </span>
         </button>
       )}
+
+      <MinhasAvaliacoes />
 
       {/* Um dia de cada vez: setas e os dias que têm OS. */}
       <div className="mb-2 flex items-center gap-2">
