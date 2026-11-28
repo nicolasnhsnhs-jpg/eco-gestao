@@ -160,12 +160,19 @@ export async function gerarPdfAvaliacao(a: Avaliacao): Promise<Blob> {
   y -= alturaLogo + 10
 
   const nomes = modelosDa(a).map((m) => MODELOS[m].nome)
-  const linhasNomes = quebrarLinhas(nomes.join(' · '), f.medio, 8.5, LARGURA - 36)
-  const alturaFaixa = 40 + linhasNomes.length * 11
+  // "O.S DE AVALIAÇÃO DE COIFA" / "… DE RESERVATÓRIO, COIFA E BEBEDOURO", tudo no mesmo tamanho.
+  const servicos =
+    nomes.length > 1 ? `${nomes.slice(0, -1).join(', ')} e ${nomes[nomes.length - 1]}` : nomes[0]
+  const linhasTitulo = quebrarLinhas(
+    `O.S DE AVALIAÇÃO DE ${servicos}`.toUpperCase(),
+    f.extra,
+    14,
+    LARGURA - 36,
+  )
+  const alturaFaixa = 52 + (linhasTitulo.length - 1) * 17
   cartao(p, M, y - alturaFaixa, LARGURA, alturaFaixa, 12, { cor: COR.escuro })
   rotulo(p, f, 'Visita técnica antes da proposta', M + 18, y - 18, COR.lima)
-  texto(p, 'O.S DE AVALIAÇÃO', M + 18, y - 36, 14, f.extra, COR.branco)
-  linhasNomes.forEach((l, i) => texto(p, l, M + 18, y - 50 - i * 11, 8.5, f.medio, COR.limaClaro))
+  linhasTitulo.forEach((l, i) => texto(p, l, M + 18, y - 36 - i * 17, 14, f.extra, COR.branco))
   y -= alturaFaixa + 10
 
   // ---- Blocos ----
