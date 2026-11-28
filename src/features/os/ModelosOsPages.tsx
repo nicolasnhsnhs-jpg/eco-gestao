@@ -386,6 +386,11 @@ export function ModeloOsPage() {
           <EscopoAgua alvo={alvo} />
         </div>
       )}
+      {m.tipo?.formulario_os === 'poco' && (
+        <div className="mt-4">
+          <EscopoAgua alvo={alvo} poco />
+        </div>
+      )}
       {m.tipo?.formulario_os === 'ar_condicionado' && (
         <div className="mt-4">
           <EscopoArCondicionado alvo={alvo} />

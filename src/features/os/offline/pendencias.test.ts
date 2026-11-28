@@ -245,6 +245,35 @@ describe('pendenciasLocais', () => {
     expect(etapaDaPendencia('ponto de coleta (onde foi coletado)')).toBe('Pontos de coleta')
   })
 
+  it('poço: injeção, cloro, bomba, vazamentos e reposição (com quantidade) de cada poço', () => {
+    const completo = {
+      injecao_pct: 3,
+      cloro_livre: 0.8,
+      bomba: 'funcionando',
+      vazamentos: false,
+      reposicao: false,
+    }
+    const pocos = [
+      {
+        tipo: 'ponto_coleta',
+        numero: 2,
+        area: 'Poço 2',
+        medicao_poco: { ...completo, reposicao: true },
+      },
+      { tipo: 'ponto_coleta', numero: 1, area: 'Poço - Pátio', medicao_poco: completo },
+      { tipo: 'ponto_coleta', numero: 3, area: 'Poço 3', medicao_poco: null },
+    ]
+    expect(pendenciasLocais('poco', comum, pocos)).toEqual(['medição de: Poço 2, Poço 3'])
+    expect(pendenciasLocais('poco', comum, [pocos[1]])).toEqual([])
+    expect(
+      pendenciasLocais('poco', comum, [
+        { ...pocos[0], medicao_poco: { ...completo, reposicao: true, quantidade_reposta: 5 } },
+      ]),
+    ).toEqual([])
+    expect(pendenciasLocais('poco', comum, [])).toEqual(['poço para medir'])
+    expect(etapaDaPendencia('medição de: Poço 3')).toBe('Controle da cloração')
+  })
+
   it('ar-condicionado: limpezas e fotos de cada aparelho e quantidade de produto', () => {
     const completo = {
       limpeza_serpentina: 'sim',

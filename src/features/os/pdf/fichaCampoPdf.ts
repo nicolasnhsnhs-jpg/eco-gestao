@@ -48,6 +48,7 @@ import {
   SITUACOES_PLACA,
   type EscopoPragas,
 } from '../tipos/pragas'
+import { BOMBA, REFERENCIA_CLORO } from '../tipos/poco'
 import type { EscopoProgramas } from '../tipos/programas'
 import { PERGUNTA_INSTALADAS, PERGUNTA_LIBERACAO_TELAS, totalTelas } from '../tipos/telas'
 import {
@@ -803,6 +804,41 @@ function escreverBebedouro(f: Folha, pontos: PontoOs[]) {
   f.escrita('Observações:', 3)
 }
 
+function escreverPoco(f: Folha, pontos: PontoOs[]) {
+  const lista = pontos.filter((p) => p.tipo === 'ponto_coleta').sort((a, b) => a.numero - b.numero)
+  f.secao('Controle e monitoramento de cloração para águas subterrâneas')
+  f.legenda('Bomba dosadora', { F: BOMBA.funcionando, D: BOMBA.desligada, A: BOMBA.avariada })
+  f.tabela(
+    [
+      { titulo: 'Poço · Localização', largura: 2.6 },
+      { titulo: 'Consumo humano (S/N)', largura: 1 },
+      { titulo: 'Utilização em processos (S/N)', largura: 1.1 },
+      { titulo: '% de injeção de hipoclorito', largura: 1.1 },
+      { titulo: 'Cloro livre (mg/L)', largura: 1 },
+      { titulo: 'Bomba dosadora (F/D/A)', largura: 1 },
+      { titulo: 'Vazamentos (S/N)', largura: 1 },
+      { titulo: 'Reposição (S/N)', largura: 0.9 },
+      { titulo: 'Quant. reposta (L)', largura: 0.9 },
+    ],
+    lista.map((p) => [
+      `${String(p.numero).padStart(2, '0')} · ${p.area}`,
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+    ]),
+    lista.length === 0 ? 2 : 0,
+    26,
+  )
+  f.paragrafo(REFERENCIA_CLORO, 8.5)
+  f.secao('Observações')
+  f.escrita('', 4)
+}
+
 function escreverAgua(f: Folha, os: OsCompleta, pontos: PontoOs[]) {
   const escopo = (os.escopo ?? {}) as EscopoAgua
   const lista = pontos.filter((p) => p.tipo === 'ponto_coleta').sort((a, b) => a.numero - b.numero)
@@ -896,6 +932,7 @@ export async function gerarFichaCampo(os: OsCompleta) {
     formulario === 'bebedouro' ||
     formulario === 'telas' ||
     formulario === 'agua' ||
+    formulario === 'poco' ||
     formulario === 'reservatorio' ||
     formulario === 'ar_condicionado'
   const pontos = comPontos ? (await buscarDadosPragas(os.id)).pontos : []
@@ -1035,6 +1072,7 @@ export async function gerarFichaCampo(os: OsCompleta) {
     )
     f.escrita('Observações:', 3)
   } else if (formulario === 'agua') escreverAgua(f, os, pontos)
+  else if (formulario === 'poco') escreverPoco(f, pontos)
   else if (formulario === 'ar_condicionado') escreverArCondicionado(f, os, pontos)
   else {
     f.secao('Serviço realizado')

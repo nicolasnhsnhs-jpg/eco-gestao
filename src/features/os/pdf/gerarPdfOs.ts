@@ -13,6 +13,7 @@ import { escreverAgua } from './aguaPdf'
 import { escreverArCondicionado } from './arCondicionadoPdf'
 import { escreverBebedouro } from './bebedouroPdf'
 import { escreverCoifa } from './coifaPdf'
+import { escreverPoco } from './pocoPdf'
 import { areasAtendidas, type ChecklistAreas } from '../EscopoAreas'
 import { descreverReservatorio, ultimaLimpeza } from '../EscopoReservatorio'
 import {
@@ -429,6 +430,7 @@ export async function gerarPdfOs(os: OsCompleta, arquivos: Arquivo[], pragas?: D
   if (pragas && os.tipo?.formulario_os === 'bebedouro') escreverBebedouro(w, os, pragas.pontos)
   if (pragas && os.tipo?.formulario_os === 'telas') escreverTelas(w, os, pragas.pontos)
   if (pragas && os.tipo?.formulario_os === 'agua') escreverAgua(w, os, pragas.pontos)
+  if (pragas && os.tipo?.formulario_os === 'poco') escreverPoco(w, pragas.pontos)
   if (pragas && os.tipo?.formulario_os === 'ar_condicionado') {
     escreverArCondicionado(w, os, pragas.pontos)
   }
@@ -573,6 +575,7 @@ export async function montarPdfOs(os: OsCompleta) {
     os.tipo?.formulario_os === 'bebedouro' ||
     os.tipo?.formulario_os === 'telas' ||
     os.tipo?.formulario_os === 'agua' ||
+    os.tipo?.formulario_os === 'poco' ||
     os.tipo?.formulario_os === 'pragas_simples' ||
     os.tipo?.formulario_os === 'reservatorio' ||
     os.tipo?.formulario_os === 'ar_condicionado'

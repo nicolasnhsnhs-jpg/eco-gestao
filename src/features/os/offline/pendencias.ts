@@ -3,6 +3,7 @@ import { faltaResponder } from '../ocorrencias'
 import type { ChecklistAgua } from '../tipos/agua'
 import { aparelhoIncompleto, type ChecklistAr } from '../tipos/arCondicionado'
 import type { ChecklistBebedouro } from '../tipos/bebedouro'
+import { medicaoDe, medicaoIncompleta } from '../tipos/poco'
 import type { ChecklistCoifa } from '../tipos/coifa'
 import { ESPECIES, type ChecklistPragas } from '../tipos/pragas'
 import { codigoValido, quantidadeValida, residuoDoChecklist } from '../tipos/residuo'
@@ -32,6 +33,7 @@ type Ponto = {
   limpeza_dreno?: string | null
   foto_etiqueta?: boolean | null
   fotos_limpeza?: boolean | null
+  medicao_poco?: unknown
 }
 
 /** Todas as espécies da ficha com número (0 quando a armadilha não pegou nada). */
@@ -236,6 +238,16 @@ export function pendenciasLocais(
     if (typeof c.refrigeradas?.sim !== 'boolean') falta.push('conservação das amostras')
   }
 
+  if (formulario === 'poco') {
+    const pocos = pontos.filter((p) => p.tipo === 'ponto_coleta')
+    const sem = pocos
+      .filter((p) => !p.nao_realizado && medicaoIncompleta(medicaoDe(p.medicao_poco as never)))
+      .sort((a, b) => a.numero - b.numero)
+      .map((p) => p.area)
+    if (sem.length) falta.push(`medição de: ${sem.join(', ')}`)
+    if (pocos.length === 0) falta.push('poço para medir')
+  }
+
   if (formulario === 'ar_condicionado') {
     const c = (e.checklist ?? {}) as ChecklistAr
     const incompletos = pontos
@@ -316,6 +328,9 @@ export function etapaDaPendencia(pendencia: string): string | null {
   }
   if (pendencia === 'conservação das amostras') return 'Amostras'
   if (pendencia.startsWith('reservatórios:')) return 'Reservatórios'
+  if (pendencia.startsWith('medição de:') || pendencia === 'poço para medir') {
+    return 'Controle da cloração'
+  }
   if (pendencia.startsWith('ar-condicionado:')) return 'Aparelhos de ar-condicionado'
   // A foto de antes fica na chegada (para não esquecer); a de depois, no fim.
   if (pendencia === 'foto antes do serviço') return 'Chegada e horários'

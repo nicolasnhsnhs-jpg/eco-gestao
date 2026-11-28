@@ -234,6 +234,7 @@ type CamposPonto = Pick<
   | 'fotos_limpeza'
   | 'nivel'
   | 'nao_realizado'
+  | 'medicao_poco'
 >
 
 /**

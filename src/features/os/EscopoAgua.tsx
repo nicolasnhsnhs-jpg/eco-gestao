@@ -14,8 +14,9 @@ import { PARAMETROS_PADRAO, quantosPontos, type EscopoAgua as Escopo } from './t
 /**
  * Escopo da análise de água (escritório): os pontos de coleta do local, os
  * parâmetros e os frascos. Ficam no modelo e valem para as próximas visitas.
+ * No monitoramento de poço (poco), só os poços: as medições são do técnico.
  */
-export function EscopoAgua({ alvo }: { alvo: AlvoEscopo }) {
+export function EscopoAgua({ alvo, poco = false }: { alvo: AlvoEscopo; poco?: boolean }) {
   const { modeloId, antesDeComecar } = alvo
   const pontos = usePontosModelo(modeloId)
   const salvarPontos = useSalvarPontos(alvo.osId, antesDeComecar || !!alvo.emExecucao)
@@ -42,7 +43,9 @@ export function EscopoAgua({ alvo }: { alvo: AlvoEscopo }) {
 
   return (
     <Card className="flex flex-col gap-4">
-      <h2 className="font-titulo text-lg font-bold text-verde-escuro">Escopo da análise de água</h2>
+      <h2 className="font-titulo text-lg font-bold text-verde-escuro">
+        {poco ? 'Poços monitorados' : 'Escopo da análise de água'}
+      </h2>
       {alvo.osId && !antesDeComecar && (
         <Aviso tipo="info">
           A execução já começou: o que for <strong>adicionado</strong> entra nesta OS (o técnico
@@ -52,40 +55,48 @@ export function EscopoAgua({ alvo }: { alvo: AlvoEscopo }) {
       {erro && <Aviso tipo="erro">{erro}</Aviso>}
       {sucesso && <Aviso tipo="sucesso">{sucesso}</Aviso>}
 
-      <div className="flex flex-col gap-2">
-        <Campo rotulo="Parâmetros" htmlFor="agua-parametros">
-          <Textarea
-            id="agua-parametros"
-            rows={2}
-            value={parametros}
-            onChange={(e) => setParametros(e.target.value)}
-          />
-        </Campo>
-        <Campo rotulo="Frascos" htmlFor="agua-frascos" dica='Ex.: "Grupo 05 (grandes e pequenos)".'>
-          <Input id="agua-frascos" value={frascos} onChange={(e) => setFrascos(e.target.value)} />
-        </Campo>
-        <Button
-          variante="secundario"
-          disabled={salvarEscopo.isPending}
-          onClick={() =>
-            void executar(
-              () =>
-                salvarEscopo.mutateAsync({
-                  ...escopo,
-                  parametros: parametros.trim(),
-                  frascos: frascos.trim(),
-                } as Json),
-              'Parâmetros e frascos salvos neste local.',
-            )
-          }
-        >
-          Salvar parâmetros e frascos
-        </Button>
-      </div>
+      {!poco && (
+        <div className="flex flex-col gap-2">
+          <Campo rotulo="Parâmetros" htmlFor="agua-parametros">
+            <Textarea
+              id="agua-parametros"
+              rows={2}
+              value={parametros}
+              onChange={(e) => setParametros(e.target.value)}
+            />
+          </Campo>
+          <Campo
+            rotulo="Frascos"
+            htmlFor="agua-frascos"
+            dica='Ex.: "Grupo 05 (grandes e pequenos)".'
+          >
+            <Input id="agua-frascos" value={frascos} onChange={(e) => setFrascos(e.target.value)} />
+          </Campo>
+          <Button
+            variante="secundario"
+            disabled={salvarEscopo.isPending}
+            onClick={() =>
+              void executar(
+                () =>
+                  salvarEscopo.mutateAsync({
+                    ...escopo,
+                    parametros: parametros.trim(),
+                    frascos: frascos.trim(),
+                  } as Json),
+                'Parâmetros e frascos salvos neste local.',
+              )
+            }
+          >
+            Salvar parâmetros e frascos
+          </Button>
+        </div>
+      )}
 
-      <section className="flex flex-col gap-2 border-t border-borda pt-3">
+      <section
+        className={poco ? 'flex flex-col gap-2' : 'flex flex-col gap-2 border-t border-borda pt-3'}
+      >
         <h3 className="font-semibold text-verde-escuro">
-          Pontos de coleta ({quantosPontos(ativos.length)})
+          {poco ? `Poços (${ativos.length})` : `Pontos de coleta (${quantosPontos(ativos.length)})`}
         </h3>
         {pontos.isPending && <Carregando />}
         <ul className="flex flex-col gap-1">
@@ -111,16 +122,21 @@ export function EscopoAgua({ alvo }: { alvo: AlvoEscopo }) {
           ))}
           {pontos.isSuccess && ativos.length === 0 && (
             <li className="text-texto-suave">
-              Nenhum ponto de coleta cadastrado. O técnico cadastra em campo, com o nome de onde
-              coletou.
+              {poco
+                ? 'Nenhum poço cadastrado. Cadastre abaixo (ex.: "Poço - Pátio").'
+                : 'Nenhum ponto de coleta cadastrado. O técnico cadastra em campo, com o nome de onde coletou.'}
             </li>
           )}
         </ul>
         <div className="grid gap-2 rounded-xl bg-fundo-suave p-3 sm:grid-cols-[1fr_auto] sm:items-end">
           <Campo
-            rotulo="Ponto de coleta"
+            rotulo={poco ? 'Poço (localização)' : 'Ponto de coleta'}
             htmlFor="agua-ponto"
-            dica='Ex.: "Reservatório superior" ou "Torneira da cozinha".'
+            dica={
+              poco
+                ? 'Ex.: "Poço - Pátio".'
+                : 'Ex.: "Reservatório superior" ou "Torneira da cozinha".'
+            }
           >
             <Input id="agua-ponto" value={area} onChange={(e) => setArea(e.target.value)} />
           </Campo>

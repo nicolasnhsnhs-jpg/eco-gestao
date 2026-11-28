@@ -42,12 +42,14 @@ import { FotoOcorrencia } from '../FotoOcorrencia'
 import { ocorrenciasDaOs, respostasDe, type RespostaOcorrencia } from '../ocorrencias'
 import { usePontosOs } from '../pragasApi'
 import { ETAPAS_AGUA } from '../tipos/agua'
+import { ETAPAS_POCO } from '../tipos/poco'
 import { ETAPAS_AR } from '../tipos/arCondicionado'
 import { ETAPAS_BEBEDOURO } from '../tipos/bebedouro'
 import { ETAPAS_COIFA } from '../tipos/coifa'
 import { ETAPAS_TELAS } from '../tipos/telas'
 import { quantasEtapasPragas } from '../tipos/pragas'
 import { ExecucaoAgua } from './ExecucaoAgua'
+import { ExecucaoPoco } from './ExecucaoPoco'
 import { ExecucaoReservatorio } from './ExecucaoReservatorio'
 import { ExecucaoArCondicionado } from './ExecucaoArCondicionado'
 import { ExecucaoBebedouro } from './ExecucaoBebedouro'
@@ -156,6 +158,7 @@ function Execucao({ os }: { os: OsCompleta }) {
   const bebedouro = os.tipo?.formulario_os === 'bebedouro'
   const telas = os.tipo?.formulario_os === 'telas'
   const agua = os.tipo?.formulario_os === 'agua'
+  const poco = os.tipo?.formulario_os === 'poco'
   const simples = os.tipo?.formulario_os === 'pragas_simples'
   const reservatorio = os.tipo?.formulario_os === 'reservatorio'
   const arCondicionado = os.tipo?.formulario_os === 'ar_condicionado'
@@ -177,11 +180,13 @@ function Execucao({ os }: { os: OsCompleta }) {
             ? ETAPAS_TELAS
             : agua
               ? ETAPAS_AGUA
-              : arCondicionado
-                ? ETAPAS_AR
-                : simples
-                  ? 2
-                  : 1)
+              : poco
+                ? ETAPAS_POCO
+                : arCondicionado
+                  ? ETAPAS_AR
+                  : simples
+                    ? 2
+                    : 1)
 
   /** Horários com o botão "Registrar agora" (chegada/início no topo, término/saída no fim). */
   const gradeHorarios = (lista: typeof HORARIOS) => (
@@ -586,6 +591,8 @@ function Execucao({ os }: { os: OsCompleta }) {
             />
           ) : agua ? (
             <ExecucaoAgua os={os} campos={campos} alterar={alterar} aberta={aberta} primeira={2} />
+          ) : poco ? (
+            <ExecucaoPoco os={os} campos={campos} alterar={alterar} aberta={aberta} primeira={2} />
           ) : arCondicionado ? (
             <ExecucaoArCondicionado
               os={os}
