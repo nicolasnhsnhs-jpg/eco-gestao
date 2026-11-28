@@ -11,6 +11,7 @@ import { supabase } from '@/lib/supabase'
 
 import { DataUltimaLimpeza } from './EscopoBebedouro'
 import { usePontosModelo, useSalvarPontos, type AlvoEscopo } from './pragasApi'
+import { SITUACAO_FIXA, type SituacaoFixa } from './tipos/arCondicionado'
 
 /**
  * A capacidade fica guardada em litros (número inteiro); a tela e o PDF usam m³,
@@ -133,6 +134,8 @@ export function EscopoReservatorio({ alvo }: { alvo: AlvoEscopo }) {
                 aoSalvar={(dados) =>
                   executar(async () => {
                     await salvarPontos.mutateAsync({ alterar: { id: r.id, dados } })
+                    // A situação fixa (sem acesso/desativado) vai sozinha para as OS abertas
+                    // (gatilho no banco).
                     // OS já começada ou concluída não é recopiada do cadastro: corrige ela também.
                     if (alvo.osId && !antesDeComecar) {
                       const { error } = await supabase.rpc('os_corrigir_ponto', {
@@ -153,8 +156,14 @@ export function EscopoReservatorio({ alvo }: { alvo: AlvoEscopo }) {
             </li>
           ) : (
             <li key={r.id} className="flex flex-wrap items-center gap-2">
-              <span className="flex-1">
+              <span className="min-w-56 flex-1">
                 <strong>{r.area}</strong> · {descreverReservatorio(r)}
+                {r.situacao_fixa && (
+                  <span className="mt-1 block w-fit rounded-lg bg-yellow-300 px-2 py-0.5 text-xs font-bold text-yellow-950 ring-1 ring-yellow-500">
+                    {SITUACAO_FIXA[r.situacao_fixa as SituacaoFixa] ?? r.situacao_fixa}
+                    {r.observacao_fixa && ` · ${r.observacao_fixa}`}
+                  </span>
+                )}
               </span>
               <Button
                 variante="secundario"
@@ -325,6 +334,8 @@ function EditarReservatorio({
     quantidade: number | null
     capacidade_litros: number | null
     material: string | null
+    situacao_fixa: string | null
+    observacao_fixa: string | null
   }
   ocupado: boolean
   aoSalvar: (dados: {
@@ -332,6 +343,8 @@ function EditarReservatorio({
     quantidade: number
     capacidade_litros: number | null
     material: string | null
+    situacao_fixa: string | null
+    observacao_fixa: string | null
   }) => void
   aoCancelar: () => void
 }) {
@@ -339,6 +352,8 @@ function EditarReservatorio({
   const [quantidade, setQuantidade] = useState(String(r.quantidade ?? 1))
   const [capacidade, setCapacidade] = useState(litrosParaM3(r.capacidade_litros))
   const [material, setMaterial] = useState(r.material ?? '')
+  const [situacao, setSituacao] = useState(r.situacao_fixa ?? '')
+  const [obsFixa, setObsFixa] = useState(r.observacao_fixa ?? '')
   const id = (campo: string) => `res-${campo}-${r.id}`
 
   return (
@@ -368,6 +383,37 @@ function EditarReservatorio({
       <Campo rotulo="Material" htmlFor={id('material')}>
         <SelectMaterial id={id('material')} valor={material} aoMudar={setMaterial} />
       </Campo>
+      <div className="col-span-2 grid gap-2 sm:col-span-6 sm:grid-cols-[12rem_1fr]">
+        <Campo
+          rotulo="Situação"
+          htmlFor={id('situacao')}
+          dica="Sem acesso / desativado: continua na OS, mas já marcado e fora do certificado."
+        >
+          <Select
+            id={id('situacao')}
+            value={situacao}
+            onChange={(e) => setSituacao(e.target.value)}
+          >
+            <option value="">Em uso</option>
+            {Object.entries(SITUACAO_FIXA).map(([v, nome]) => (
+              <option key={v} value={v}>
+                {nome}
+              </option>
+            ))}
+          </Select>
+        </Campo>
+        {situacao && (
+          <Campo rotulo="Observação" htmlFor={id('obs-fixa')}>
+            <Input
+              id={id('obs-fixa')}
+              maxLength={500}
+              placeholder="Ex.: sem acesso desde 2021"
+              value={obsFixa}
+              onChange={(e) => setObsFixa(e.target.value)}
+            />
+          </Campo>
+        )}
+      </div>
       <Button
         disabled={!area.trim() || ocupado}
         onClick={() =>
@@ -376,6 +422,8 @@ function EditarReservatorio({
             quantidade: Math.max(1, Number(quantidade) || 1),
             capacidade_litros: m3ParaLitros(capacidade),
             material: material || null,
+            situacao_fixa: situacao || null,
+            observacao_fixa: situacao ? obsFixa.trim() || null : null,
           })
         }
       >

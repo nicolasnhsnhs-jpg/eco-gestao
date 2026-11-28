@@ -5152,6 +5152,7 @@ export type Database = {
           observacao_fixa: string | null
           quantidade: number | null
           quantidade_telas: number | null
+          situacao_fixa: string | null
           tipo: Database['public']['Enums']['tipo_ponto']
           tipo_isca: string | null
           ultima_troca_lampada: string | null
@@ -5179,6 +5180,7 @@ export type Database = {
           observacao_fixa?: string | null
           quantidade?: number | null
           quantidade_telas?: number | null
+          situacao_fixa?: string | null
           tipo: Database['public']['Enums']['tipo_ponto']
           tipo_isca?: string | null
           ultima_troca_lampada?: string | null
@@ -5206,6 +5208,7 @@ export type Database = {
           observacao_fixa?: string | null
           quantidade?: number | null
           quantidade_telas?: number | null
+          situacao_fixa?: string | null
           tipo?: Database['public']['Enums']['tipo_ponto']
           tipo_isca?: string | null
           ultima_troca_lampada?: string | null

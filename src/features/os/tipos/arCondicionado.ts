@@ -47,8 +47,18 @@ export type EscopoAr = { produto?: string }
 export const NAO_REALIZADO = {
   nao_realizado: 'Não realizado',
   outra_visita: 'Fica para outra visita',
+  // Vêm do cadastro (O.S salva): item fora de uso que continua listado.
+  sem_acesso: 'Sem acesso',
+  desativado: 'Desativado',
 } as const
 export type NaoRealizado = keyof typeof NAO_REALIZADO
+
+/** Os que o técnico marca na hora (os outros vêm marcados do cadastro). */
+export const NAO_REALIZADO_NA_VISITA = ['nao_realizado', 'outra_visita'] as const
+
+/** Situação fixa do item no cadastro (pontos_controle.situacao_fixa). */
+export const SITUACAO_FIXA = { sem_acesso: 'Sem acesso', desativado: 'Desativado' } as const
+export type SituacaoFixa = keyof typeof SITUACAO_FIXA
 
 /** Aparelho sem alguma das limpezas ou das fotos respondidas (e não marcado como não feito). */
 export function aparelhoIncompleto(p: {
