@@ -170,3 +170,39 @@ export async function abrirArquivo(arquivo: Arquivo) {
   if (aba) aba.location.href = data.signedUrl
   else window.location.href = data.signedUrl
 }
+
+/** Baixa o arquivo do Storage (para salvar no celular). */
+export async function baixarArquivo(arquivo: Pick<Arquivo, 'caminho_storage'>) {
+  const { data, error } = await supabase.storage.from(BUCKET).download(arquivo.caminho_storage)
+  if (error || !data) throw error ?? new Error('Não foi possível baixar a foto.')
+  return data
+}
+
+/**
+ * Salva a foto no celular. Onde dá (iPhone e Android), abre o menu de compartilhar,
+ * que tem "Salvar imagem"/"Salvar na galeria"; senão, baixa o arquivo (no Android a
+ * pasta Downloads aparece na galeria).
+ */
+export async function salvarNoCelular(blob: Blob, nome: string) {
+  const tipo = blob.type || 'image/jpeg'
+  const extensao = tipo.split('/')[1]?.replace('jpeg', 'jpg') ?? 'jpg'
+  const nomeFinal = /\.\w{2,4}$/.test(nome) ? nome : `${nome}.${extensao}`
+  const arquivo = new File([blob], nomeFinal, { type: tipo })
+  if (navigator.canShare?.({ files: [arquivo] })) {
+    try {
+      await navigator.share({ files: [arquivo] })
+      return
+    } catch (e) {
+      // Fechou o menu sem escolher: não é erro.
+      if (e instanceof DOMException && e.name === 'AbortError') return
+    }
+  }
+  const link = URL.createObjectURL(arquivo)
+  const el = document.createElement('a')
+  el.href = link
+  el.download = nomeFinal
+  document.body.appendChild(el)
+  el.click()
+  el.remove()
+  setTimeout(() => URL.revokeObjectURL(link), 60_000)
+}

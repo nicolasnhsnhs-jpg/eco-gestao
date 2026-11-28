@@ -452,8 +452,16 @@ export async function gerarPdfOs(os: OsCompleta, arquivos: Arquivo[], pragas?: D
       }
       if (legenda) {
         w.y -= lado + 3
-        for (const j of comImagem.slice(i, i + colunas).keys()) {
-          w.texto(`${legenda} ${i + j + 1}`, MARGEM + j * (lado + espaco), 8.5, true)
+        for (const [j, foto] of comImagem.slice(i, i + colunas).entries()) {
+          // Foto tirada num item (reservatório, coifa): o nome dele vai junto.
+          const base = `${legenda} ${i + j + 1}`
+          let t = foto.descricao ? `${base} · ${textoSeguro(foto.descricao)}` : base
+          if (negrito.widthOfTextAtSize(t, 8.5) > lado) {
+            while (t.length > base.length && negrito.widthOfTextAtSize(`${t}...`, 8.5) > lado)
+              t = t.slice(0, -1)
+            t = `${t.trimEnd()}...`
+          }
+          w.texto(t, MARGEM + j * (lado + espaco), 8.5, true)
         }
         w.y -= alturaLegenda - 3 + espaco
       } else {

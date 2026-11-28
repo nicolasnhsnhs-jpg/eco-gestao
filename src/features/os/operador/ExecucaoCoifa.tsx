@@ -24,6 +24,7 @@ import {
   type RespostaSimNao,
 } from '../tipos/coifa'
 import { BotoesCodigo } from './ExecucaoPragas'
+import { FotosDoItem } from './FotosDoItem'
 import { ItemNaoRealizado } from './ItemNaoRealizado'
 
 type Props = {
@@ -95,7 +96,7 @@ export function ExecucaoCoifa({ os, campos, alterar, aberta, primeira }: Props) 
           <p className="text-texto-suave">Nenhuma coifa cadastrada neste local.</p>
         )}
         {coifas.map((coifa) => (
-          <Coifa key={coifa.id} osId={os.id} coifa={coifa} aberta={aberta} />
+          <Coifa key={coifa.id} os={os} coifa={coifa} aberta={aberta} />
         ))}
       </Etapa>
 
@@ -213,8 +214,8 @@ export function ExecucaoCoifa({ os, campos, alterar, aberta, primeira }: Props) 
   )
 }
 
-function Coifa({ osId, coifa, aberta }: { osId: string; coifa: PontoOs; aberta: boolean }) {
-  const anotar = useAnotarPontos(osId)
+function Coifa({ os, coifa, aberta }: { os: OsCompleta; coifa: PontoOs; aberta: boolean }) {
+  const anotar = useAnotarPontos(os.id)
   return (
     <div className="flex flex-col gap-2 rounded-xl border border-borda p-3">
       <p className="font-semibold">
@@ -259,6 +260,7 @@ function Coifa({ osId, coifa, aberta }: { osId: string; coifa: PontoOs; aberta: 
               }
             />
           </Pergunta>
+          <FotosDoItem os={os} nome={`Coifa · ${coifa.area}`} aberta={aberta} />
         </>
       )}
     </div>

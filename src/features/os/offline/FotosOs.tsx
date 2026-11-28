@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Camera, Images, Trash2 } from 'lucide-react'
+import { Camera, Download, Images, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
 import { Aviso } from '@/components/ui/Aviso'
@@ -8,6 +8,7 @@ import { comprimirSeForFoto } from '@/lib/arquivos'
 import { mensagemDeErro } from '@/lib/erros'
 import { estaOnline } from '@/lib/offline'
 
+import { salvarNoCelular } from '../../arquivos/api'
 import { ListaArquivos } from '../../arquivos/ListaArquivos'
 import { guardarArquivoDaOs, type CategoriaFotoOs } from '../api'
 import { arquivoGuardado, desistirDoArquivo, useFila } from './fila'
@@ -24,6 +25,8 @@ export function FotosOs({
   categoria = 'foto_os',
   rotuloBotao = 'Tirar foto',
   textoVazio = 'Nenhuma foto enviada ainda.',
+  descricao,
+  compacto,
 }: {
   clienteId: string
   osId: string
@@ -31,11 +34,22 @@ export function FotosOs({
   categoria?: CategoriaFotoOs
   rotuloBotao?: string
   textoVazio?: string
+  /**
+   * Fotos de um item da OS (reservatório, coifa): gravam o nome do item e só
+   * mostram as dele. Sem isto, mostra todas da categoria, com o nome do item.
+   */
+  descricao?: string
+  /** Botões menores (fotos por item). */
+  compacto?: boolean
 }) {
   const fila = useFila()
   const [erro, setErro] = useState<string | null>(null)
   const pendentes = fila.itens.filter(
-    (i) => i.tipo === 'arquivo' && i.osId === osId && i.registro.categoria === categoria,
+    (i) =>
+      i.tipo === 'arquivo' &&
+      i.osId === osId &&
+      i.registro.categoria === categoria &&
+      (descricao === undefined || i.registro.descricao === descricao),
   )
 
   // Quando uma foto sai da fila (subiu), a lista das já enviadas precisa se atualizar.
@@ -57,6 +71,7 @@ export function FotosOs({
           nome: foto.name || original.name,
           tipo: foto.type || original.type || 'image/jpeg',
           categoria,
+          descricao,
         })
       }
     } catch (e) {
@@ -69,8 +84,8 @@ export function FotosOs({
       {erro && <Aviso tipo="erro">{erro}</Aviso>}
       {aberta && (
         <div className="grid grid-cols-2 gap-2">
-          <BotaoFoto camera rotulo={rotuloBotao} aoEscolher={adicionar} />
-          <BotaoFoto rotulo="Galeria" aoEscolher={adicionar} />
+          <BotaoFoto camera rotulo={rotuloBotao} aoEscolher={adicionar} compacto={compacto} />
+          <BotaoFoto rotulo="Galeria" aoEscolher={adicionar} compacto={compacto} />
         </div>
       )}
       {pendentes.length > 0 && (
@@ -85,6 +100,8 @@ export function FotosOs({
                   <Miniatura
                     key={i.registro.id}
                     id={i.registro.id}
+                    nome={i.registro.nome_original}
+                    legenda={descricao === undefined ? i.registro.descricao : null}
                     aoApagar={
                       aberta
                         ? () => {
@@ -107,6 +124,8 @@ export function FotosOs({
           categoria={categoria}
           filtrarPorCategoria
           miniaturas
+          podeSalvar
+          descricao={descricao}
           podeEnviar={false}
           podeApagar={aberta}
           textoVazio={pendentes.length ? '' : textoVazio}
@@ -124,8 +143,10 @@ function BotaoFoto({
   camera,
   rotulo,
   aoEscolher,
+  compacto,
 }: {
   camera?: boolean
+  compacto?: boolean
   rotulo: string
   aoEscolher: (arquivos: File[]) => Promise<void>
 }) {
@@ -133,9 +154,10 @@ function BotaoFoto({
   return (
     <label
       className={
-        camera
+        (compacto ? 'text-sm ' : '') +
+        (camera
           ? 'flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl bg-verde px-4 font-semibold text-white'
-          : 'flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-verde px-4 font-semibold text-verde'
+          : 'flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-verde px-4 font-semibold text-verde')
       }
     >
       <Icone className="size-5" aria-hidden /> {rotulo}
@@ -155,8 +177,30 @@ function BotaoFoto({
   )
 }
 
-function Miniatura({ id, aoApagar }: { id: string; aoApagar?: () => void }) {
+function Miniatura({
+  id,
+  nome,
+  legenda,
+  aoApagar,
+}: {
+  id: string
+  nome: string
+  legenda?: string | null
+  aoApagar?: () => void
+}) {
   const [url, setUrl] = useState<string | null>(null)
+  const [erro, setErro] = useState<string | null>(null)
+
+  async function salvar() {
+    setErro(null)
+    try {
+      const blob = await arquivoGuardado(id)
+      if (blob) await salvarNoCelular(blob, nome)
+    } catch (e) {
+      setErro(mensagemDeErro(e))
+    }
+  }
+
   useEffect(() => {
     let link: string | null = null
     void arquivoGuardado(id).then((blob) => {
@@ -171,13 +215,28 @@ function Miniatura({ id, aoApagar }: { id: string; aoApagar?: () => void }) {
   return (
     <li className="relative aspect-square overflow-hidden rounded-xl border border-borda bg-fundo-suave">
       {url && <img src={url} alt="Foto guardada no celular" className="size-full object-cover" />}
-      {aoApagar && (
-        <span className="absolute top-1 right-1 rounded-lg bg-white/90">
-          <BotaoIcone rotulo="Apagar foto" onClick={aoApagar}>
-            <Trash2 className="size-4" />
-          </BotaoIcone>
+      {legenda && (
+        <span className="absolute inset-x-0 bottom-0 truncate bg-black/60 px-2 py-1 text-xs font-semibold text-white">
+          {legenda}
         </span>
       )}
+      {erro && (
+        <span className="absolute inset-x-0 top-0 bg-perigo px-1 text-xs text-white">{erro}</span>
+      )}
+      <span className="absolute top-1 right-1 flex gap-1">
+        <span className="rounded-lg bg-white/90">
+          <BotaoIcone rotulo="Salvar a foto no celular" onClick={() => void salvar()}>
+            <Download className="size-4" />
+          </BotaoIcone>
+        </span>
+        {aoApagar && (
+          <span className="rounded-lg bg-white/90">
+            <BotaoIcone rotulo="Apagar foto" onClick={aoApagar}>
+              <Trash2 className="size-4" />
+            </BotaoIcone>
+          </span>
+        )}
+      </span>
     </li>
   )
 }

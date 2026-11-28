@@ -1,4 +1,12 @@
-import { FileImage, FileSpreadsheet, FileText, LoaderCircle, Trash2, Upload } from 'lucide-react'
+import {
+  Download,
+  FileImage,
+  FileSpreadsheet,
+  FileText,
+  LoaderCircle,
+  Trash2,
+  Upload,
+} from 'lucide-react'
 import { useRef, useState } from 'react'
 
 import { Aviso } from '@/components/ui/Aviso'
@@ -14,6 +22,8 @@ import { usePerfil } from '../auth/useAuth'
 import { useEquipe } from '../clientes/api'
 import {
   abrirArquivo,
+  baixarArquivo,
+  salvarNoCelular,
   useArquivos,
   useEnviarArquivos,
   useLinksDasImagens,
@@ -36,6 +46,10 @@ type Props = Vinculo & {
   miniaturas?: boolean
   /** Esconde estas categorias (ex.: quando antes e depois já aparecem à parte). */
   semCategorias?: CategoriaArquivo[]
+  /** Botão de salvar a foto no celular (fotos da OS na tela do operador). */
+  podeSalvar?: boolean
+  /** Mostra só as fotos deste item da OS (ex.: "Reservatório 10.000 L"). */
+  descricao?: string
 }
 
 function IconeArquivo({ tipo }: { tipo: string | null }) {
@@ -60,14 +74,18 @@ export function ListaArquivos({
   filtrarPorCategoria,
   miniaturas,
   semCategorias,
+  podeSalvar,
+  descricao,
 }: Props) {
   const perfil = usePerfil()
   const equipe = useEquipe()
   const vinculo = { clienteId, propostaId, servicoId, osId }
   const arquivos = useArquivos(vinculo, filtrarPorCategoria ? categoria : undefined)
-  const visiveis = semCategorias
-    ? arquivos.data?.filter((a) => !semCategorias.includes(a.categoria))
-    : arquivos.data
+  const visiveis = arquivos.data?.filter(
+    (a) =>
+      !semCategorias?.includes(a.categoria) &&
+      (descricao === undefined || a.descricao === descricao),
+  )
   const enviar = useEnviarArquivos(vinculo)
   const links = useLinksDasImagens(miniaturas ? visiveis : undefined)
   const remover = useRemoverArquivo(clienteId)
@@ -90,6 +108,15 @@ export function ListaArquivos({
     setErro(null)
     try {
       await abrirArquivo(arquivo)
+    } catch (e) {
+      setErro(mensagemDeErro(e))
+    }
+  }
+
+  async function aoSalvar(arquivo: Arquivo) {
+    setErro(null)
+    try {
+      await salvarNoCelular(await baixarArquivo(arquivo), arquivo.nome_original)
     } catch (e) {
       setErro(mensagemDeErro(e))
     }
@@ -142,14 +169,34 @@ export function ListaArquivos({
                     <IconeArquivo tipo={a.tipo_mime} />
                   )}
                 </button>
-                {podeApagar(a) && (
-                  <span className="absolute top-1 right-1 rounded-lg bg-white/90">
-                    <BotaoIcone
-                      rotulo={`Apagar ${a.nome_original}`}
-                      onClick={() => void aoRemover(a)}
-                    >
-                      <Trash2 className="size-4" />
-                    </BotaoIcone>
+                {/* Nome do item (reservatório, coifa) quando a foto foi tirada nele. */}
+                {a.descricao && descricao === undefined && (
+                  <span className="absolute inset-x-0 bottom-0 truncate bg-black/60 px-2 py-1 text-xs font-semibold text-white">
+                    {a.descricao}
+                  </span>
+                )}
+                {(podeSalvar || podeApagar(a)) && (
+                  <span className="absolute top-1 right-1 flex gap-1">
+                    {podeSalvar && (
+                      <span className="rounded-lg bg-white/90">
+                        <BotaoIcone
+                          rotulo={`Salvar ${a.nome_original} no celular`}
+                          onClick={() => void aoSalvar(a)}
+                        >
+                          <Download className="size-4" />
+                        </BotaoIcone>
+                      </span>
+                    )}
+                    {podeApagar(a) && (
+                      <span className="rounded-lg bg-white/90">
+                        <BotaoIcone
+                          rotulo={`Apagar ${a.nome_original}`}
+                          onClick={() => void aoRemover(a)}
+                        >
+                          <Trash2 className="size-4" />
+                        </BotaoIcone>
+                      </span>
+                    )}
                   </span>
                 )}
               </li>

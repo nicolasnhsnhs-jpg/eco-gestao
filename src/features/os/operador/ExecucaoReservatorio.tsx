@@ -10,6 +10,7 @@ import { descreverReservatorio } from '../EscopoReservatorio'
 import { useAnotarPontos, usePontosOs, type PontoOs } from '../pragasApi'
 import { Etapa, Pergunta, UltimaLimpeza } from './ExecucaoBebedouro'
 import { BotoesCodigo } from './ExecucaoPragas'
+import { FotosDoItem } from './FotosDoItem'
 import { ItemNaoRealizado } from './ItemNaoRealizado'
 
 type Props = {
@@ -47,6 +48,7 @@ export function ExecucaoReservatorio({ os, campos, alterar, aberta, primeira }: 
         <Reservatorio
           key={r.id}
           reservatorio={r}
+          os={os}
           aberta={aberta}
           anotar={(c) => anotar.mutate({ ids: [r.id], campos: c })}
         />
@@ -71,10 +73,12 @@ export function ExecucaoReservatorio({ os, campos, alterar, aberta, primeira }: 
 
 function Reservatorio({
   reservatorio: r,
+  os,
   aberta,
   anotar,
 }: {
   reservatorio: PontoOs
+  os: OsCompleta
   aberta: boolean
   anotar: (campos: {
     limpo?: boolean | null
@@ -118,6 +122,7 @@ function Reservatorio({
               if (obs.trim() !== (r.observacao ?? '')) anotar({ observacao: obs.trim() || null })
             }}
           />
+          <FotosDoItem os={os} nome={`${r.area} · ${descreverReservatorio(r)}`} aberta={aberta} />
         </>
       )}
     </div>

@@ -616,7 +616,13 @@ export async function guardarArquivoDaOs(
   clienteId: string,
   osId: string,
   arquivo: Blob,
-  info: { nome: string; tipo: string; categoria: 'assinatura' | CategoriaFotoOs },
+  info: {
+    nome: string
+    tipo: string
+    categoria: 'assinatura' | CategoriaFotoOs
+    /** Item da OS em que a foto foi tirada (ex.: "Reservatório 10.000 L"). */
+    descricao?: string
+  },
 ) {
   const id = crypto.randomUUID()
   const nomeLimpo = info.nome.replace(/[^\w.-]+/g, '-').slice(-80)
@@ -631,6 +637,7 @@ export async function guardarArquivoDaOs(
         tipo_mime: info.tipo,
         tamanho_bytes: arquivo.size,
         categoria: info.categoria,
+        descricao: info.descricao ?? null,
         cliente_id: clienteId,
         os_id: osId,
       },
