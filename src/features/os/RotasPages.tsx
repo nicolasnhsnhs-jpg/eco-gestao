@@ -15,7 +15,9 @@ import { useValorAtrasado } from '@/lib/useValorAtrasado'
 
 import { usePerfil } from '../auth/useAuth'
 import {
+  cronogramasDaRota,
   useAgendarRota,
+  useApagarRota,
   useCriarRota,
   useBuscaModelos,
   useInformarEmissao,
@@ -125,6 +127,8 @@ function Rota({ rota }: { rota: RotaCompleta }) {
     setDesmarcados(new Set(itens.map((i) => i.modelo!.id).filter((id) => !novos.has(id))))
   const [obs, setObs] = useState<Record<string, string>>({})
   const tirar = useTirarDaRota()
+  const apagar = useApagarRota()
+  const navigate = useNavigate()
   const perfil = usePerfil()
   const trocar = useTrocarOrdemRota()
   const emissoes = useUltimasEmissoes(itens.map((i) => i.modelo!.id))
@@ -153,9 +157,35 @@ function Rota({ rota }: { rota: RotaCompleta }) {
         titulo={rota.nome}
         descricao={`Rota · ${itens.length} O.S de contrato`}
         acoes={
-          <Link to="/os/modelos?aba=rotas">
-            <Button variante="secundario">Todas as rotas</Button>
-          </Link>
+          <>
+            <Link to="/os/modelos?aba=rotas">
+              <Button variante="secundario">Todas as rotas</Button>
+            </Link>
+            {podeApagar(perfil) && (
+              <Button
+                variante="fantasma"
+                disabled={apagar.isPending}
+                onClick={() =>
+                  void acao(async () => {
+                    const cronogramas = await cronogramasDaRota(rota.id)
+                    const aviso = [
+                      `Apagar a rota "${rota.nome}"?`,
+                      'As O.S salvas continuam; some só a rota.',
+                      cronogramas > 0 &&
+                        `O cronograma de pragas desta rota (${cronogramas}) também será apagado.`,
+                    ]
+                      .filter(Boolean)
+                      .join(' ')
+                    if (!window.confirm(aviso)) return
+                    await apagar.mutateAsync(rota.id)
+                    navigate('/os/modelos?aba=rotas')
+                  })
+                }
+              >
+                <Trash2 className="size-5" aria-hidden /> Apagar rota
+              </Button>
+            )}
+          </>
         }
       />
       {erro && <Aviso tipo="erro">{erro}</Aviso>}

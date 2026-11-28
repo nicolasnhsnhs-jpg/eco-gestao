@@ -1061,6 +1061,32 @@ export function useCriarRota() {
   })
 }
 
+/**
+ * Apaga a rota (só quem pode apagar: todos menos o ADM normal; o banco também barra).
+ * As O.S salvas continuam; some só a lista da rota e o cronograma ligado a ela.
+ */
+export function useApagarRota() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { data, error } = await supabase.from('os_rotas').delete().eq('id', id).select('id')
+      if (error) throw error
+      if (!data.length) throw new Error('A rota não foi apagada (sem permissão).')
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['os'] }),
+  })
+}
+
+/** Quantos cronogramas usam a rota (para avisar antes de apagar). */
+export async function cronogramasDaRota(id: string) {
+  const { count, error } = await supabase
+    .from('cronograma_rotas')
+    .select('id', { count: 'exact', head: true })
+    .eq('rota_id', id)
+  if (error) throw error
+  return count ?? 0
+}
+
 export function useSalvarRota(id: string) {
   const queryClient = useQueryClient()
   return useMutation({
