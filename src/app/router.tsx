@@ -6,6 +6,12 @@ import { CronogramaPage } from '@/features/cronograma/CronogramaPage'
 import { AprFormPage, AprPage, AprsPage, DocumentosLayout } from '@/features/documentos/AprPages'
 import { ComunicacaoFormPage, ComunicacoesPage } from '@/features/documentos/ComunicacaoPages'
 import { AssinarAprPage, PendenciasPage } from '@/features/documentos/PendenciasPages'
+import { AssinarPermissaoPage } from '@/features/documentos/PermissaoAssinarPage'
+import {
+  PermissaoFormPage,
+  PermissaoPage,
+  PermissoesPage,
+} from '@/features/documentos/PermissaoPages'
 import { AgendaTvPage } from '@/features/agenda/AgendaTvPage'
 import { AdministrativoLayout } from '@/features/administrativo/AdministrativoLayout'
 import { AssinaturaPage } from '@/features/administrativo/assinatura/AssinaturaPage'
@@ -233,6 +239,7 @@ export const router = createBrowserRouter([
         children: [
           { index: true, element: <PendenciasPage /> },
           { path: 'apr/:id', element: <AssinarAprPage /> },
+          { path: 'permissao/:id', element: <AssinarPermissaoPage /> },
         ],
       },
       {
@@ -248,8 +255,12 @@ export const router = createBrowserRouter([
             children: [
               { index: true, element: <AprsPage /> },
               { path: 'comunicacoes', element: <ComunicacoesPage /> },
+              { path: 'permissoes', element: <PermissoesPage /> },
             ],
           },
+          { path: 'permissoes/nova/:tipo', element: <PermissaoFormPage /> },
+          { path: 'permissoes/:id', element: <PermissaoPage /> },
+          { path: 'permissoes/:id/editar', element: <PermissaoFormPage /> },
           { path: 'comunicacoes/nova', element: <ComunicacaoFormPage /> },
           { path: 'comunicacoes/:id', element: <ComunicacaoFormPage /> },
           { path: 'apr/nova', element: <AprFormPage /> },

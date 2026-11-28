@@ -1,4 +1,4 @@
-import { CheckCircle2, ChevronRight, ShieldAlert } from 'lucide-react'
+import { CheckCircle2, ChevronRight, HardHat, ShieldAlert } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 
@@ -14,18 +14,22 @@ import { usePerfil } from '../auth/useAuth'
 import { participantesEmOrdem, useApr, useAssinarApr, useMinhasAprsPendentes } from './api'
 import { AVISO_RECUSA, EMERGENCIA, lerEpis, lerEtapas, numeroApr } from './aprModelos'
 import { ResumoEtapa } from './AprPages'
+import { useMinhasPermissoesPendentes } from './permissaoApi'
+import { nomePermissao, TITULO_TIPO, type TipoPermissao } from './permissaoModelos'
 
-/** /pendencias: o que o técnico precisa assinar (por enquanto, as APRs). */
+/** /pendencias: o que o técnico precisa assinar (APR, PET e PT). */
 export function PendenciasPage() {
   const perfil = usePerfil()
   const pendentes = useMinhasAprsPendentes(perfil.id)
+  const permissoes = useMinhasPermissoesPendentes(perfil.id)
 
   return (
     <>
       <PageHeader titulo="Pendências" descricao="Documentos que você precisa assinar." />
       {pendentes.isPending && <Carregando />}
       {pendentes.isError && <Aviso tipo="erro">{mensagemDeErro(pendentes.error)}</Aviso>}
-      {pendentes.isSuccess && pendentes.data.length === 0 && (
+      {permissoes.isError && <Aviso tipo="erro">{mensagemDeErro(permissoes.error)}</Aviso>}
+      {pendentes.isSuccess && pendentes.data.length === 0 && permissoes.data?.length === 0 && (
         <p className="flex items-center justify-center gap-2 rounded-2xl border border-borda bg-white p-6 text-center text-texto-suave">
           <CheckCircle2 className="size-5 text-verde" aria-hidden /> Nada pendente. Tudo assinado!
         </p>
@@ -44,6 +48,26 @@ export function PendenciasPage() {
                 </span>
                 <span className="block text-sm text-texto-suave">
                   {a.cliente_nome}
+                  {a.local && ` · ${a.local}`} · {formatarData(a.data)}
+                </span>
+              </span>
+              <ChevronRight className="size-5 shrink-0 text-texto-suave" aria-hidden />
+            </Link>
+          </li>
+        ))}
+        {permissoes.data?.map((a) => (
+          <li key={a.id}>
+            <Link
+              to={`/pendencias/permissao/${a.id}`}
+              className="flex items-center gap-3 rounded-2xl border-2 border-alerta/40 bg-white p-4 hover:bg-amber-50"
+            >
+              <HardHat className="size-7 shrink-0 text-alerta" aria-hidden />
+              <span className="min-w-0 flex-1">
+                <span className="block font-bold text-verde-escuro">
+                  {a.tipo === 'pet' ? 'Medir os gases e assinar' : 'Assinar'} {nomePermissao(a)}
+                </span>
+                <span className="block text-sm text-texto-suave">
+                  {TITULO_TIPO[a.tipo as TipoPermissao]} · {a.cliente_nome}
                   {a.local && ` · ${a.local}`} · {formatarData(a.data)}
                 </span>
               </span>

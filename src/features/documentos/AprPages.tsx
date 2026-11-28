@@ -47,6 +47,7 @@ export function DocumentosLayout() {
   const abas = [
     { rotulo: 'Emissão de APR', caminho: '/documentos', fim: true },
     { rotulo: 'Comunicação de serviço', caminho: '/documentos/comunicacoes', fim: false },
+    { rotulo: 'PET e PT', caminho: '/documentos/permissoes', fim: false },
   ]
   return (
     <>
@@ -362,7 +363,7 @@ export function ResumoEtapa({ e }: { e: EtapaApr }) {
   )
 }
 
-function Dado({ rotulo, children }: { rotulo: string; children: React.ReactNode }) {
+export function Dado({ rotulo, children }: { rotulo: string; children: React.ReactNode }) {
   return (
     <div>
       <dt className="text-texto-suave">{rotulo}</dt>
@@ -739,7 +740,7 @@ function Formulario({ apr }: { apr: Apr | null }) {
   )
 }
 
-function ListaPessoas({
+export function ListaPessoas({
   pessoas,
   escolhidos,
   travados,

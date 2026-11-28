@@ -4794,6 +4794,167 @@ export type Database = {
           },
         ]
       }
+      permissao_participantes: {
+        Row: {
+          assinada_em: string | null
+          assinatura_caminho: string | null
+          funcao: string
+          nome: string
+          ordem: number
+          perfil_id: string
+          permissao_id: string
+        }
+        Insert: {
+          assinada_em?: string | null
+          assinatura_caminho?: string | null
+          funcao?: string
+          nome: string
+          ordem?: number
+          perfil_id: string
+          permissao_id: string
+        }
+        Update: {
+          assinada_em?: string | null
+          assinatura_caminho?: string | null
+          funcao?: string
+          nome?: string
+          ordem?: number
+          perfil_id?: string
+          permissao_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'permissao_participantes_perfil_id_fkey'
+            columns: ['perfil_id']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'permissao_participantes_permissao_id_fkey'
+            columns: ['permissao_id']
+            isOneToOne: false
+            referencedRelation: 'permissoes_trabalho'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      permissoes_trabalho: {
+        Row: {
+          ano: number
+          atualizado_em: string
+          atualizado_por: string | null
+          cancelada_em: string | null
+          cliente_documento: string | null
+          cliente_id: string
+          cliente_nome: string
+          concluida_em: string | null
+          criado_em: string
+          criado_por: string | null
+          dados: Json
+          data: string
+          data_termino: string | null
+          descricao: string | null
+          endereco_id: string | null
+          endereco_texto: string | null
+          hora_inicio: string | null
+          hora_termino: string | null
+          id: string
+          local: string | null
+          medicoes: Json
+          motivo_cancelamento: string | null
+          numero: number
+          observacoes: string | null
+          status: string
+          tipo: string
+        }
+        Insert: {
+          ano: number
+          atualizado_em?: string
+          atualizado_por?: string | null
+          cancelada_em?: string | null
+          cliente_documento?: string | null
+          cliente_id: string
+          cliente_nome: string
+          concluida_em?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          dados?: Json
+          data: string
+          data_termino?: string | null
+          descricao?: string | null
+          endereco_id?: string | null
+          endereco_texto?: string | null
+          hora_inicio?: string | null
+          hora_termino?: string | null
+          id?: string
+          local?: string | null
+          medicoes?: Json
+          motivo_cancelamento?: string | null
+          numero: number
+          observacoes?: string | null
+          status?: string
+          tipo: string
+        }
+        Update: {
+          ano?: number
+          atualizado_em?: string
+          atualizado_por?: string | null
+          cancelada_em?: string | null
+          cliente_documento?: string | null
+          cliente_id?: string
+          cliente_nome?: string
+          concluida_em?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          dados?: Json
+          data?: string
+          data_termino?: string | null
+          descricao?: string | null
+          endereco_id?: string | null
+          endereco_texto?: string | null
+          hora_inicio?: string | null
+          hora_termino?: string | null
+          id?: string
+          local?: string | null
+          medicoes?: Json
+          motivo_cancelamento?: string | null
+          numero?: number
+          observacoes?: string | null
+          status?: string
+          tipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'permissoes_trabalho_atualizado_por_fkey'
+            columns: ['atualizado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'permissoes_trabalho_cliente_id_fkey'
+            columns: ['cliente_id']
+            isOneToOne: false
+            referencedRelation: 'clientes'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'permissoes_trabalho_criado_por_fkey'
+            columns: ['criado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'permissoes_trabalho_endereco_id_fkey'
+            columns: ['endereco_id']
+            isOneToOne: false
+            referencedRelation: 'enderecos'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       pontos_controle: {
         Row: {
           area: string
@@ -6755,6 +6916,10 @@ export type Database = {
         Args: { apr: string; caminho: string }
         Returns: undefined
       }
+      assinar_permissao: {
+        Args: { caminho: string; permissao: string }
+        Returns: undefined
+      }
       atualizar_avisos: { Args: never; Returns: number }
       atualizar_pontos_os: { Args: { os: string }; Returns: undefined }
       buscar_clientes: {
@@ -6811,6 +6976,10 @@ export type Database = {
         Returns: undefined
       }
       cancelar_os: { Args: { motivo: string; os: string }; Returns: undefined }
+      cancelar_permissao: {
+        Args: { motivo: string; permissao: string }
+        Returns: undefined
+      }
       coleta_adicionar_ponto: {
         Args: { area: string; os: string }
         Returns: string
@@ -7019,6 +7188,14 @@ export type Database = {
       }
       painel_financeiro: { Args: never; Returns: Json }
       pendencias_os: { Args: { os: string }; Returns: string[] }
+      permissao_definir_tecnicos: {
+        Args: { permissao: string; tecnicos: string[] }
+        Returns: undefined
+      }
+      permissao_registrar_medicao: {
+        Args: { permissao: string; qual: string; valores: Json }
+        Returns: undefined
+      }
       reabrir_os: { Args: { motivo: string; os: string }; Returns: undefined }
       reservar_numero_dps: {
         Args: { p_ambiente: string; p_nota_id: string; p_serie: string }

@@ -1,0 +1,263 @@
+import { useState } from 'react'
+import { useNavigate, useParams } from 'react-router'
+
+import { PageHeader } from '@/components/PageHeader'
+import { Assinatura } from '@/components/ui/Assinatura'
+import { Aviso } from '@/components/ui/Aviso'
+import { Button } from '@/components/ui/Button'
+import { Campo, Input } from '@/components/ui/Campo'
+import { Card } from '@/components/ui/Card'
+import { Carregando } from '@/components/ui/Carregando'
+import { formatarData } from '@/lib/datas'
+import { mensagemDeErro } from '@/lib/erros'
+
+import { usePerfil } from '../auth/useAuth'
+import { EMERGENCIA } from './aprModelos'
+import {
+  participantesDaPermissao,
+  useAssinarPermissao,
+  usePermissao,
+  useRegistrarMedicao,
+} from './permissaoApi'
+import {
+  CAMPOS_MEDICAO,
+  DECLARACAO_PET,
+  DECLARACAO_PT,
+  foraDoLimite,
+  lerMedicoes,
+  medicaoCompleta,
+  nomePermissao,
+  TITULO_TIPO,
+  type Medicao,
+  type TipoPermissao,
+} from './permissaoModelos'
+import { ResumoPermissao } from './PermissaoPages'
+
+const agora = () => new Date().toTimeString().slice(0, 5)
+
+/** /pendencias/permissao/:id: o técnico lê a PET/PT, lança os gases (PET) e assina. */
+export function AssinarPermissaoPage() {
+  const { id } = useParams()
+  const perfil = usePerfil()
+  const navigate = useNavigate()
+  const permissao = usePermissao(id)
+  const assinar = useAssinarPermissao(
+    { id: permissao.data?.id ?? '', cliente_id: permissao.data?.cliente_id ?? '' },
+    perfil.id,
+  )
+  const [li, setLi] = useState(false)
+  const [erro, setErro] = useState<string | null>(null)
+
+  if (permissao.isPending) return <Carregando />
+  if (permissao.isError) return <Aviso tipo="erro">{mensagemDeErro(permissao.error)}</Aviso>
+  if (!permissao.data) return <Aviso tipo="erro">Permissão não encontrada.</Aviso>
+  const a = permissao.data
+  const tipo = a.tipo as TipoPermissao
+  const eu = a.participantes.find((p) => p.perfil_id === perfil.id)
+  const medicoes = lerMedicoes(a.medicoes)
+  const aberta = a.status !== 'cancelada'
+  const faltaMedir = tipo === 'pet' && !medicaoCompleta(medicoes.inicial)
+  const foraLimite = tipo === 'pet' ? foraDoLimite(medicoes.apos ?? medicoes.inicial) : []
+
+  async function confirmar(imagem: Blob) {
+    setErro(null)
+    try {
+      await assinar.mutateAsync(imagem)
+      navigate('/pendencias')
+    } catch (e) {
+      setErro(mensagemDeErro(e))
+    }
+  }
+
+  return (
+    <>
+      <PageHeader
+        titulo={nomePermissao(a)}
+        descricao={`${TITULO_TIPO[tipo]} · ${a.cliente_nome}${a.local ? ` · ${a.local}` : ''} · ${formatarData(a.data)}`}
+      />
+      <div className="flex flex-col gap-4">
+        <Card>
+          {a.descricao && <p className="font-semibold">{a.descricao}</p>}
+          {a.endereco_texto && <p className="mt-1 text-sm text-texto-suave">{a.endereco_texto}</p>}
+          <div className="mt-3">
+            <ResumoPermissao a={a} />
+          </div>
+          {a.observacoes && (
+            <p className="mt-3 text-sm whitespace-pre-line">
+              <strong>Observações:</strong> {a.observacoes}
+            </p>
+          )}
+        </Card>
+
+        {tipo === 'pet' && (
+          <>
+            <FormMedicao
+              permissaoId={a.id}
+              qual="inicial"
+              titulo="2) Teste inicial da atmosfera"
+              valor={medicoes.inicial}
+              aberta={aberta}
+            />
+            <FormMedicao
+              permissaoId={a.id}
+              qual="apos"
+              titulo="6) Teste após ventilação e isolamento"
+              valor={medicoes.apos}
+              aberta={aberta}
+            />
+          </>
+        )}
+
+        <div className="rounded-xl bg-amber-50 p-3 text-sm">
+          <p className="font-bold text-alerta">Emergência: {EMERGENCIA.join(' · ')}</p>
+        </div>
+
+        <Card className="flex flex-col gap-3">
+          <h2 className="font-bold">Quem assina</h2>
+          <ul className="text-sm">
+            {participantesDaPermissao(a).map((p) => (
+              <li key={p.perfil_id}>
+                {p.nome} · {p.assinada_em ? '✓ assinou' : 'falta assinar'}
+              </li>
+            ))}
+          </ul>
+          {!aberta ? (
+            <Aviso tipo="erro">Esta permissão foi cancelada pelo escritório.</Aviso>
+          ) : !eu ? (
+            <Aviso tipo="erro">Você não está nesta permissão.</Aviso>
+          ) : eu.assinada_em ? (
+            <Aviso tipo="sucesso">
+              Você assinou em {new Date(eu.assinada_em).toLocaleString('pt-BR')}.
+            </Aviso>
+          ) : faltaMedir ? (
+            <Aviso tipo="info">
+              Lance o teste inicial da atmosfera (horário, oxigênio e inflamáveis) para assinar.
+            </Aviso>
+          ) : (
+            <>
+              {foraLimite.length > 0 && (
+                <Aviso tipo="erro">
+                  {foraLimite.join(' · ')}. Não entre no espaço confinado: ventile e meça de novo.
+                </Aviso>
+              )}
+              <label className="flex items-start gap-3 rounded-xl border border-borda p-3">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 size-5 shrink-0 accent-verde"
+                  checked={li}
+                  onChange={(e) => setLi(e.target.checked)}
+                />
+                <span className="text-sm">{tipo === 'pet' ? DECLARACAO_PET : DECLARACAO_PT}</span>
+              </label>
+              {erro && <Aviso tipo="erro">{erro}</Aviso>}
+              {li ? (
+                <Assinatura aoConfirmar={confirmar} ocupado={assinar.isPending} />
+              ) : (
+                <p className="text-sm text-texto-suave">Marque acima para assinar.</p>
+              )}
+            </>
+          )}
+        </Card>
+      </div>
+    </>
+  )
+}
+
+function FormMedicao({
+  permissaoId,
+  qual,
+  titulo,
+  valor,
+  aberta,
+}: {
+  permissaoId: string
+  qual: 'inicial' | 'apos'
+  titulo: string
+  valor: Medicao | undefined
+  aberta: boolean
+}) {
+  const registrar = useRegistrarMedicao(permissaoId)
+  const [editando, setEditando] = useState(!valor)
+  const [m, setM] = useState<Medicao>(() => ({ hora: agora(), ...valor }))
+  const [erro, setErro] = useState<string | null>(null)
+  const campos = CAMPOS_MEDICAO.filter((c) => qual === 'inicial' || !c.soInicial)
+  const fora = foraDoLimite(editando ? m : valor)
+
+  async function salvar() {
+    setErro(null)
+    if (!m.hora || !m.oxigenio || !m.inflamaveis)
+      return setErro('Preencha pelo menos o horário, o oxigênio e os inflamáveis.')
+    try {
+      await registrar.mutateAsync({ qual, valores: m })
+      setEditando(false)
+    } catch (e) {
+      setErro(mensagemDeErro(e))
+    }
+  }
+
+  return (
+    <Card className="flex flex-col gap-3">
+      <h2 className="font-bold">{titulo}</h2>
+      {!editando && valor ? (
+        <>
+          <ul className="text-sm">
+            <li>Horário: {valor.hora}</li>
+            {campos.map((c) => (
+              <li key={c.chave}>
+                {c.nome}: <strong>{valor[c.chave] ? `${valor[c.chave]} ${c.unidade}` : '-'}</strong>
+              </li>
+            ))}
+            {valor.supervisor && (
+              <li className="text-texto-suave">Medido por {valor.supervisor}</li>
+            )}
+          </ul>
+          {fora.length > 0 && <Aviso tipo="erro">{fora.join(' · ')}</Aviso>}
+          {aberta && (
+            <Button variante="secundario" className="self-start" onClick={() => setEditando(true)}>
+              Corrigir
+            </Button>
+          )}
+        </>
+      ) : !aberta ? (
+        <p className="text-sm text-texto-suave">Não lançado.</p>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-3">
+            <Campo rotulo="Horário" htmlFor={`med-${qual}-hora`}>
+              <Input
+                id={`med-${qual}-hora`}
+                type="time"
+                value={m.hora ?? ''}
+                onChange={(e) => setM({ ...m, hora: e.target.value })}
+              />
+            </Campo>
+            {campos.map((c) => (
+              <Campo
+                key={c.chave}
+                rotulo={`${c.nome} (${c.unidade})`}
+                htmlFor={`med-${qual}-${c.chave}`}
+                dica={c.limite}
+              >
+                <Input
+                  id={`med-${qual}-${c.chave}`}
+                  inputMode="decimal"
+                  value={m[c.chave] ?? ''}
+                  onChange={(e) => setM({ ...m, [c.chave]: e.target.value })}
+                />
+              </Campo>
+            ))}
+          </div>
+          {fora.length > 0 && <Aviso tipo="erro">{fora.join(' · ')}</Aviso>}
+          {erro && <Aviso tipo="erro">{erro}</Aviso>}
+          <Button
+            className="self-start"
+            onClick={() => void salvar()}
+            disabled={registrar.isPending}
+          >
+            {registrar.isPending ? 'Gravando…' : 'Gravar medição'}
+          </Button>
+        </>
+      )}
+    </Card>
+  )
+}
