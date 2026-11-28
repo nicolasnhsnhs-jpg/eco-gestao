@@ -7176,6 +7176,7 @@ export type Database = {
         Args: {
           area: string
           capacidade_litros: number
+          material?: string
           os: string
           ponto: string
           quantidade: number

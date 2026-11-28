@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { areasAtendidas } from '@/features/os/EscopoAreas'
-import { litrosParaM3 } from '@/features/os/EscopoReservatorio'
+import { litrosParaM3, nomeMaterialReservatorio } from '@/features/os/EscopoReservatorio'
 import { FunctionsHttpError } from '@supabase/supabase-js'
 
 import type { Tables, TablesInsert, TablesUpdate } from '@/lib/database.types'
@@ -285,7 +285,7 @@ export async function pontosDaOs(
   const { data, error } = await supabase
     .from('os_pontos')
     .select(
-      'tipo, numero, area, quantidade, capacidade_litros, limpo, filtro_trocado, codigo_filtro',
+      'tipo, numero, area, quantidade, capacidade_litros, material, limpo, filtro_trocado, codigo_filtro',
     )
     .eq('os_id', osId)
     .in('tipo', ['reservatorio', 'bebedouro', 'bebedouro_garrafao'])
@@ -299,9 +299,12 @@ export async function pontosDaOs(
   const reservatorios = escolher(data.filter((p) => p.tipo === 'reservatorio')).map((r) => {
     const q = r.quantidade ?? 1
     const m3 = litrosParaM3(r.capacidade_litros)
+    // Material ao lado do local: "Subsolo (fibra)". "Outro material" não vai.
+    const material =
+      r.material === 'outro' ? '' : nomeMaterialReservatorio(r.material).replace(/ \(.*\)$/, '')
     return {
       quantidade: `${String(q).padStart(2, '0')} ${q === 1 ? 'Reservatório' : 'Reservatórios'}`,
-      local: r.area,
+      local: material ? `${r.area} (${material})` : r.area,
       metragem: m3 ? `${m3}m³${q > 1 ? '/cada' : ''}` : '',
       produto: '',
     }

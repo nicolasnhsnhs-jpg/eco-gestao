@@ -38,14 +38,33 @@ export const mascaraM3 = (texto: string) => {
 export const textoChuva = (comChuva: boolean | null | undefined) =>
   comChuva == null ? '' : comChuva ? 'pode com chuva' : 'não pode com chuva'
 
-/** "2 × 139,7 m³ · não pode com chuva" */
+/** Material do reservatório (opcional). Fica em pontos_controle.material. */
+export const MATERIAIS_RESERVATORIO = {
+  fibra: 'Fibra',
+  concreto: 'Concreto',
+  polietileno: 'Polietileno',
+  metalico: 'Metálico (aço/inox)',
+  alvenaria: 'Alvenaria',
+  fibrocimento: 'Fibrocimento',
+  outro: 'Outro material',
+} as const
+
+/** "fibra", "concreto"… (vazio quando não informado ou não é de reservatório). */
+export const nomeMaterialReservatorio = (m: string | null | undefined) =>
+  m && m in MATERIAIS_RESERVATORIO
+    ? MATERIAIS_RESERVATORIO[m as keyof typeof MATERIAIS_RESERVATORIO].toLowerCase()
+    : ''
+
+/** "2 × 139,7 m³ · fibra · não pode com chuva" */
 export const descreverReservatorio = (r: {
   quantidade: number | null
   capacidade_litros: number | null
   com_chuva?: boolean | null
+  material?: string | null
 }) =>
   [
     `${r.quantidade ?? 1} × ${r.capacidade_litros ? `${litrosParaM3(r.capacidade_litros)} m³` : 'capacidade —'}`,
+    nomeMaterialReservatorio(r.material),
     textoChuva(r.com_chuva),
   ]
     .filter(Boolean)
@@ -68,6 +87,7 @@ export function EscopoReservatorio({ alvo }: { alvo: AlvoEscopo }) {
   const [quantidade, setQuantidade] = useState('1')
   const [capacidade, setCapacidade] = useState('')
   const [comChuva, setComChuva] = useState('')
+  const [material, setMaterial] = useState('')
   const [erro, setErro] = useState<string | null>(null)
   const [sucesso, setSucesso] = useState<string | null>(null)
   const [editando, setEditando] = useState<string | null>(null)
@@ -95,8 +115,8 @@ export function EscopoReservatorio({ alvo }: { alvo: AlvoEscopo }) {
       {alvo.osId && !antesDeComecar && (
         <Aviso tipo="info">
           A execução já começou: o que for <strong>adicionado</strong> entra nesta OS (o técnico
-          recebe quando tiver sinal). Errou a localização, a quantidade ou a capacidade? Use{' '}
-          <strong>Editar</strong>: corrige esta OS e as próximas visitas.
+          recebe quando tiver sinal). Errou a localização, a quantidade, a capacidade ou o material?
+          Use <strong>Editar</strong>: corrige esta OS e as próximas visitas.
         </Aviso>
       )}
       {erro && <Aviso tipo="erro">{erro}</Aviso>}
@@ -121,6 +141,7 @@ export function EscopoReservatorio({ alvo }: { alvo: AlvoEscopo }) {
                         area: dados.area,
                         quantidade: dados.quantidade,
                         capacidade_litros: dados.capacidade_litros as number,
+                        material: dados.material ?? undefined,
                       })
                       if (error) throw error
                     }
@@ -198,7 +219,7 @@ export function EscopoReservatorio({ alvo }: { alvo: AlvoEscopo }) {
           <li className="text-texto-suave">Nenhum reservatório cadastrado.</li>
         )}
       </ul>
-      <div className="grid grid-cols-2 gap-2 rounded-xl bg-fundo-suave p-3 sm:grid-cols-[1fr_5rem_8rem_8rem_auto] sm:items-end">
+      <div className="grid grid-cols-2 gap-2 rounded-xl bg-fundo-suave p-3 sm:grid-cols-[1fr_5rem_8rem_9rem_8rem_auto] sm:items-end">
         <div className="col-span-2 sm:col-span-1">
           <Campo rotulo="Localização" htmlFor="res-area" dica='Ex.: "Subsolo" ou "Terraço".'>
             <Input id="res-area" value={area} onChange={(e) => setArea(e.target.value)} />
@@ -220,6 +241,9 @@ export function EscopoReservatorio({ alvo }: { alvo: AlvoEscopo }) {
             value={capacidade}
             onChange={(e) => setCapacidade(mascaraM3(e.target.value))}
           />
+        </Campo>
+        <Campo rotulo="Material" htmlFor="res-material">
+          <SelectMaterial id="res-material" valor={material} aoMudar={setMaterial} />
         </Campo>
         <Campo rotulo="Com chuva?" htmlFor="res-chuva">
           <Select id="res-chuva" value={comChuva} onChange={(e) => setComChuva(e.target.value)}>
@@ -244,6 +268,7 @@ export function EscopoReservatorio({ alvo }: { alvo: AlvoEscopo }) {
                       quantidade: Math.max(1, Number(quantidade) || 1),
                       capacidade_litros: m3ParaLitros(capacidade),
                       com_chuva: comChuva === '' ? null : comChuva === 'sim',
+                      material: material || null,
                     },
                   ],
                 }),
@@ -253,6 +278,7 @@ export function EscopoReservatorio({ alvo }: { alvo: AlvoEscopo }) {
                 setArea('')
                 setCapacidade('')
                 setComChuva('')
+                setMaterial('')
                 setQuantidade('1')
               }
             })
@@ -265,7 +291,28 @@ export function EscopoReservatorio({ alvo }: { alvo: AlvoEscopo }) {
   )
 }
 
-/** Corrige localização, quantidade e capacidade de um reservatório já cadastrado. */
+function SelectMaterial({
+  id,
+  valor,
+  aoMudar,
+}: {
+  id: string
+  valor: string
+  aoMudar: (v: string) => void
+}) {
+  return (
+    <Select id={id} value={valor} onChange={(e) => aoMudar(e.target.value)}>
+      <option value="">—</option>
+      {Object.entries(MATERIAIS_RESERVATORIO).map(([v, nome]) => (
+        <option key={v} value={v}>
+          {nome}
+        </option>
+      ))}
+    </Select>
+  )
+}
+
+/** Corrige localização, quantidade, capacidade e material de um reservatório já cadastrado. */
 function EditarReservatorio({
   reservatorio: r,
   ocupado,
@@ -277,18 +324,25 @@ function EditarReservatorio({
     area: string
     quantidade: number | null
     capacidade_litros: number | null
+    material: string | null
   }
   ocupado: boolean
-  aoSalvar: (dados: { area: string; quantidade: number; capacidade_litros: number | null }) => void
+  aoSalvar: (dados: {
+    area: string
+    quantidade: number
+    capacidade_litros: number | null
+    material: string | null
+  }) => void
   aoCancelar: () => void
 }) {
   const [area, setArea] = useState(r.area)
   const [quantidade, setQuantidade] = useState(String(r.quantidade ?? 1))
   const [capacidade, setCapacidade] = useState(litrosParaM3(r.capacidade_litros))
+  const [material, setMaterial] = useState(r.material ?? '')
   const id = (campo: string) => `res-${campo}-${r.id}`
 
   return (
-    <div className="grid grid-cols-2 gap-2 rounded-xl border-2 border-verde/40 bg-white p-3 sm:grid-cols-[1fr_5rem_8rem_auto_auto] sm:items-end">
+    <div className="grid grid-cols-2 gap-2 rounded-xl border-2 border-verde/40 bg-white p-3 sm:grid-cols-[1fr_5rem_8rem_9rem_auto_auto] sm:items-end">
       <div className="col-span-2 sm:col-span-1">
         <Campo rotulo="Localização" htmlFor={id('area')}>
           <Input id={id('area')} value={area} onChange={(e) => setArea(e.target.value)} />
@@ -311,6 +365,9 @@ function EditarReservatorio({
           onChange={(e) => setCapacidade(mascaraM3(e.target.value))}
         />
       </Campo>
+      <Campo rotulo="Material" htmlFor={id('material')}>
+        <SelectMaterial id={id('material')} valor={material} aoMudar={setMaterial} />
+      </Campo>
       <Button
         disabled={!area.trim() || ocupado}
         onClick={() =>
@@ -318,6 +375,7 @@ function EditarReservatorio({
             area: area.trim(),
             quantidade: Math.max(1, Number(quantidade) || 1),
             capacidade_litros: m3ParaLitros(capacidade),
+            material: material || null,
           })
         }
       >
