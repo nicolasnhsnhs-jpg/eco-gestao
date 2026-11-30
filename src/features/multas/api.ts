@@ -4,6 +4,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Tables } from '@/lib/database.types'
 import { supabase } from '@/lib/supabase'
 
+import { multaPaga } from '../../../supabase/functions/_shared/multasDetran'
+
+export { multaPaga }
+
 /*
  * Multas dos veículos (aba Multas, só o RS por enquanto; Administrador e ADM principal).
  * A função "multas" consulta o Detran-RS pela Infosimples e grava em public.multas;
@@ -182,20 +186,49 @@ export function diasAte(iso: string, hoje = new Date()): number {
   return Math.round((alvo - base) / 86_400_000)
 }
 
+/**
+ * O Detran-RS não informa o prazo de indicar o condutor (ele vem da notificação).
+ * Estimativa: multa que aparece no sistema até 60 dias depois da infração tem 30 dias,
+ * contados de quando apareceu, para indicar. As do histórico (mais antigas) ficam sem prazo.
+ * Não vale para multa sem pontos (ex.: a própria "não identificação do condutor").
+ */
+export const DIAS_INDICAR_ESTIMADO = 30
+export const DIAS_INFRACAO_RECENTE = 60
+
+type CamposPrazo = Pick<
+  Multa,
+  'indicado_em' | 'limite_condutor' | 'encontrada_em' | 'data_infracao' | 'pontuacao' | 'situacao'
+>
+
+/** Prazo de indicar o condutor: o do Detran, se vier; senão o estimado. */
+export function prazoDeIndicar(m: CamposPrazo): { ate: string; estimado: boolean } | null {
+  if (m.limite_condutor) return { ate: m.limite_condutor, estimado: false }
+  if (multaPaga(m.situacao) || !m.pontuacao || !m.data_infracao || !m.encontrada_em) return null
+  const encontrada = m.encontrada_em.slice(0, 10)
+  if (diasAte(encontrada, dataLocal(m.data_infracao)) > DIAS_INFRACAO_RECENTE) return null
+  const ate = dataLocal(encontrada)
+  ate.setDate(ate.getDate() + DIAS_INDICAR_ESTIMADO)
+  return { ate: isoLocal(ate), estimado: true }
+}
+
+const dataLocal = (iso: string) => {
+  const [a, m, d] = iso.slice(0, 10).split('-').map(Number)
+  return new Date(a, m - 1, d)
+}
+const isoLocal = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
 export type SituacaoPrazo =
   | { tipo: 'indicado' }
   | { tipo: 'sem-prazo' }
-  | { tipo: 'vencido'; dias: number }
-  | { tipo: 'urgente' | 'no-prazo'; dias: number }
+  | { tipo: 'vencido' | 'urgente' | 'no-prazo'; dias: number; ate: string; estimado: boolean }
 
 /** Situação do prazo de indicar o condutor. "Urgente" = 7 dias ou menos. */
-export function situacaoDoPrazo(
-  m: Pick<Multa, 'indicado_em' | 'limite_condutor'>,
-  hoje = new Date(),
-): SituacaoPrazo {
+export function situacaoDoPrazo(m: CamposPrazo, hoje = new Date()): SituacaoPrazo {
   if (m.indicado_em) return { tipo: 'indicado' }
-  if (!m.limite_condutor) return { tipo: 'sem-prazo' }
-  const dias = diasAte(m.limite_condutor, hoje)
-  if (dias < 0) return { tipo: 'vencido', dias: -dias }
-  return { tipo: dias <= 7 ? 'urgente' : 'no-prazo', dias }
+  const prazo = prazoDeIndicar(m)
+  if (!prazo) return { tipo: 'sem-prazo' }
+  const dias = diasAte(prazo.ate, hoje)
+  if (dias < 0) return { tipo: 'vencido', dias: -dias, ...prazo }
+  return { tipo: dias <= 7 ? 'urgente' : 'no-prazo', dias, ...prazo }
 }

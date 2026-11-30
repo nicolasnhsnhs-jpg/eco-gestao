@@ -4,6 +4,7 @@ import {
   chaveDaInfracao,
   dataIso,
   lerInfracoes,
+  multaPaga,
   numero,
   tipoDoCodigo,
 } from '../../../supabase/functions/_shared/multasDetran'
@@ -60,6 +61,18 @@ describe('leitura da resposta da Infosimples', () => {
     expect(lerInfracoes({ code: 200, data: [{ infracoes: [INFRACAO, outra] }] })).toHaveLength(2)
   })
 
+  it('valor R$ 0,00 (ainda sem valor) vira vazio', () => {
+    const semValor = { ...INFRACAO, valor_normalizado: 0, valor: 'R$ 0,00' }
+    expect(lerInfracoes({ code: 200, data: [{ infracoes: [semValor] }] })[0].valor).toBeNull()
+  })
+
+  it('reconhece multa paga', () => {
+    expect(multaPaga('Paga')).toBe(true)
+    expect(multaPaga('Vencida em 28/01/2020')).toBe(false)
+    expect(multaPaga('')).toBe(false)
+    expect(multaPaga(null)).toBe(false)
+  })
+
   it('sem dados, nenhuma multa', () => {
     expect(lerInfracoes({ code: 612 })).toEqual([])
     expect(lerInfracoes({ code: 200, data: [{}] })).toEqual([])
@@ -84,27 +97,48 @@ describe('regras da tela', () => {
     expect(diasAte('2026-11-28', hoje)).toBe(-2)
   })
 
-  it('situação do prazo de indicar o condutor', () => {
-    expect(
-      situacaoDoPrazo({ indicado_em: '2026-11-20', limite_condutor: '2026-11-01' }, hoje),
-    ).toEqual({
+  const base = {
+    indicado_em: null,
+    limite_condutor: null,
+    encontrada_em: '2026-11-30T17:00:00Z',
+    data_infracao: '2026-11-09',
+    pontuacao: 7,
+    situacao: 'A Vencer',
+  }
+
+  it('prazo do Detran, quando vem', () => {
+    expect(situacaoDoPrazo({ ...base, indicado_em: '2026-11-20' }, hoje)).toEqual({
       tipo: 'indicado',
     })
-    expect(situacaoDoPrazo({ indicado_em: null, limite_condutor: null }, hoje)).toEqual({
-      tipo: 'sem-prazo',
-    })
-    expect(situacaoDoPrazo({ indicado_em: null, limite_condutor: '2026-12-05' }, hoje)).toEqual({
+    expect(situacaoDoPrazo({ ...base, limite_condutor: '2026-12-05' }, hoje)).toEqual({
       tipo: 'urgente',
       dias: 5,
+      ate: '2026-12-05',
+      estimado: false,
     })
-    expect(situacaoDoPrazo({ indicado_em: null, limite_condutor: '2026-12-20' }, hoje)).toEqual({
-      tipo: 'no-prazo',
-      dias: 20,
-    })
-    expect(situacaoDoPrazo({ indicado_em: null, limite_condutor: '2026-11-27' }, hoje)).toEqual({
+    expect(situacaoDoPrazo({ ...base, limite_condutor: '2026-11-27' }, hoje)).toMatchObject({
       tipo: 'vencido',
       dias: 3,
     })
+  })
+
+  it('sem prazo do Detran: 30 dias de quando a multa apareceu (infração recente)', () => {
+    expect(situacaoDoPrazo(base, hoje)).toEqual({
+      tipo: 'no-prazo',
+      dias: 30,
+      ate: '2026-12-30',
+      estimado: true,
+    })
+    expect(situacaoDoPrazo(base, new Date(2027, 0, 2))).toMatchObject({
+      tipo: 'vencido',
+      dias: 3,
+    })
+  })
+
+  it('sem prazo estimado: histórico antigo, sem pontos ou paga', () => {
+    expect(situacaoDoPrazo({ ...base, data_infracao: '2026-08-01' }, hoje).tipo).toBe('sem-prazo')
+    expect(situacaoDoPrazo({ ...base, pontuacao: 0 }, hoje).tipo).toBe('sem-prazo')
+    expect(situacaoDoPrazo({ ...base, situacao: 'Paga' }, hoje).tipo).toBe('sem-prazo')
   })
 
   it('Renavam: só números, de 9 a 11', () => {

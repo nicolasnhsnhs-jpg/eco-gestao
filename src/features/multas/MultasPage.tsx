@@ -15,6 +15,7 @@ import { cn } from '@/lib/utils'
 
 import {
   limparRenavam,
+  multaPaga,
   renavamValido,
   situacaoDoPrazo,
   useAnotarMulta,
@@ -89,8 +90,9 @@ function ListaMultas({ irParaVeiculos }: { irParaVeiculos: () => void }) {
   const lista = useMemo(() => {
     const termo = busca.trim().toLowerCase()
     return (multas.data ?? []).filter((m) => {
-      if (filtro !== 'todas' && m.saiu_em) return false
-      if (filtro === 'indicar' && (m.indicado_em || !m.limite_condutor)) return false
+      if (filtro !== 'todas' && (m.saiu_em || multaPaga(m.situacao))) return false
+      if (filtro === 'indicar' && ['sem-prazo', 'indicado'].includes(situacaoDoPrazo(m).tipo))
+        return false
       if (!termo) return true
       return [m.veiculo?.placa, m.veiculo?.sigla, m.descricao, m.local, m.tecnicos_provaveis]
         .join(' ')
@@ -100,7 +102,7 @@ function ListaMultas({ irParaVeiculos }: { irParaVeiculos: () => void }) {
   }, [multas.data, filtro, busca])
 
   const novas = (multas.data ?? []).filter((m) => !m.vista_em)
-  const abertas = (multas.data ?? []).filter((m) => !m.saiu_em)
+  const abertas = (multas.data ?? []).filter((m) => !m.saiu_em && !multaPaga(m.situacao))
   const totalAberto = abertas.reduce((s, m) => s + (m.valor ?? 0), 0)
   const prazoCurto = abertas.filter((m) => {
     const p = situacaoDoPrazo(m)
@@ -283,31 +285,25 @@ function ResultadoDaConsulta({
 
 function EtiquetaPrazo({ m }: { m: Multa }) {
   const p = situacaoDoPrazo(m)
-  switch (p.tipo) {
-    case 'indicado':
-      return <Etiqueta cor="verde">Condutor indicado em {formatarData(m.indicado_em)}</Etiqueta>
-    case 'sem-prazo':
-      return null
-    case 'vencido':
-      return (
-        <Etiqueta cor="perigo">
-          Prazo de indicar venceu há {p.dias} dia{p.dias === 1 ? '' : 's'}
-        </Etiqueta>
-      )
-    case 'urgente':
-      return (
-        <Etiqueta cor="amarelo">
-          Indicar condutor até {formatarData(m.limite_condutor)} (
-          {p.dias === 0 ? 'hoje' : `${p.dias} dia${p.dias === 1 ? '' : 's'}`})
-        </Etiqueta>
-      )
-    case 'no-prazo':
-      return (
-        <Etiqueta cor="alerta">
-          Indicar condutor até {formatarData(m.limite_condutor)} ({p.dias} dias)
-        </Etiqueta>
-      )
-  }
+  if (p.tipo === 'indicado')
+    return <Etiqueta cor="verde">Condutor indicado em {formatarData(m.indicado_em)}</Etiqueta>
+  if (p.tipo === 'sem-prazo') return null
+  const ate = `${p.estimado ? '~' : ''}${formatarData(p.ate)}`
+  const obs = p.estimado ? ', estimado' : ''
+  if (p.tipo === 'vencido')
+    return (
+      <Etiqueta cor="perigo">
+        Prazo de indicar {p.estimado ? 'provavelmente ' : ''}venceu em {ate} (há {p.dias} dia
+        {p.dias === 1 ? '' : 's'})
+      </Etiqueta>
+    )
+  return (
+    <Etiqueta cor={p.tipo === 'urgente' ? 'amarelo' : 'alerta'}>
+      Indicar condutor até {ate} (
+      {p.dias === 0 ? 'hoje' : `${p.dias} dia${p.dias === 1 ? '' : 's'}`}
+      {obs})
+    </Etiqueta>
+  )
 }
 
 function LinhaMulta({ m, abrir }: { m: Multa; abrir: () => void }) {
@@ -338,11 +334,13 @@ function LinhaMulta({ m, abrir }: { m: Multa; abrir: () => void }) {
             <strong className="text-verde-escuro">{formatarReais(m.valor)}</strong>
           )}
           {m.pontuacao !== null && <Etiqueta>{m.pontuacao} pontos</Etiqueta>}
-          {m.situacao && <Etiqueta>{m.situacao}</Etiqueta>}
+          {m.situacao && (
+            <Etiqueta cor={multaPaga(m.situacao) ? 'verde' : 'cinza'}>{m.situacao}</Etiqueta>
+          )}
           {m.saiu_em && (
             <Etiqueta cor="verde">Saiu do Detran em {formatarDataHora(m.saiu_em)}</Etiqueta>
           )}
-          {!m.saiu_em && <EtiquetaPrazo m={m} />}
+          {!m.saiu_em && !multaPaga(m.situacao) && <EtiquetaPrazo m={m} />}
         </div>
         <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-sm text-texto-suave">
           <span>

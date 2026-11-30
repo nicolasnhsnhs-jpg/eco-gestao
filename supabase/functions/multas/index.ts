@@ -12,14 +12,21 @@
 //   - cada chamada fica em public.multas_consultas (código, preço), para conferir o gasto;
 //   - falha passageira é repetida uma vez; nunca em laço (a Infosimples cobra por consulta).
 //
-// Segredo do projeto (Supabase → Edge Functions → Secrets):
-//   INFOSIMPLES_TOKEN   token da conta na Infosimples (api.infosimples.com → Tokens)
+// Segredos do projeto (Supabase → Edge Functions → Secrets):
+//   INFOSIMPLES_TOKEN        token da conta na Infosimples (api.infosimples.com → Tokens)
+//   INFOSIMPLES_PKCS12_CERT  e-CNPJ A1 (.pfx) já criptografado para a Infosimples
+//   INFOSIMPLES_PKCS12_PASS  senha do .pfx já criptografada para a Infosimples
+// O Detran-RS só mostra as infrações com login no GOV.BR; a Infosimples entra com o
+// certificado. Os dois criptogramas saem da ferramenta "Gerando criptogramas sem código"
+// em api.infosimples.com/consultas/docs/certificados (com a chave de criptografia da
+// conta). Quando o certificado for renovado, gerar de novo.
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 
 import {
   lerInfracoes,
   mensagemDoCodigo,
+  multaPaga,
   numero,
   tipoDoCodigo,
   type RespostaInfosimples,
@@ -36,7 +43,10 @@ const INTERVALO_AUTOMATICA_MS = 12 * 60 * 60 * 1000
 /** O botão não deixa consultar o mesmo veículo duas vezes em 10 minutos. */
 const INTERVALO_BOTAO_MS = 10 * 60 * 1000
 
-type Pedido = { acao: 'consultar'; veiculoId?: string } | { acao: 'automatica' }
+type Pedido =
+  | { acao: 'consultar'; veiculoId?: string }
+  | { acao: 'automatica' }
+  | { acao: 'testar_certificado' }
 
 type VeiculoParaConsulta = {
   veiculo_id: string
@@ -81,6 +91,13 @@ async function chamarInfosimples(placa: string, renavam: string): Promise<Respos
     timeout: String(TIMEOUT_CONSULTA),
     ignore_site_receipt: '1',
   })
+  const cert = Deno.env.get('INFOSIMPLES_PKCS12_CERT')?.trim()
+  const senha = Deno.env.get('INFOSIMPLES_PKCS12_PASS')?.trim()
+  // Sem o certificado o Detran recusa (606) e a Infosimples cobra do mesmo jeito.
+  if (!cert || !senha)
+    throw new Error('Faltam os segredos INFOSIMPLES_PKCS12_CERT e INFOSIMPLES_PKCS12_PASS.')
+  corpo.set('pkcs12_cert', cert)
+  corpo.set('pkcs12_pass', senha)
   const r = await fetch(URL_INFOSIMPLES, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -103,8 +120,9 @@ async function consultarVeiculo(
     r = await chamarInfosimples(placa, v.renavam)
     if (tipoDoCodigo(r.code) === 'repetir') r = await chamarInfosimples(placa, v.renavam)
   } catch (e) {
-    const sem = e instanceof Error && e.message.includes('INFOSIMPLES_TOKEN')
-    r = { code: sem ? 601 : 600, code_message: e instanceof Error ? e.message : String(e) }
+    const msg = e instanceof Error ? e.message : String(e)
+    const code = msg.includes('INFOSIMPLES_TOKEN') ? 601 : msg.includes('PKCS12') ? 606 : 600
+    r = { code, code_message: msg }
   }
 
   const tipo = tipoDoCodigo(r.code)
@@ -134,9 +152,13 @@ async function consultarVeiculo(
         if (error) throw error
         existentes.delete(m.chave)
       } else {
-        const { error } = await admin.from('multas').insert({ ...m, veiculo_id: v.veiculo_id })
+        // Multa já paga (histórico da primeira consulta) entra como vista.
+        const paga = multaPaga(m.situacao)
+        const { error } = await admin
+          .from('multas')
+          .insert({ ...m, veiculo_id: v.veiculo_id, vista_em: paga ? agora : null })
         if (error) throw error
-        novas++
+        if (!paga) novas++
       }
     }
     // As que não vieram mais: pagas ou baixadas.
@@ -158,7 +180,11 @@ async function consultarVeiculo(
     automatica,
     feita_por: usuarioId,
     codigo: r.code,
-    mensagem: tipo === 'ok' ? mensagem : `${mensagem} (${r.code_message ?? r.code})`,
+    // O campo "errors" explica o erro (só no log; a tela mostra a mensagem curta).
+    mensagem:
+      tipo === 'ok'
+        ? mensagem
+        : `${mensagem} (${[r.code_message ?? r.code, ...(r.errors ?? [])].join(' | ')})`,
     encontradas,
     novas,
     preco: numero(r.header?.price),
@@ -239,6 +265,49 @@ Deno.serve(async (req) => {
       if (runtime?.waitUntil) runtime.waitUntil(trabalho)
       else await trabalho
       return resposta(202, { veiculos: veiculos.length })
+    }
+
+    if (pedido.acao === 'testar_certificado') {
+      // Diagnóstico grátis (infosimples/certificado): só com o segredo do Vault.
+      const { data: confere } = await admin.rpc('multas_segredo_confere', {
+        p_segredo: req.headers.get('x-multas-segredo') ?? '',
+      })
+      if (confere !== true) return resposta(401, { erro: 'Não autorizado.' })
+      const formato = (nome: string) => {
+        const v = Deno.env.get(nome) ?? ''
+        return {
+          tamanho: v.length,
+          tamanhoSemEspacos: v.trim().length,
+          temEspacoOuQuebra: /\s/.test(v.trim()),
+          temMaisOuBarra: /[+/]/.test(v),
+          temIgual: v.includes('='),
+          temAspas: /["']/.test(v),
+        }
+      }
+      const corpo = new URLSearchParams({
+        token: Deno.env.get('INFOSIMPLES_TOKEN') ?? '',
+        pkcs12_cert: Deno.env.get('INFOSIMPLES_PKCS12_CERT')?.trim() ?? '',
+        pkcs12_pass: Deno.env.get('INFOSIMPLES_PKCS12_PASS')?.trim() ?? '',
+        timeout: '60',
+      })
+      const r = await fetch(
+        'https://api.infosimples.com/api/v2/consultas/infosimples/certificado',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: corpo,
+        },
+      )
+      const j = (await r.json()) as RespostaInfosimples & { data?: { nome?: string }[] }
+      return resposta(200, {
+        code: j.code,
+        code_message: j.code_message,
+        errors: j.errors,
+        nome: j.data?.[0]?.nome ?? null,
+        preco: j.header?.price ?? null,
+        cert: formato('INFOSIMPLES_PKCS12_CERT'),
+        senha: formato('INFOSIMPLES_PKCS12_PASS'),
+      })
     }
 
     if (pedido.acao === 'consultar') {

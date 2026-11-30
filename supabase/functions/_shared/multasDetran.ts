@@ -95,7 +95,8 @@ export function lerInfracoes(r: RespostaInfosimples): MultaLida[] {
         hora: texto(i.hora),
         local: texto(i.local),
         pontuacao: pontos === null ? null : Math.round(pontos),
-        valor: numero(i.valor_normalizado) ?? numero(i.valor),
+        // R$ 0,00 = o Detran ainda não definiu o valor (multa em andamento).
+        valor: (numero(i.valor_normalizado) ?? numero(i.valor)) || null,
         situacao: texto(i.situacao),
         limite_condutor: dataIso(i.data_limite_apresentacao_condutor),
         dados: i,
@@ -117,6 +118,9 @@ export function tipoDoCodigo(code: number): 'ok' | 'repetir' | 'erro' {
   return 'erro'
 }
 
+/** "Paga" no Detran: não entra nas abertas nem gera aviso. */
+export const multaPaga = (situacao: string | null | undefined) => /^\s*paga/i.test(situacao ?? '')
+
 /** Mensagem curta para a tela (o campo "errors" é só para quem integra). */
 export function mensagemDoCodigo(code: number): string {
   switch (code) {
@@ -128,7 +132,9 @@ export function mensagemDoCodigo(code: number): string {
     case 603:
       return 'O token da Infosimples não foi aceito (ou passou do limite de uso).'
     case 606:
+      return 'Falta o login no GOV.BR (certificado da empresa) para consultar no Detran.'
     case 607:
+      return 'Dados recusados (certificado, placa ou Renavam). Veja o detalhe no log das consultas.'
     case 608:
     case 619:
     case 620:
