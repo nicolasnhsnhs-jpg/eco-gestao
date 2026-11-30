@@ -22,12 +22,22 @@ import { useCategorias, useContas } from '../financeiro/api'
 import { FORMAS, type FormaPagamento } from '../financeiro/rotulos'
 import { useContrato, useSalvarContrato, type ContratoResumo } from './api'
 
+// O banco aceita até 200 (contratos.descricao): vira o nome da mensalidade em contas a receber.
+const MAX_DESCRICAO = 200
+
 const esquema = z
   .object({
     cliente_id: z.string().min(1, 'Escolha o cliente.'),
     cliente_nome: z.string(),
     endereco_id: z.string(),
-    descricao: z.string().trim().min(2, 'Descreva o contrato.'),
+    descricao: z
+      .string()
+      .trim()
+      .min(2, 'Descreva o contrato.')
+      .max(
+        MAX_DESCRICAO,
+        `Máximo de ${MAX_DESCRICAO} caracteres. O texto longo (competência, depósito, dados bancários) vai na nota fiscal.`,
+      ),
     valor_mensal: z.string().refine((v) => (lerValor(v) ?? 0) > 0, 'Informe o valor mensal.'),
     data_inicio: z.string().min(1, 'Informe o início.'),
     data_fim: z.string(),
@@ -120,9 +130,9 @@ function Formulario({ contrato }: { contrato?: ContratoResumo }) {
         },
   })
   const { errors, isSubmitting } = form.formState
-  const [clienteId, clienteNome, diaVencimento] = useWatch({
+  const [clienteId, clienteNome, diaVencimento, descricaoAtual] = useWatch({
     control: form.control,
-    name: ['cliente_id', 'cliente_nome', 'dia_vencimento'],
+    name: ['cliente_id', 'cliente_nome', 'dia_vencimento', 'descricao'],
   })
   const cliente = useCliente(clienteId)
   const enderecos = cliente.data?.enderecos ?? []
@@ -206,6 +216,7 @@ function Formulario({ contrato }: { contrato?: ContratoResumo }) {
             htmlFor="descricao"
             obrigatorio
             erro={errors.descricao?.message}
+            dica={`${descricaoAtual.trim().length} de ${MAX_DESCRICAO} caracteres. Texto longo vai na nota fiscal.`}
             className="sm:col-span-2"
           >
             <Textarea
