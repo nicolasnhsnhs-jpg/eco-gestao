@@ -180,14 +180,14 @@ export function NotasFiscaisPage() {
 
       <Card className="mb-4 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-5">
         <label className="relative sm:col-span-2 lg:col-span-1">
-          <span className="sr-only">Buscar pelo número ou descrição</span>
+          <span className="sr-only">Buscar pelo cliente, CNPJ, número ou descrição</span>
           <Search
             className="pointer-events-none absolute top-3 left-3 size-5 text-texto-suave"
             aria-hidden
           />
           <Input
             type="search"
-            placeholder="Nº da nota ou descrição"
+            placeholder="Cliente, CNPJ ou nº da nota"
             className="pl-10"
             value={filtro.busca}
             onChange={(e) => mudar('q', e.target.value)}
@@ -392,6 +392,11 @@ export function LinhaNota({
           <p className="truncate text-sm text-texto-suave">
             {[
               !rascunho && `Emitida ${formatarData(n.data_emissao)}`,
+              // Razão social quando a lista mostra o nome fantasia (ex.: Lar de Idosos São José).
+              n.cliente?.nome_fantasia &&
+                n.cliente.nome &&
+                n.cliente.nome.toLowerCase() !== n.cliente.nome_fantasia.toLowerCase() &&
+                n.cliente.nome,
               formatarMes(n.competencia),
               n.vencimento && `vence ${formatarData(n.vencimento)}`,
               n.contrato?.descricao,

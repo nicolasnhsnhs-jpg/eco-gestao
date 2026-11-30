@@ -65,7 +65,28 @@ export function useNotasFiscais(filtro: FiltroNotas) {
       if (filtro.contratoId) consulta = consulta.eq('contrato_id', filtro.contratoId)
       if (filtro.busca.trim()) {
         const termo = filtro.busca.trim().replace(/[%,()]/g, ' ')
-        consulta = consulta.or(`numero.ilike.%${termo}%,descricao.ilike.%${termo}%`)
+        // Também pelo cliente: nome fantasia, razão social ou CNPJ, com ou sem acento.
+        const semAcento = termo.normalize('NFD').replace(/[̀-ͯ]/g, '')
+        const termos = [...new Set([termo, semAcento])]
+        const digitos = termo.replace(/\D/g, '')
+        const condicoesCliente = termos.flatMap((t) => [
+          `nome.ilike.%${t}%`,
+          `nome_fantasia.ilike.%${t}%`,
+        ])
+        if (digitos.length >= 4) condicoesCliente.push(`cpf_cnpj.ilike.%${digitos}%`)
+        const { data: clientes, error: erroClientes } = await supabase
+          .from('clientes')
+          .select('id')
+          .or(condicoesCliente.join(','))
+          .limit(200)
+        if (erroClientes) throw erroClientes
+        const ids = (clientes ?? []).map((c) => c.id)
+        consulta = consulta.or(
+          [
+            ...termos.flatMap((t) => [`numero.ilike.%${t}%`, `descricao.ilike.%${t}%`]),
+            ...(ids.length ? [`cliente_id.in.(${ids.join(',')})`] : []),
+          ].join(','),
+        )
       }
 
       const { data, error } = await consulta
