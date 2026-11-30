@@ -51,6 +51,7 @@ import { PropostaFormPage } from '@/features/propostas/PropostaFormPage'
 import { PropostaPage } from '@/features/propostas/PropostaPage'
 import { PropostasAgendadasPage } from '@/features/propostas/PropostasAgendadasPage'
 import { PropostasLayout, PropostasPage } from '@/features/propostas/PropostasPage'
+import { VencimentosAvulsosPage } from '@/features/propostas/VencimentosAvulsosPage'
 import { VendasDoMesPage } from '@/features/propostas/VendasDoMesPage'
 import { ServicoFormPage } from '@/features/servicos/ServicoFormPage'
 import { ServicoPage } from '@/features/servicos/ServicoPage'
@@ -343,6 +344,7 @@ export const router = createBrowserRouter([
                   </ExigeVerValores>
                 ),
               },
+              { path: 'vencimentos', element: <VencimentosAvulsosPage /> },
               { path: 'emails', element: <EmailsEnviadosPage setor="comercial" /> },
               {
                 path: 'nova',

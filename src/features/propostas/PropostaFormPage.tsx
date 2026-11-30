@@ -32,6 +32,7 @@ import {
   type PropostaCompleta,
 } from './api'
 import { escreverExecucao, lerExecucao } from './execucao'
+import { ligarPropostaAoVencimento } from './vencimentosApi'
 import { introducaoContrato, textoContratoPadrao, textoTaxaContrato } from './contratual'
 import {
   esquemaProposta,
@@ -277,6 +278,11 @@ function Formulario({ proposta }: { proposta?: PropostaCompleta }) {
       const avaliacaoId = !proposta && parametros.get('avaliacao')
       if (avaliacaoId) {
         await ligarProposta(avaliacaoId, idSalvo).catch(() => undefined)
+      }
+      // Proposta de renovação feita na aba Vencimentos: fica ligada ao vencimento.
+      const vencimentoId = !proposta && parametros.get('vencimento')
+      if (vencimentoId) {
+        await ligarPropostaAoVencimento(vencimentoId, idSalvo).catch(() => undefined)
       }
       navegar(`/propostas/${idSalvo}?salva=1`, { replace: true })
     } catch (erro) {

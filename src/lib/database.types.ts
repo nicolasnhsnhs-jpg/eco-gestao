@@ -6040,7 +6040,11 @@ export type Database = {
           data_ultimo_servico: string | null
           endereco_id: string | null
           id: string
+          inativado_em: string | null
+          inativado_por: string | null
+          motivo_inativo: string | null
           periodicidade_meses: number
+          proposta_id: string | null
           proxima_data: string | null
           tipo_servico_id: string
           ultimo_servico_id: string | null
@@ -6056,7 +6060,11 @@ export type Database = {
           data_ultimo_servico?: string | null
           endereco_id?: string | null
           id?: string
+          inativado_em?: string | null
+          inativado_por?: string | null
+          motivo_inativo?: string | null
           periodicidade_meses: number
+          proposta_id?: string | null
           proxima_data?: string | null
           tipo_servico_id: string
           ultimo_servico_id?: string | null
@@ -6072,7 +6080,11 @@ export type Database = {
           data_ultimo_servico?: string | null
           endereco_id?: string | null
           id?: string
+          inativado_em?: string | null
+          inativado_por?: string | null
+          motivo_inativo?: string | null
           periodicidade_meses?: number
+          proposta_id?: string | null
           proxima_data?: string | null
           tipo_servico_id?: string
           ultimo_servico_id?: string | null
@@ -6104,6 +6116,27 @@ export type Database = {
             columns: ['endereco_id']
             isOneToOne: false
             referencedRelation: 'enderecos'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vencimentos_servico_inativado_por_fkey'
+            columns: ['inativado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vencimentos_servico_proposta_id_fkey'
+            columns: ['proposta_id']
+            isOneToOne: false
+            referencedRelation: 'propostas'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vencimentos_servico_proposta_id_fkey'
+            columns: ['proposta_id']
+            isOneToOne: false
+            referencedRelation: 'v_propostas'
             referencedColumns: ['id']
           },
           {
@@ -7447,6 +7480,39 @@ export type Database = {
         Returns: {
           id: string
           valor: number
+        }[]
+      }
+      vencimento_ligar_proposta: {
+        Args: { p_proposta: string; p_vencimento: string }
+        Returns: undefined
+      }
+      vencimento_nao_renovar: {
+        Args: { p_motivo: string; p_nao_renovar: boolean; p_vencimento: string }
+        Returns: undefined
+      }
+      vencimentos_avulsos: {
+        Args: never
+        Returns: {
+          ativo: boolean
+          certificado_id: string
+          certificado_numero: string
+          cliente_id: string
+          cliente_nome: string
+          data_ultimo_servico: string
+          dias: number
+          endereco_id: string
+          id: string
+          motivo_inativo: string
+          os_numero: string
+          proposta_id: string
+          proposta_numero: string
+          proposta_situacao: string
+          servico: string
+          tipo_servico_id: string
+          unidade: string
+          vence_em: string
+          vendedor_id: string
+          vendedor_nome: string
         }[]
       }
       vendas_a_conferir: {
