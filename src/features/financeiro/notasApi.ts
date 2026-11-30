@@ -70,11 +70,6 @@ export function useNotasFiscais(filtro: FiltroNotas) {
 
       const { data, error } = await consulta
       if (error) throw error
-      // Rascunho ainda não tem número: a lista vai de A a Z pelo cliente, para o financeiro conferir.
-      if (filtro.status === 'rascunho') {
-        const nome = (n: (typeof data)[number]) => n.cliente?.nome_fantasia || n.cliente?.nome || ''
-        data.sort((a, b) => nome(a).localeCompare(nome(b), 'pt-BR', { sensitivity: 'base' }))
-      }
       return data
     },
   })

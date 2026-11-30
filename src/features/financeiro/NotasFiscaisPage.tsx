@@ -34,6 +34,40 @@ import {
   type NotaFiscalCompleta,
 } from './notasApi'
 
+const ORDENS = {
+  az: 'Cliente de A a Z',
+  za: 'Cliente de Z a A',
+  maior: 'Maior valor primeiro',
+  menor: 'Menor valor primeiro',
+  vencimento: 'Vencimento mais próximo',
+  numero: 'Número da nota',
+} as const
+type Ordem = keyof typeof ORDENS
+
+function ordenarNotas(notas: NotaFiscalCompleta[], ordem: Ordem) {
+  const nome = (n: NotaFiscalCompleta) => n.cliente?.nome_fantasia || n.cliente?.nome || ''
+  const porNome = (a: NotaFiscalCompleta, b: NotaFiscalCompleta) =>
+    nome(a).localeCompare(nome(b), 'pt-BR', { sensitivity: 'base' })
+  const valor = (n: NotaFiscalCompleta) => Number(n.valor_servico)
+  switch (ordem) {
+    case 'az':
+      return [...notas].sort(porNome)
+    case 'za':
+      return [...notas].sort((a, b) => porNome(b, a))
+    case 'maior':
+      return [...notas].sort((a, b) => valor(b) - valor(a) || porNome(a, b))
+    case 'menor':
+      return [...notas].sort((a, b) => valor(a) - valor(b) || porNome(a, b))
+    case 'vencimento':
+      // Sem vencimento vai para o fim.
+      return [...notas].sort(
+        (a, b) => (a.vencimento ?? '9999').localeCompare(b.vencimento ?? '9999') || porNome(a, b),
+      )
+    default:
+      return notas // como vem do banco: competência e número, do mais novo ao mais antigo
+  }
+}
+
 export function NotasFiscaisPage() {
   // Filtros no endereço (?mes=2026-11&tipo=contrato…): "voltar" mantém tudo.
   const [parametros, setParametros] = useSearchParams()
@@ -84,7 +118,10 @@ export function NotasFiscaisPage() {
     setMarcadas(new Set())
   }
 
-  const todasDoFiltro = notas.data ?? []
+  // Ordem da lista: rascunho (ainda sem número) vem de A a Z; as outras pelo número.
+  const ordem =
+    (parametros.get('ordem') as Ordem) || (filtro.status === 'rascunho' ? 'az' : 'numero')
+  const todasDoFiltro = ordenarNotas(notas.data ?? [], ordem)
   // Na antecipação só aparecem as que dá para antecipar; as outras do dia são contadas à parte.
   const lista = antecipando ? todasDoFiltro.filter((n) => contaParaAntecipar(n)) : todasDoFiltro
   const foraDaAntecipacao = todasDoFiltro.length - lista.length
@@ -141,7 +178,7 @@ export function NotasFiscaisPage() {
         </div>
       )}
 
-      <Card className="mb-4 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
+      <Card className="mb-4 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-5">
         <label className="relative sm:col-span-2 lg:col-span-1">
           <span className="sr-only">Buscar pelo número ou descrição</span>
           <Search
@@ -193,6 +230,13 @@ export function NotasFiscaisPage() {
             onChange={(e) => mudar('mes', e.target.value)}
           />
         )}
+        <Select aria-label="Ordem" value={ordem} onChange={(e) => mudar('ordem', e.target.value)}>
+          {Object.entries(ORDENS).map(([valor, rotulo]) => (
+            <option key={valor} value={valor}>
+              {rotulo}
+            </option>
+          ))}
+        </Select>
       </Card>
 
       {!antecipando && <RascunhosDoMes />}
