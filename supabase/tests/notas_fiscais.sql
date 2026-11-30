@@ -278,6 +278,13 @@ do $$ begin
 end $$;
 reset role;
 
+-- Rascunhos do mês seguinte no último dia útil.
+do $$ begin
+  assert privado.ultimo_dia_util('2026-11-10') = '2026-11-30', 'Novembro/2026 termina numa segunda';
+  assert privado.ultimo_dia_util('2027-01-05') = '2027-01-29', '31/01/2027 é domingo: último dia útil é sexta 29';
+  assert privado.preparar_notas_mes_seguinte('2027-01-28') = 0, 'Antes do último dia útil não faz nada';
+end $$;
+
 select 'notas_fiscais: ok' as resultado;
 
 rollback;
