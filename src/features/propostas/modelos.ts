@@ -468,9 +468,7 @@ export function introducaoFinal(escrita: string | null | undefined, padrao: () =
 /** "Vimos a V.S. apresentar…", com o nome do cliente em negrito. */
 export function introducaoPadrao(cliente: string, assunto: string) {
   const servicos = assunto ? `serviços ${assunto}` : 'serviços'
-  return (
-    `Vimos a V.S. apresentar a nossa proposta para prestação de ${servicos}, nas instalações da **${cliente.trim() || '...'}**.`
-  )
+  return `Vimos a V.S. apresentar a nossa proposta para prestação de ${servicos}, nas instalações da **${cliente.trim() || '...'}**.`
 }
 
 /** Assunto da apresentação: o do primeiro serviço que tiver um. */

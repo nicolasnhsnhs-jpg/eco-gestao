@@ -772,15 +772,18 @@ function tabela(
     // A palavra mais comprida de cada coluna (ex.: "Reservatório") tem de caber
     // inteira; o que faltar sai da coluna com mais sobra (em geral "Local").
     const ajustarLarguras = () => {
-      const minimo = proporcoes.map((_, i) =>
-        Math.max(
-          0,
-          ...linhas.flatMap((l) =>
-            textoSeguro(l[i] || '-')
-              .split(/\s+/)
-              .map((w) => (i === 0 ? f.medio : f.normal).widthOfTextAtSize(w, t)),
-          ),
-        ) + pad * 2 + 1,
+      const minimo = proporcoes.map(
+        (_, i) =>
+          Math.max(
+            0,
+            ...linhas.flatMap((l) =>
+              textoSeguro(l[i] || '-')
+                .split(/\s+/)
+                .map((w) => (i === 0 ? f.medio : f.normal).widthOfTextAtSize(w, t)),
+            ),
+          ) +
+          pad * 2 +
+          1,
       )
       const ls = proporcoes.map((r) => r * largura)
       for (let i = 0; i < ls.length; i++) {
@@ -865,7 +868,17 @@ function tabela(
       const [l1, ...resto] = quebrarLinhas(s, f.negrito, 5.6, cabe)
       texto(p, l1, xs[i] + a.pad, y - 12, 5.6, f.negrito, COR.branco, 'esquerda', 0.2)
       if (resto.length)
-        texto(p, resto.join(' '), xs[i] + a.pad, y - 19.5, 5.6, f.negrito, COR.branco, 'esquerda', 0.2)
+        texto(
+          p,
+          resto.join(' '),
+          xs[i] + a.pad,
+          y - 19.5,
+          5.6,
+          f.negrito,
+          COR.branco,
+          'esquerda',
+          0.2,
+        )
     })
     y -= ALTURA_CABECALHO
     a.medidas.slice(k * a.porColuna, (k + 1) * a.porColuna).forEach(({ celulas, altura }, n) => {

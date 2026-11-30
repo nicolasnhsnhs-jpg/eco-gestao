@@ -129,7 +129,10 @@ export class Sicredi {
       signal: AbortSignal.timeout(20_000),
     })
     if (!r.ok) {
-      const texto = await r.clone().text().catch(() => '')
+      const texto = await r
+        .clone()
+        .text()
+        .catch(() => '')
       const m = await motivo(r)
       let corpoResposta: unknown = texto
       try {
