@@ -231,8 +231,7 @@ export function secoesFixas(
 /** "Conforme combinado com V.S.ª, apresentamos…" */
 export function introducaoContrato(cliente: string) {
   return (
-    `Conforme combinado com V.S.ª, apresentamos através desta nossa proposta para prestação de serviços nas dependências da **${cliente.trim() || '...'}**. ` +
-    'Para maior entendimento desta, apresentamos a seguir uma síntese das atividades.'
+    `Conforme combinado com V.S.ª, apresentamos através desta nossa proposta para prestação de serviços nas dependências da **${cliente.trim() || '...'}**.`
   )
 }
 

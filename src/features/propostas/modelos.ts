@@ -469,8 +469,7 @@ export function introducaoFinal(escrita: string | null | undefined, padrao: () =
 export function introducaoPadrao(cliente: string, assunto: string) {
   const servicos = assunto ? `serviços ${assunto}` : 'serviços'
   return (
-    `Vimos a V.S. apresentar a nossa proposta para prestação de ${servicos}, nas instalações da **${cliente.trim() || '...'}**, ` +
-    'modalidade de gestão do ambiente adotada por indústrias, instituições de saúde, shoppings, hotéis, supermercados, órgãos públicos e outros segmentos.'
+    `Vimos a V.S. apresentar a nossa proposta para prestação de ${servicos}, nas instalações da **${cliente.trim() || '...'}**.`
   )
 }
 
