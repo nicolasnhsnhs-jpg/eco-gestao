@@ -457,3 +457,6 @@ verify_jwt = false
 
 [functions.drive]
 verify_jwt = false
+
+[functions.multas]
+verify_jwt = false

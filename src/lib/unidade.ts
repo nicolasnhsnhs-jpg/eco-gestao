@@ -24,6 +24,8 @@ export const UNIDADES = {
     cronograma: null as { emailSac: string } | null,
     /** Cópia automática dos PDFs no Google Drive (pasta SC). Veja docs/CONFIGURACAO-DRIVE.md. */
     drive: true,
+    /** Aba Multas (consulta no Detran pela Infosimples): só o RS por enquanto. */
+    multas: false,
     /**
      * Responsável técnica que assina no final do PDF da OS (a assinatura escaneada é a
      * mesma do certificado, em Administrativo). Sem nome aqui, sai só a assinatura.
@@ -127,6 +129,8 @@ export const UNIDADES = {
     cronograma: { emailSac: 'sac@ecoambientalrs.com.br' } as { emailSac: string } | null,
     /** Cópia automática dos PDFs no Google Drive (pasta RS), além do servidor próprio. */
     drive: true,
+    /** Aba Multas: consulta diária no Detran-RS (Infosimples, segredo INFOSIMPLES_TOKEN). */
+    multas: true,
     responsavelTecnico: {
       nome: 'Andréia S. H. Semensato',
       registro: 'CRQ Nº 05407339 - 5ª Região',

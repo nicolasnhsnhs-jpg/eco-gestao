@@ -22,6 +22,7 @@ import { AgendaTvPage } from '@/features/agenda/AgendaTvPage'
 import { AdministrativoLayout } from '@/features/administrativo/AdministrativoLayout'
 import { AssinaturaPage } from '@/features/administrativo/assinatura/AssinaturaPage'
 import { EmailsEnviadosPage } from '@/features/emails/EmailsEnviadosPage'
+import { MultasPage } from '@/features/multas/MultasPage'
 import { AvisosPage } from '@/features/avisos/AvisosPage'
 import { CrmPage } from '@/features/crm/CrmPage'
 import { NotificacoesPage } from '@/features/crm/NotificacoesPage'
@@ -29,7 +30,12 @@ import { CadastroPage } from '@/features/auth/CadastroPage'
 import { DefinirSenhaPage } from '@/features/auth/DefinirSenhaPage'
 import { EntrarPage } from '@/features/auth/EntrarPage'
 import { EsqueciSenhaPage } from '@/features/auth/EsqueciSenhaPage'
-import { ExigePapel, ExigeVerValores, RotaProtegida } from '@/features/auth/RotaProtegida'
+import {
+  ExigePapel,
+  ExigeVerMultas,
+  ExigeVerValores,
+  RotaProtegida,
+} from '@/features/auth/RotaProtegida'
 import { ClienteFichaPage } from '@/features/clientes/ClienteFichaPage'
 import { ClienteFormPage } from '@/features/clientes/ClienteFormPage'
 import { ClientesPage } from '@/features/clientes/ClientesPage'
@@ -506,6 +512,14 @@ export const router = createBrowserRouter([
           <ExigePapel papeis={PAPEIS_RELATORIOS}>
             <RelatoriosPage />
           </ExigePapel>
+        ),
+      },
+      {
+        path: 'multas',
+        element: (
+          <ExigeVerMultas>
+            <MultasPage />
+          </ExigeVerMultas>
         ),
       },
       { path: 'avisos', element: <AvisosPage /> },

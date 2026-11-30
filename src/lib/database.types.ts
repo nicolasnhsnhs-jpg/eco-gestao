@@ -3277,6 +3277,207 @@ export type Database = {
           },
         ]
       }
+      multas: {
+        Row: {
+          atualizada_em: string
+          chave: string
+          codigo_infracao: string
+          codigo_orgao: string
+          condutor: string
+          dados: Json
+          data_infracao: string | null
+          descricao: string
+          encontrada_em: string
+          hora: string
+          id: string
+          indicado_em: string | null
+          limite_condutor: string | null
+          local: string
+          observacao: string
+          pontuacao: number | null
+          saiu_em: string | null
+          serie: string
+          situacao: string
+          tecnicos_provaveis: string
+          uf: string
+          valor: number | null
+          veiculo_id: string
+          vista_em: string | null
+        }
+        Insert: {
+          atualizada_em?: string
+          chave: string
+          codigo_infracao?: string
+          codigo_orgao?: string
+          condutor?: string
+          dados?: Json
+          data_infracao?: string | null
+          descricao?: string
+          encontrada_em?: string
+          hora?: string
+          id?: string
+          indicado_em?: string | null
+          limite_condutor?: string | null
+          local?: string
+          observacao?: string
+          pontuacao?: number | null
+          saiu_em?: string | null
+          serie?: string
+          situacao?: string
+          tecnicos_provaveis?: string
+          uf?: string
+          valor?: number | null
+          veiculo_id: string
+          vista_em?: string | null
+        }
+        Update: {
+          atualizada_em?: string
+          chave?: string
+          codigo_infracao?: string
+          codigo_orgao?: string
+          condutor?: string
+          dados?: Json
+          data_infracao?: string | null
+          descricao?: string
+          encontrada_em?: string
+          hora?: string
+          id?: string
+          indicado_em?: string | null
+          limite_condutor?: string | null
+          local?: string
+          observacao?: string
+          pontuacao?: number | null
+          saiu_em?: string | null
+          serie?: string
+          situacao?: string
+          tecnicos_provaveis?: string
+          uf?: string
+          valor?: number | null
+          veiculo_id?: string
+          vista_em?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'multas_veiculo_id_fkey'
+            columns: ['veiculo_id']
+            isOneToOne: false
+            referencedRelation: 'veiculos'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      multas_consultas: {
+        Row: {
+          automatica: boolean
+          codigo: number | null
+          encontradas: number
+          feita_em: string
+          feita_por: string | null
+          id: string
+          mensagem: string
+          novas: number
+          placa: string
+          preco: number | null
+          veiculo_id: string | null
+        }
+        Insert: {
+          automatica?: boolean
+          codigo?: number | null
+          encontradas?: number
+          feita_em?: string
+          feita_por?: string | null
+          id?: string
+          mensagem?: string
+          novas?: number
+          placa: string
+          preco?: number | null
+          veiculo_id?: string | null
+        }
+        Update: {
+          automatica?: boolean
+          codigo?: number | null
+          encontradas?: number
+          feita_em?: string
+          feita_por?: string | null
+          id?: string
+          mensagem?: string
+          novas?: number
+          placa?: string
+          preco?: number | null
+          veiculo_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'multas_consultas_feita_por_fkey'
+            columns: ['feita_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'multas_consultas_veiculo_id_fkey'
+            columns: ['veiculo_id']
+            isOneToOne: false
+            referencedRelation: 'veiculos'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      multas_veiculos: {
+        Row: {
+          atualizado_em: string
+          atualizado_por: string | null
+          consultado_em: string | null
+          criado_em: string
+          criado_por: string | null
+          erro: string | null
+          renavam: string
+          veiculo_id: string
+        }
+        Insert: {
+          atualizado_em?: string
+          atualizado_por?: string | null
+          consultado_em?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          erro?: string | null
+          renavam: string
+          veiculo_id: string
+        }
+        Update: {
+          atualizado_em?: string
+          atualizado_por?: string | null
+          consultado_em?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          erro?: string | null
+          renavam?: string
+          veiculo_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'multas_veiculos_atualizado_por_fkey'
+            columns: ['atualizado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'multas_veiculos_criado_por_fkey'
+            columns: ['criado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'multas_veiculos_veiculo_id_fkey'
+            columns: ['veiculo_id']
+            isOneToOne: true
+            referencedRelation: 'veiculos'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       nfse_adn_leitura: {
         Row: {
           atualizado_em: string
@@ -7385,6 +7586,7 @@ export type Database = {
           vendedor: string
         }[]
       }
+      multas_segredo_confere: { Args: { p_segredo: string }; Returns: boolean }
       os_corrigir_descricao: {
         Args: {
           descricao: string

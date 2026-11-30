@@ -5,7 +5,8 @@ import { Navigate, useLocation } from 'react-router'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Carregando } from '@/components/ui/Carregando'
-import { veValores, type Papel } from '@/lib/papeis'
+import { veMultas, veValores, type Papel } from '@/lib/papeis'
+import { UNIDADE } from '@/lib/unidade'
 
 import { useAuth } from './useAuth'
 
@@ -76,6 +77,23 @@ export function ExigeVerValores({ children }: { children: ReactNode }) {
         <h1 className="text-lg font-bold">Sem acesso</h1>
         <p className="mt-2 text-texto-suave">
           Esta tela mostra valores: só o ADM principal, a gestão e o vendedor acessam.
+        </p>
+      </Card>
+    )
+  }
+  return children
+}
+
+/** Aba Multas: só na unidade que tem, e só o Administrador e o ADM principal. */
+export function ExigeVerMultas({ children }: { children: ReactNode }) {
+  const { perfil } = useAuth()
+  if (!perfil || !UNIDADE.multas || !veMultas(perfil)) {
+    return (
+      <Card className="py-12 text-center">
+        <ShieldOff className="mx-auto mb-3 size-10 text-texto-suave" aria-hidden />
+        <h1 className="text-lg font-bold">Sem acesso</h1>
+        <p className="mt-2 text-texto-suave">
+          As multas dos veículos ficam só com o Administrador e o ADM principal.
         </p>
       </Card>
     )

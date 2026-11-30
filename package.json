@@ -18,7 +18,7 @@
     "db:push:prod": "supabase db push --linked --project-ref qteahjezxiregnaomoqz",
     "funcoes:prod": "supabase functions deploy usuarios notas nfse boleto assinatura documentos propostas cronograma whatsapp crm push drive --use-api --project-ref qteahjezxiregnaomoqz",
     "db:push:rs": "supabase db push --linked --project-ref pauwepzrvlpdhjqeafkr",
-    "funcoes:rs": "supabase functions deploy usuarios notas nfse boleto assinatura documentos propostas cronograma drive --use-api --project-ref pauwepzrvlpdhjqeafkr"
+    "funcoes:rs": "supabase functions deploy usuarios notas nfse boleto assinatura documentos propostas cronograma drive multas --use-api --project-ref pauwepzrvlpdhjqeafkr"
   },
   "dependencies": {
     "@hookform/resolvers": "^6.0.2",

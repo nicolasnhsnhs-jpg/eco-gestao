@@ -10,7 +10,8 @@ import { removerAoSair } from '@/features/crm/push'
 import { podeUsarCrm } from '@/features/crm/regras'
 import { useNotificacoesApp } from '@/features/crm/useNotificacoesApp'
 import { TarjaEnvio } from '@/features/os/offline/TarjaEnvio'
-import { NOME_DO_PAPEL } from '@/lib/papeis'
+import { NOME_DO_PAPEL, veMultas } from '@/lib/papeis'
+import { UNIDADE } from '@/lib/unidade'
 import { cn } from '@/lib/utils'
 
 import { barraDoPapel, entradasDoPapel, type EntradaMenu, type ItemMenu } from './navegacao'
@@ -26,8 +27,9 @@ export function AppLayout() {
   const perfil = usePerfil()
   const papel = perfil.papel
   const crm = podeUsarCrm(perfil)
-  const entradas = entradasDoPapel(papel, { crm })
-  const atalhos = barraDoPapel(papel, { crm })
+  const multas = UNIDADE.multas && veMultas(perfil)
+  const entradas = entradasDoPapel(papel, { crm, multas })
+  const atalhos = barraDoPapel(papel, { crm, multas })
   // Um canal de tempo real só, aberto aqui: o contador do menu e as telas do CRM se atualizam juntos.
   useTempoRealCrm(crm)
   useNotificacoesApp(crm)

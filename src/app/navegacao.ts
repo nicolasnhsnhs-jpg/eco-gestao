@@ -4,6 +4,7 @@ import {
   BriefcaseBusiness,
   Building2,
   Calculator,
+  CarFront,
   CalendarDays,
   ChartColumn,
   ClipboardList,
@@ -43,10 +44,12 @@ export type ItemMenu = {
   grupo?: NomeGrupo
   /** Só aparece para quem usa o CRM do WhatsApp (permissão no perfil, ver crm/regras.ts). */
   crm?: boolean
+  /** Só aparece na unidade com a aba Multas, para o Administrador e o ADM principal. */
+  multas?: boolean
 }
 
 /** O que, além do perfil, muda o menu de uma pessoa. */
-export type OpcoesMenu = { crm?: boolean }
+export type OpcoesMenu = { crm?: boolean; multas?: boolean }
 
 type NomeGrupo = 'administrativo' | 'propostas'
 
@@ -186,6 +189,15 @@ export const MENU: readonly ItemMenu[] = [
     grupo: 'administrativo',
   },
   {
+    // Multas dos veículos (Detran-RS pela Infosimples).
+    rotulo: 'Multas',
+    caminho: '/multas',
+    icone: CarFront,
+    papeis: ['admin', 'administrativo'],
+    grupo: 'administrativo',
+    multas: true,
+  },
+  {
     rotulo: 'Assinatura de e-mail',
     caminho: '/administrativo/assinatura',
     icone: Mail,
@@ -199,7 +211,10 @@ export const MENU: readonly ItemMenu[] = [
 
 /** Itens do menu que um perfil pode ver. */
 export function menuDoPapel(papel: Papel, opcoes: OpcoesMenu = {}): ItemMenu[] {
-  return MENU.filter((item) => item.papeis.includes(papel) && (!item.crm || opcoes.crm))
+  return MENU.filter(
+    (item) =>
+      item.papeis.includes(papel) && (!item.crm || opcoes.crm) && (!item.multas || opcoes.multas),
+  )
 }
 
 /** Atalhos da barra de baixo (celular) de um perfil. Com o CRM, podem ser 5. */
