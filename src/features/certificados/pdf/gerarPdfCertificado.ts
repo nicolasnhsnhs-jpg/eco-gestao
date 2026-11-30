@@ -656,6 +656,7 @@ export async function gerarPdfCertificado(
       ['Quantidade', 'Local', 'Metragem cúbica', 'Produto utilizado'],
       [0.17, 0.37, 0.2, 0.26],
       lerReservatorios(c.reservatorios).map((r) => [r.quantidade, r.local, r.metragem, r.produto]),
+      ['Qtd.', 'Local', 'Metragem m³', 'Produto'],
     )
     meio([blocoProdutos, blocoAreas], yTabela - 12)
   } else if (modelo.arranjo === 'bebedouros') {
@@ -762,15 +763,47 @@ function tabela(
 
   const arrumar = (colunas: number, tMinimo: number) => {
     const largura = (LARGURA_BLOCOS - VAO * (colunas - 1)) / colunas
-    const larguras = proporcoes.map((r) => r * largura)
+    let larguras = proporcoes.map((r) => r * largura)
     const porColuna = Math.ceil(linhas.length / colunas)
+    // Margem dentro da célula: com três tabelas lado a lado as colunas ficam estreitas.
+    const pad = colunas > 2 ? 6 : 12
     let t = 9
     let folga = 12
-    const medir = () =>
-      linhas.map((linha) => {
-        const celulas = linha.map((v, i) => quebrarLinhas(v || '-', f.normal, t, larguras[i] - 20))
+    // A palavra mais comprida de cada coluna (ex.: "Reservatório") tem de caber
+    // inteira; o que faltar sai da coluna com mais sobra (em geral "Local").
+    const ajustarLarguras = () => {
+      const minimo = proporcoes.map((_, i) =>
+        Math.max(
+          0,
+          ...linhas.flatMap((l) =>
+            textoSeguro(l[i] || '-')
+              .split(/\s+/)
+              .map((w) => (i === 0 ? f.medio : f.normal).widthOfTextAtSize(w, t)),
+          ),
+        ) + pad * 2 + 1,
+      )
+      const ls = proporcoes.map((r) => r * largura)
+      for (let i = 0; i < ls.length; i++) {
+        const falta = minimo[i] - ls[i]
+        if (falta <= 0) continue
+        const doador = ls
+          .map((v, j) => ({ j, sobra: j === i ? -Infinity : v - minimo[j] }))
+          .reduce((m, o) => (o.sobra > m.sobra ? o : m))
+        const tira = Math.min(falta, Math.max(0, doador.sobra))
+        ls[i] += tira
+        ls[doador.j] -= tira
+      }
+      return ls
+    }
+    const medir = () => {
+      larguras = ajustarLarguras()
+      return linhas.map((linha) => {
+        const celulas = linha.map((v, i) =>
+          quebrarLinhas(v || '-', i === 0 ? f.medio : f.normal, t, larguras[i] - pad * 2),
+        )
         return { celulas, altura: Math.max(...celulas.map((l) => l.length)) * t * 1.35 + folga }
       })
+    }
     const alturaMaior = (m: ReturnType<typeof medir>) =>
       Math.max(
         ...Array.from({ length: colunas }, (_, k) =>
@@ -780,7 +813,7 @@ function tabela(
     let medidas = medir()
     while (t > tMinimo && alturaMaior(medidas) > disponivel) {
       t -= 0.25
-      folga = Math.max(4, folga - 1)
+      folga = Math.max(3, folga - 1)
       medidas = medir()
     }
     return {
@@ -788,15 +821,24 @@ function tabela(
       largura,
       larguras,
       porColuna,
+      pad,
       t,
       folga,
       medidas,
+      altura: alturaMaior(medidas),
       cabe: alturaMaior(medidas) <= disponivel,
     }
   }
 
+  // Uma tabela; se não cabe, duas lado a lado; depois três. Lista enorme: a que
+  // ficar mais baixa com a letra mínima (nunca invade o rodapé se der para evitar).
   let a = arrumar(1, 7)
   if (!a.cabe && linhas.length > 1) a = arrumar(2, 6.5)
+  if (!a.cabe && linhas.length > 2) a = arrumar(3, 6)
+  if (!a.cabe && linhas.length > 2) {
+    const opcoes = [arrumar(2, 4.5), arrumar(3, 4.5)]
+    a = opcoes.find((o) => o.cabe) ?? opcoes.reduce((m, o) => (o.altura < m.altura ? o : m))
+  }
 
   let yFim = yTopo
   for (let k = 0; k < a.colunas; k++) {
@@ -805,9 +847,26 @@ function tabela(
     let y = yTopo
     cartao(p, x0, y - ALTURA_CABECALHO, a.largura, ALTURA_CABECALHO, 10, { cor: destaque })
     const titulos = a.colunas > 1 ? cabecalhoCurto : cabecalho
-    titulos.forEach((h, i) =>
-      texto(p, h.toUpperCase(), xs[i] + 12, y - 16.5, 6.8, f.negrito, COR.branco, 'esquerda', 0.8),
-    )
+    // Cada título cabe na sua célula: diminui a letra e, se ainda assim não couber,
+    // quebra em duas linhas (nunca invade o título do lado).
+    titulos.forEach((h, i) => {
+      const s = h.toUpperCase()
+      const cabe = a.larguras[i] - a.pad * 2 - 2
+      let t = 6.8
+      let esp = 0.8
+      while (t > 5.4 && larguraTexto(s, f.negrito, t, esp) > cabe) {
+        t -= 0.2
+        esp = Math.max(0.2, esp - 0.1)
+      }
+      if (larguraTexto(s, f.negrito, t, esp) <= cabe) {
+        texto(p, s, xs[i] + a.pad, y - 16.5, t, f.negrito, COR.branco, 'esquerda', esp)
+        return
+      }
+      const [l1, ...resto] = quebrarLinhas(s, f.negrito, 5.6, cabe)
+      texto(p, l1, xs[i] + a.pad, y - 12, 5.6, f.negrito, COR.branco, 'esquerda', 0.2)
+      if (resto.length)
+        texto(p, resto.join(' '), xs[i] + a.pad, y - 19.5, 5.6, f.negrito, COR.branco, 'esquerda', 0.2)
+    })
     y -= ALTURA_CABECALHO
     a.medidas.slice(k * a.porColuna, (k + 1) * a.porColuna).forEach(({ celulas, altura }, n) => {
       if (n % 2 === 1)
@@ -823,7 +882,7 @@ function tabela(
           texto(
             p,
             l,
-            xs[i] + 12,
+            xs[i] + a.pad,
             y - a.folga / 2 - a.t - j * a.t * 1.35,
             a.t,
             i === 0 ? f.medio : f.normal,
