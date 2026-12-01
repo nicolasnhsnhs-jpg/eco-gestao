@@ -11,6 +11,7 @@ import { formatarData, formatarDataHora } from '@/lib/datas'
 import { formatarReais } from '@/lib/dinheiro'
 import { mensagemDeErro } from '@/lib/erros'
 
+import { PedidoCompraAnexado } from '../arquivos/PedidoCompraAnexado'
 import {
   fichaDaOs,
   useInformarPedidoCompra,
@@ -112,6 +113,7 @@ function CartaoAFaturar({ item }: { item: OsAFaturar }) {
       {item.tem_pedido_compra && !item.aguardando_pedido_compra && (
         <div className="rounded-xl border-2 border-alerta bg-alerta/10 p-3 text-lg font-bold">
           Emitir com pedido de compra nº {item.pedido_compra}
+          <PedidoCompraAnexado clienteId={os.cliente_id} propostaId={os.proposta?.id} />
         </div>
       )}
       <ValorDaProposta item={item} />

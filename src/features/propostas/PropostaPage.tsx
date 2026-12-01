@@ -12,6 +12,7 @@ import { formatarReais } from '@/lib/dinheiro'
 import { mensagemDeErro } from '@/lib/erros'
 
 import { ListaArquivos } from '../arquivos/ListaArquivos'
+import { PedidoCompraAnexado } from '../arquivos/PedidoCompraAnexado'
 import { useCliente } from '../clientes/api'
 import { useServicos } from '../servicos/api'
 import { ListaServicos } from '../servicos/ServicosPages'
@@ -273,6 +274,9 @@ function Detalhe({ p }: { p: PropostaCompleta }) {
                       : `Nº ${p.pedido_compra}`
               }
             />
+            {p.tem_pedido_compra && (
+              <PedidoCompraAnexado clienteId={p.cliente_id} propostaId={p.id} />
+            )}
             {p.observacoes && <Dado rotulo="Observações" valor={p.observacoes} />}
           </dl>
         </Card>
@@ -288,8 +292,21 @@ function Detalhe({ p }: { p: PropostaCompleta }) {
           clienteId={p.cliente_id!}
           propostaId={p.id!}
           categoria="proposta"
+          semCategorias={['pedido_compra']}
           textoVazio="O PDF é gerado pelo sistema (acima). Anexe aqui a versão assinada pelo cliente, se houver."
         />
+        {p.tem_pedido_compra && (
+          <>
+            <h3 className="mt-5 mb-3 font-bold">Pedido de compra</h3>
+            <ListaArquivos
+              clienteId={p.cliente_id!}
+              propostaId={p.id!}
+              categoria="pedido_compra"
+              filtrarPorCategoria
+              textoVazio="Nenhum pedido de compra anexado."
+            />
+          </>
+        )}
       </Card>
     </div>
   )

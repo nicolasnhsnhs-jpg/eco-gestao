@@ -16,6 +16,7 @@ import { formatarData, formatarMes, hojeISO, mesDe, somarMeses } from '@/lib/dat
 import { formatarReais, lerValor, mascaraValor, valorParaCampo } from '@/lib/dinheiro'
 import { mensagemDeErro } from '@/lib/erros'
 
+import { PedidoCompraAnexado } from '../arquivos/PedidoCompraAnexado'
 import { ClienteSeletor, type ClienteEscolhido } from '../clientes/ClienteSeletor'
 import { useContratos } from '../contratos/api'
 import { textoPagamento, descreverPrazos, prazosDe } from '../propostas/modelos'
@@ -1454,6 +1455,9 @@ function PropostaAoLado({ os }: { os: OsParaNotaCompleta }) {
                 ? 'não tem'
                 : 'não informado'}
         </p>
+        {conf?.tem_pedido_compra && (
+          <PedidoCompraAnexado clienteId={os.cliente_id} propostaId={p?.id} />
+        )}
         {conf?.observacoes && (
           <p>
             <strong>Obs. do escritório:</strong> {conf.observacoes}

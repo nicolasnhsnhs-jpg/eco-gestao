@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { ArrowLeft, Eye, EyeOff, Pin, Plus, RotateCcw, Trash2 } from 'lucide-react'
+import { ArrowLeft, Eye, EyeOff, Paperclip, Pin, Plus, RotateCcw, Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useFieldArray, useForm, useWatch, type UseFormReturn } from 'react-hook-form'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
@@ -11,6 +11,7 @@ import { Campo, Input, Textarea } from '@/components/ui/Campo'
 import { Card } from '@/components/ui/Card'
 import { Carregando } from '@/components/ui/Carregando'
 import { SelectForm } from '@/components/ui/SelectForm'
+import { ACCEPT, formatarTamanho, TAMANHO_MAXIMO } from '@/lib/arquivos'
 import { hojeISO, somarDias } from '@/lib/datas'
 import { formatarReais, lerValor, mascaraValor, valorParaCampo } from '@/lib/dinheiro'
 import { formatarTelefone } from '@/lib/documentos'
@@ -19,6 +20,8 @@ import { mensagemDeErro } from '@/lib/erros'
 import { UNIDADE } from '@/lib/unidade'
 import { cn } from '@/lib/utils'
 
+import { enviarArquivos } from '../arquivos/api'
+import { ListaArquivos } from '../arquivos/ListaArquivos'
 import { usePerfil } from '../auth/useAuth'
 import { ligarProposta } from '../avaliacoes/avaliacaoApi'
 import { equipeComercial, useCliente, useEquipe } from '../clientes/api'
@@ -191,6 +194,8 @@ function Formulario({ proposta }: { proposta?: PropostaCompleta }) {
   const salvar = useSalvarProposta()
   const ehVendedor = perfil.papel === 'vendedor'
   const [mostrarPrevia, setMostrarPrevia] = useState(true)
+  // Pedido de compra escolhido numa proposta nova: sobe depois de salvar (ainda não há id).
+  const [pedidosAnexar, setPedidosAnexar] = useState<File[]>([])
 
   const form = useForm<FormProposta>({
     resolver: zodResolver(esquemaProposta),
@@ -283,6 +288,21 @@ function Formulario({ proposta }: { proposta?: PropostaCompleta }) {
       const vencimentoId = !proposta && parametros.get('vencimento')
       if (vencimentoId) {
         await ligarPropostaAoVencimento(vencimentoId, idSalvo).catch(() => undefined)
+      }
+      if (!proposta && dados.pedido_compra_situacao === 'sim' && pedidosAnexar.length) {
+        try {
+          await enviarArquivos(
+            { clienteId: dados.cliente_id, propostaId: idSalvo },
+            pedidosAnexar,
+            'pedido_compra',
+          )
+        } catch (e) {
+          window.alert(
+            `A proposta foi salva, mas o pedido de compra não foi anexado: ${mensagemDeErro(e)}
+
+` + 'Anexe de novo em "Arquivos da proposta".',
+          )
+        }
       }
       navegar(`/propostas/${idSalvo}?salva=1`, { replace: true })
     } catch (erro) {
@@ -669,7 +689,13 @@ function Formulario({ proposta }: { proposta?: PropostaCompleta }) {
             </Campo>
           </Card>
 
-          <PedidoDeCompra form={form} />
+          <PedidoDeCompra
+            form={form}
+            clienteId={proposta?.cliente_id ?? null}
+            propostaId={proposta?.id ?? null}
+            anexar={pedidosAnexar}
+            aoAnexar={setPedidosAnexar}
+          />
 
           <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
             <Link
@@ -741,6 +767,65 @@ function SomaDoContrato({
   )
 }
 
+/** Arquivos escolhidos numa proposta nova: ficam aqui e sobem depois de salvar. */
+function AnexarAoSalvar({
+  arquivos,
+  aoMudar,
+}: {
+  arquivos: File[]
+  aoMudar: (arquivos: File[]) => void
+}) {
+  const campo = useRef<HTMLInputElement>(null)
+  const [erro, setErro] = useState<string | null>(null)
+  return (
+    <>
+      {arquivos.length > 0 && (
+        <ul className="flex flex-col gap-1">
+          {arquivos.map((a, i) => (
+            <li
+              key={`${a.name}-${i}`}
+              className="flex items-center gap-2 rounded-lg border border-borda px-2 py-1"
+            >
+              <Paperclip className="size-4 shrink-0 text-verde" aria-hidden />
+              <span className="min-w-0 flex-1 truncate text-sm font-semibold">{a.name}</span>
+              <span className="text-xs text-texto-suave">{formatarTamanho(a.size)}</span>
+              <BotaoIcone
+                rotulo={`Tirar ${a.name}`}
+                onClick={() => aoMudar(arquivos.filter((_, j) => j !== i))}
+              >
+                <X className="size-4" />
+              </BotaoIcone>
+            </li>
+          ))}
+        </ul>
+      )}
+      {erro && <p className="text-sm font-semibold text-perigo">{erro}</p>}
+      <input
+        ref={campo}
+        type="file"
+        multiple
+        accept={ACCEPT}
+        className="sr-only"
+        id="anexar-pedido-compra"
+        onChange={(e) => {
+          const lista = [...(e.target.files ?? [])]
+          e.target.value = ''
+          // Fotos grandes são reduzidas no envio; só barra aqui o que não tem como caber.
+          const grande = lista.find((f) => f.size > TAMANHO_MAXIMO && !f.type.startsWith('image/'))
+          setErro(grande ? `“${grande.name}” passa de 20 MB.` : null)
+          aoMudar([...arquivos, ...lista.filter((f) => f !== grande)])
+        }}
+      />
+      <Button variante="secundario" className="self-start" onClick={() => campo.current?.click()}>
+        <Paperclip className="size-4" aria-hidden /> Escolher arquivo do pedido
+      </Button>
+      {arquivos.length > 0 && (
+        <p className="text-xs text-texto-suave">O pedido é anexado quando a proposta for salva.</p>
+      )}
+    </>
+  )
+}
+
 // -----------------------------------------------------------------------------
 // Pedido de compra: o vendedor responde antes de salvar
 // -----------------------------------------------------------------------------
@@ -750,7 +835,21 @@ function SomaDoContrato({
  * pedido, o número já entra aqui ou fica "Aguardando o pedido de compra". A O.S
  * feita a partir da proposta já nasce com essa resposta na conferência.
  */
-function PedidoDeCompra({ form }: { form: UseFormReturn<FormProposta> }) {
+function PedidoDeCompra({
+  form,
+  clienteId,
+  propostaId,
+  anexar,
+  aoAnexar,
+}: {
+  form: UseFormReturn<FormProposta>
+  /** Proposta já salva: o anexo sobe na hora. */
+  clienteId: string | null
+  propostaId: string | null
+  /** Proposta nova: arquivos escolhidos que sobem ao salvar. */
+  anexar: File[]
+  aoAnexar: (arquivos: File[]) => void
+}) {
   const situacao = useWatch({ control: form.control, name: 'pedido_compra_situacao' })
   const erros = form.formState.errors
   const mudar = { shouldDirty: true, shouldValidate: form.formState.isSubmitted }
@@ -824,6 +923,25 @@ function PedidoDeCompra({ form }: { form: UseFormReturn<FormProposta> }) {
             />
             <span className="text-sm font-semibold">Aguardando o pedido de compra</span>
           </label>
+        </div>
+      )}
+      {situacao === 'sim' && (
+        <div className="flex flex-col gap-2 rounded-xl border border-borda bg-white p-3">
+          <p className="text-sm font-bold">Anexar o pedido de compra (opcional)</p>
+          {clienteId && propostaId ? (
+            <ListaArquivos
+              clienteId={clienteId}
+              propostaId={propostaId}
+              categoria="pedido_compra"
+              filtrarPorCategoria
+              textoVazio="Nenhum pedido anexado."
+            />
+          ) : (
+            <AnexarAoSalvar arquivos={anexar} aoMudar={aoAnexar} />
+          )}
+          <p className="text-xs text-texto-suave">
+            O financeiro vê o pedido anexado junto do número na hora de emitir a nota.
+          </p>
         </div>
       )}
       {tem && (

@@ -7891,6 +7891,7 @@ export type Database = {
         | 'foto_os'
         | 'assinatura'
         | 'boleto'
+        | 'pedido_compra'
       categoria_os: 'contrato' | 'avulsa'
       forma_pagamento:
         'pix' | 'boleto' | 'transferencia' | 'cartao' | 'dinheiro' | 'debito_automatico' | 'outro'
@@ -8071,6 +8072,7 @@ export const Constants = {
         'foto_os',
         'assinatura',
         'boleto',
+        'pedido_compra',
       ],
       categoria_os: ['contrato', 'avulsa'],
       forma_pagamento: [

@@ -59,56 +59,58 @@ export function useArquivos(
  * Envia arquivos: primeiro o arquivo vai para o Storage, depois o registro vai
  * para a tabela. Se o registro falhar, o arquivo enviado é apagado (nada fica "solto").
  */
-export function useEnviarArquivos({ clienteId, propostaId, servicoId, osId }: Vinculo) {
+export async function enviarArquivos(
+  { clienteId, propostaId, servicoId, osId }: Vinculo,
+  arquivos: File[],
+  categoria: CategoriaArquivo,
+) {
+  for (const original of arquivos) {
+    const arquivo = await comprimirSeForFoto(original)
+    if (arquivo.size > TAMANHO_MAXIMO) {
+      throw new Error(`“${original.name}” passa de 20 MB.`)
+    }
+    const id = crypto.randomUUID()
+    // Arquivos da OS ficam numa pasta própria: é por ela que o operador tem acesso.
+    const pasta = osId ? `clientes/${clienteId}/os/${osId}` : `clientes/${clienteId}`
+    const caminho = `${pasta}/${id}-${nomeSeguro(arquivo.name)}`
+
+    const envio = await supabase.storage
+      .from(BUCKET)
+      .upload(caminho, arquivo, { contentType: arquivo.type || undefined })
+    if (envio.error) {
+      throw new Error(
+        /mime|type/i.test(envio.error.message)
+          ? `“${original.name}”: tipo de arquivo não aceito. Use PDF, foto, Word ou Excel.`
+          : envio.error.message,
+      )
+    }
+
+    const { error } = await supabase.from('arquivos').insert({
+      id,
+      caminho_storage: caminho,
+      nome_original: original.name,
+      tipo_mime: arquivo.type || null,
+      tamanho_bytes: arquivo.size,
+      categoria,
+      cliente_id: clienteId,
+      proposta_id: propostaId ?? null,
+      servico_id: servicoId ?? null,
+      os_id: osId ?? null,
+    })
+    if (error) {
+      await supabase.storage.from(BUCKET).remove([caminho])
+      throw error
+    }
+  }
+}
+
+export function useEnviarArquivos(vinculo: Vinculo) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async ({
-      arquivos,
-      categoria,
-    }: {
-      arquivos: File[]
-      categoria: CategoriaArquivo
-    }) => {
-      for (const original of arquivos) {
-        const arquivo = await comprimirSeForFoto(original)
-        if (arquivo.size > TAMANHO_MAXIMO) {
-          throw new Error(`“${original.name}” passa de 20 MB.`)
-        }
-        const id = crypto.randomUUID()
-        // Arquivos da OS ficam numa pasta própria: é por ela que o operador tem acesso.
-        const pasta = osId ? `clientes/${clienteId}/os/${osId}` : `clientes/${clienteId}`
-        const caminho = `${pasta}/${id}-${nomeSeguro(arquivo.name)}`
-
-        const envio = await supabase.storage
-          .from(BUCKET)
-          .upload(caminho, arquivo, { contentType: arquivo.type || undefined })
-        if (envio.error) {
-          throw new Error(
-            /mime|type/i.test(envio.error.message)
-              ? `“${original.name}”: tipo de arquivo não aceito. Use PDF, foto, Word ou Excel.`
-              : envio.error.message,
-          )
-        }
-
-        const { error } = await supabase.from('arquivos').insert({
-          id,
-          caminho_storage: caminho,
-          nome_original: original.name,
-          tipo_mime: arquivo.type || null,
-          tamanho_bytes: arquivo.size,
-          categoria,
-          cliente_id: clienteId,
-          proposta_id: propostaId ?? null,
-          servico_id: servicoId ?? null,
-          os_id: osId ?? null,
-        })
-        if (error) {
-          await supabase.storage.from(BUCKET).remove([caminho])
-          throw error
-        }
-      }
-    },
-    onSettled: () => void queryClient.invalidateQueries({ queryKey: ['arquivos', clienteId] }),
+    mutationFn: ({ arquivos, categoria }: { arquivos: File[]; categoria: CategoriaArquivo }) =>
+      enviarArquivos(vinculo, arquivos, categoria),
+    onSettled: () =>
+      void queryClient.invalidateQueries({ queryKey: ['arquivos', vinculo.clienteId] }),
   })
 }
 
