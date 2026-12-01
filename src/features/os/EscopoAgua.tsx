@@ -8,7 +8,13 @@ import { Carregando } from '@/components/ui/Carregando'
 import type { Json } from '@/lib/database.types'
 import { mensagemDeErro } from '@/lib/erros'
 
-import { usePontosModelo, useSalvarEscopo, useSalvarPontos, type AlvoEscopo } from './pragasApi'
+import {
+  usePontosModelo,
+  useRenomearPontoColeta,
+  useSalvarEscopo,
+  useSalvarPontos,
+  type AlvoEscopo,
+} from './pragasApi'
 import { PARAMETROS_PADRAO, quantosPontos, type EscopoAgua as Escopo } from './tipos/agua'
 
 /**
@@ -21,6 +27,9 @@ export function EscopoAgua({ alvo, poco = false }: { alvo: AlvoEscopo; poco?: bo
   const pontos = usePontosModelo(modeloId)
   const salvarPontos = useSalvarPontos(alvo.osId, antesDeComecar || !!alvo.emExecucao)
   const salvarEscopo = useSalvarEscopo(alvo.osId, alvo.modeloId)
+  const renomear = useRenomearPontoColeta(alvo.osId)
+  const [editando, setEditando] = useState<string | null>(null)
+  const [novoNome, setNovoNome] = useState('')
   const escopo = (alvo.escopo ?? {}) as Escopo
   const [parametros, setParametros] = useState(escopo.parametros ?? PARAMETROS_PADRAO)
   const [frascos, setFrascos] = useState(escopo.frascos ?? '')
@@ -100,26 +109,71 @@ export function EscopoAgua({ alvo, poco = false }: { alvo: AlvoEscopo; poco?: bo
         </h3>
         {pontos.isPending && <Carregando />}
         <ul className="flex flex-col gap-1">
-          {ativos.map((p) => (
-            <li key={p.id} className="flex items-center gap-2">
-              <span className="flex-1">
-                <strong>{String(p.numero).padStart(2, '0')}</strong> · {p.area}
-              </span>
-              <Button
-                variante="fantasma"
-                disabled={salvarPontos.isPending}
-                onClick={() =>
-                  void executar(
-                    () =>
-                      salvarPontos.mutateAsync({ alterar: { id: p.id, dados: { ativo: false } } }),
-                    `${p.area} retirado.`,
-                  )
-                }
-              >
-                Retirar
-              </Button>
-            </li>
-          ))}
+          {ativos.map((p) =>
+            editando === p.id ? (
+              <li key={p.id} className="flex flex-wrap items-end gap-2">
+                <Campo
+                  rotulo={`Novo nome do ${poco ? 'poço' : 'ponto'} ${String(p.numero).padStart(2, '0')}`}
+                  htmlFor={`agua-renomear-${p.id}`}
+                >
+                  <Input
+                    id={`agua-renomear-${p.id}`}
+                    value={novoNome}
+                    maxLength={80}
+                    autoFocus
+                    onChange={(e) => setNovoNome(e.target.value)}
+                  />
+                </Campo>
+                <Button
+                  disabled={novoNome.trim().length < 2 || renomear.isPending}
+                  onClick={() => {
+                    const nome = novoNome.trim()
+                    if (nome === p.area) return setEditando(null)
+                    void executar(
+                      () => renomear.mutateAsync({ ponto: p.id, area: nome }),
+                      `Agora se chama ${nome}.`,
+                    ).then(() => setEditando(null))
+                  }}
+                >
+                  Salvar nome
+                </Button>
+                <Button variante="fantasma" onClick={() => setEditando(null)}>
+                  Cancelar
+                </Button>
+              </li>
+            ) : (
+              <li key={p.id} className="flex items-center gap-2">
+                <span className="flex-1">
+                  <strong>{String(p.numero).padStart(2, '0')}</strong> · {p.area}
+                </span>
+                <Button
+                  variante="fantasma"
+                  disabled={renomear.isPending}
+                  onClick={() => {
+                    setNovoNome(p.area)
+                    setEditando(p.id)
+                  }}
+                >
+                  Renomear
+                </Button>
+                <Button
+                  variante="fantasma"
+                  disabled={salvarPontos.isPending}
+                  onClick={() =>
+                    void executar(
+                      () =>
+                        salvarPontos.mutateAsync({
+                          alterar: { id: p.id, dados: { ativo: false } },
+                        }),
+                      `${p.area} retirado.`,
+                    )
+                  }
+                >
+                  Retirar
+                </Button>
+              </li>
+            ),
+          )}
           {pontos.isSuccess && ativos.length === 0 && (
             <li className="text-texto-suave">
               {poco

@@ -94,6 +94,26 @@ export function useSalvarPontos(osId: string | undefined, podeAtualizarOs: boole
   })
 }
 
+/**
+ * Escritório renomeia um ponto de coleta (água/poço). Com a OS na tela, muda nela também
+ * (vale mesmo concluída: o certificado sai com o nome novo); sem OS, só na O.S salva.
+ */
+export function useRenomearPontoColeta(osId: string | undefined) {
+  const atualizar = useAtualizarTudo()
+  return useMutation({
+    mutationFn: async ({ ponto, area }: { ponto: string; area: string }) => {
+      if (osId) {
+        const { error } = await supabase.rpc('coleta_renomear_ponto', { os: osId, ponto, area })
+        if (error) throw error
+        return
+      }
+      const { error } = await supabase.from('pontos_controle').update({ area }).eq('id', ponto)
+      if (error) throw error
+    },
+    onSuccess: atualizar,
+  })
+}
+
 /** Grava o escopo na OS (se houver) e no modelo (vale para as próximas visitas). */
 export function useSalvarEscopo(osId: string | undefined, modeloId: string | null) {
   const atualizar = useAtualizarTudo()

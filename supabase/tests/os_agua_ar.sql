@@ -181,6 +181,15 @@ do $$ begin
   raise exception 'FALHOU: técnico corrigiu texto da OS concluída';
 exception when insufficient_privilege then null;
 end $$;
+-- O técnico não renomeia ponto de coleta depois de concluída (o escritório sim, abaixo).
+do $$ begin
+  perform public.coleta_renomear_ponto((select id from ids where nome = 'agua'),
+    (select ponto_id from public.os_pontos
+      where os_id = (select id from ids where nome = 'agua') and numero = 2),
+    'Torneira cozinha 2');
+  raise exception 'FALHOU: técnico renomeou ponto da OS concluída';
+exception when check_violation then null;
+end $$;
 reset role;
 update public.os_execucao set observacoes = 'Bloco deteriorado pela humildade',
        checklist = checklist || '{"instaladas": {"sim": false, "texto": "humido"}}'
@@ -218,6 +227,25 @@ begin
       '[{"caminho": ["refrigeradas", "sim"], "valor": "não"}]'::jsonb);
     raise exception 'FALHOU: trocou sim/não do checklist';
   exception when invalid_parameter_value then null;
+  end;
+
+  -- O escritório renomeia o ponto de coleta com a OS concluída (na OS e na O.S salva).
+  perform public.coleta_renomear_ponto(v_os,
+    (select ponto_id from public.os_pontos where os_id = v_os and numero = 1), 'Torneira cozinha 1');
+  perform public.coleta_renomear_ponto(v_os,
+    (select ponto_id from public.os_pontos where os_id = v_os and numero = 2), 'Torneira cozinha 2');
+  perform pg_temp.conferir('escritório renomeou na OS concluída',
+    (select count(*) from public.os_pontos where os_id = v_os
+        and area in ('Torneira cozinha 1', 'Torneira cozinha 2')), 2);
+  perform pg_temp.conferir('e na O.S salva',
+    (select count(*) from public.pontos_controle p
+       join public.os_pontos o on o.ponto_id = p.id and o.os_id = v_os
+      where p.area like 'Torneira cozinha _'), 2);
+  begin
+    perform public.coleta_renomear_ponto(v_os,
+      (select ponto_id from public.os_pontos where os_id = v_os and numero = 2), 'torneira cozinha 1');
+    raise exception 'FALHOU: escritório deixou dois pontos com o mesmo nome';
+  exception when unique_violation then null;
   end;
 end $$;
 reset role;
