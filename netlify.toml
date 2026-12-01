@@ -19,7 +19,7 @@
     X-Frame-Options = "DENY"
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
-    Permissions-Policy = "camera=(self), geolocation=(), microphone=()"
+    Permissions-Policy = "camera=(self), geolocation=(self), microphone=()"
     X-Robots-Tag = "noindex, nofollow"
     Strict-Transport-Security = "max-age=31536000; includeSubDomains"
     # De onde a página pode carregar coisas: o próprio site, o Supabase (dados, login,

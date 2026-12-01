@@ -11,6 +11,7 @@ import {
   ClipboardSignature,
   FileCheck2,
   FileText,
+  Fingerprint,
   HandCoins,
   House,
   Mail,
@@ -203,6 +204,14 @@ export const MENU: readonly ItemMenu[] = [
     icone: Mail,
     papeis: PAPEIS_GESTAO,
     grupo: 'administrativo',
+  },
+  {
+    // Bater o ponto (selfie + localização). A gestão (Admin, Financeiro, ADM principal)
+    // entra pela própria tela em "Gestão do ponto".
+    rotulo: 'Ponto',
+    caminho: '/ponto',
+    icone: Fingerprint,
+    papeis: TODOS,
   },
   { rotulo: 'Minhas comissões', caminho: '/comissoes', icone: HandCoins, papeis: ['vendedor'] },
   { rotulo: 'Avisos', caminho: '/avisos', icone: Bell, papeis: TODOS, barraInferior: TODOS },

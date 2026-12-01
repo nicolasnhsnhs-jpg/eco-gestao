@@ -30,6 +30,8 @@ function serviceWorker(): Plugin {
     generateBundle(_opcoes, bundle) {
       const doBuild = Object.keys(bundle)
         .filter((nome) => !nome.endsWith('.map'))
+        // O reconhecimento do rosto (~1,5 MB) só baixa na tela do ponto, não em todo celular.
+        .filter((nome) => !nome.includes('face-api'))
         .map((nome) => `/${nome}`)
       const arquivos = [...new Set([...doBuild, ...PUBLICOS_OFFLINE])].sort()
       const modelo = readFileSync(new URL('./service-worker/sw.js', import.meta.url), 'utf8')

@@ -10,6 +10,7 @@ import { removerAoSair } from '@/features/crm/push'
 import { podeUsarCrm } from '@/features/crm/regras'
 import { useNotificacoesApp } from '@/features/crm/useNotificacoesApp'
 import { TarjaEnvio } from '@/features/os/offline/TarjaEnvio'
+import { TarjaPonto } from '@/features/ponto/TarjaPonto'
 import { NOME_DO_PAPEL, veMultas } from '@/lib/papeis'
 import { UNIDADE } from '@/lib/unidade'
 import { cn } from '@/lib/utils'
@@ -104,6 +105,7 @@ export function AppLayout() {
         <div className="mx-auto max-w-6xl">
           <TarjaNovaVersao />
           {papel === 'operador' && <TarjaEnvio />}
+          <TarjaPonto />
           <Outlet />
         </div>
       </main>

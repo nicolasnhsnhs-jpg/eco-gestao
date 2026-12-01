@@ -5,7 +5,7 @@ import { Navigate, useLocation } from 'react-router'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Carregando } from '@/components/ui/Carregando'
-import { veMultas, veValores, type Papel } from '@/lib/papeis'
+import { gerePonto, veMultas, veValores, type Papel } from '@/lib/papeis'
 import { UNIDADE } from '@/lib/unidade'
 
 import { useAuth } from './useAuth'
@@ -94,6 +94,23 @@ export function ExigeVerMultas({ children }: { children: ReactNode }) {
         <h1 className="text-lg font-bold">Sem acesso</h1>
         <p className="mt-2 text-texto-suave">
           As multas dos veículos ficam só com o Administrador e o ADM principal.
+        </p>
+      </Card>
+    )
+  }
+  return children
+}
+
+/** Gestão do ponto: Administrador, Financeiro e ADM principal. */
+export function ExigeGestaoPonto({ children }: { children: ReactNode }) {
+  const { perfil } = useAuth()
+  if (!perfil || !gerePonto(perfil)) {
+    return (
+      <Card className="py-12 text-center">
+        <ShieldOff className="mx-auto mb-3 size-10 text-texto-suave" aria-hidden />
+        <h1 className="text-lg font-bold">Sem acesso</h1>
+        <p className="mt-2 text-texto-suave">
+          A gestão do ponto fica com o Administrador, o Financeiro e o ADM principal.
         </p>
       </Card>
     )

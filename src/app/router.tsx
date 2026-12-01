@@ -23,6 +23,8 @@ import { AdministrativoLayout } from '@/features/administrativo/AdministrativoLa
 import { AssinaturaPage } from '@/features/administrativo/assinatura/AssinaturaPage'
 import { EmailsEnviadosPage } from '@/features/emails/EmailsEnviadosPage'
 import { MultasPage } from '@/features/multas/MultasPage'
+import { GestaoPontoPage } from '@/features/ponto/GestaoPontoPage'
+import { PontoPage } from '@/features/ponto/PontoPage'
 import { AvisosPage } from '@/features/avisos/AvisosPage'
 import { CrmPage } from '@/features/crm/CrmPage'
 import { NotificacoesPage } from '@/features/crm/NotificacoesPage'
@@ -31,6 +33,7 @@ import { DefinirSenhaPage } from '@/features/auth/DefinirSenhaPage'
 import { EntrarPage } from '@/features/auth/EntrarPage'
 import { EsqueciSenhaPage } from '@/features/auth/EsqueciSenhaPage'
 import {
+  ExigeGestaoPonto,
   ExigePapel,
   ExigeVerMultas,
   ExigeVerValores,
@@ -139,6 +142,16 @@ export const router = createBrowserRouter([
     errorElement: <ErroPage />,
     children: [
       { index: true, element: <InicioPage /> },
+      // Controle de ponto: todos batem; a gestão confere e ajusta (o banco também barra).
+      { path: 'ponto', element: <PontoPage /> },
+      {
+        path: 'ponto/gestao',
+        element: (
+          <ExigeGestaoPonto>
+            <GestaoPontoPage />
+          </ExigeGestaoPonto>
+        ),
+      },
       // Atendimento pelo WhatsApp. Quem pode entrar é decidido na própria página (permissão no perfil).
       { path: 'crm', element: <CrmPage /> },
       { path: 'crm/notificacoes', element: <NotificacoesPage /> },

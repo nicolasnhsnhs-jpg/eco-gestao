@@ -1,0 +1,512 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+
+import { usePerfil } from '@/features/auth/useAuth'
+import type { Tables, TablesInsert } from '@/lib/database.types'
+import { supabase } from '@/lib/supabase'
+
+import { descritorDoRosto } from './rosto'
+import type { Foto } from './Camera'
+
+/*
+ * Controle de ponto. A batida só entra pela função ponto_bater (o banco confere o lugar
+ * e grava a hora do servidor). Batidas não mudam; correção é um ajuste à parte.
+ */
+
+export type Marcacao = Tables<'ponto_marcacoes'>
+export type Ajuste = Tables<'ponto_ajustes'>
+export type FuncionarioPonto = Tables<'ponto_funcionarios'>
+export type LocalPonto = Tables<'ponto_locais'>
+export type Liberacao = Tables<'ponto_liberacoes'>
+export type PessoaPonto = { id: string; nome: string; papel: string; ativo: boolean }
+
+const CHAVE = ['ponto'] as const
+
+// ---------------------------------------------------------------------------
+// Localização
+// ---------------------------------------------------------------------------
+export type Posicao = { latitude: number; longitude: number; precisao: number }
+
+export function pegarPosicao(): Promise<Posicao | null> {
+  return new Promise((ok) => {
+    if (!navigator.geolocation) return ok(null)
+    navigator.geolocation.getCurrentPosition(
+      (p) =>
+        ok({
+          latitude: p.coords.latitude,
+          longitude: p.coords.longitude,
+          precisao: Math.round(p.coords.accuracy),
+        }),
+      () => ok(null),
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
+    )
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Eu
+// ---------------------------------------------------------------------------
+export type MeuPonto = {
+  cadastro: FuncionarioPonto | null
+  aparelho: boolean
+  rosto: { cadastrado_em: string; foto_path: string | null } | null
+  liberadoFora: boolean
+}
+
+export function useMeuPonto() {
+  const perfil = usePerfil()
+  return useQuery({
+    queryKey: [...CHAVE, 'eu', perfil.id],
+    queryFn: async (): Promise<MeuPonto> => {
+      const [cad, ap, rosto, fora] = await Promise.all([
+        supabase.from('ponto_funcionarios').select('*').eq('perfil_id', perfil.id).maybeSingle(),
+        supabase
+          .from('ponto_aparelhos')
+          .select('perfil_id')
+          .eq('perfil_id', perfil.id)
+          .maybeSingle(),
+        supabase.rpc('ponto_rostos_situacao'),
+        supabase.rpc('ponto_em_viagem_hoje'),
+      ])
+      if (cad.error) throw cad.error
+      if (ap.error) throw ap.error
+      if (rosto.error) throw rosto.error
+      const meu = rosto.data?.find((r) => r.perfil_id === perfil.id)
+      return {
+        cadastro: cad.data,
+        aparelho: !!ap.data,
+        rosto: meu ? { cadastrado_em: meu.cadastrado_em, foto_path: meu.foto_path } : null,
+        liberadoFora: !!fora.data,
+      }
+    },
+  })
+}
+
+/** Quantas batidas a pessoa já tem hoje (só o número, para o botão). */
+export function useQuantasHoje(perfilId: string | null) {
+  return useQuery({
+    queryKey: [...CHAVE, 'quantas', perfilId ?? 'eu'],
+    enabled: perfilId !== '',
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('ponto_quantas_hoje', {
+        p_perfil: perfilId ?? undefined,
+      })
+      if (error) throw error
+      return data ?? 0
+    },
+  })
+}
+
+/** Última batida de hoje (só a hora e quantas), para avisar "você já bateu". */
+export async function ultimaBatidaHoje(
+  perfilId: string | null,
+): Promise<{ momento: string; quantas: number } | null> {
+  const { data, error } = await supabase.rpc('ponto_ultima_hoje', {
+    p_perfil: perfilId ?? undefined,
+  })
+  if (error) throw error
+  const u = data?.[0]
+  return u?.momento ? { momento: u.momento, quantas: u.quantas } : null
+}
+
+// ---------------------------------------------------------------------------
+// Batidas, ajustes e feriados de um período (gestão)
+// ---------------------------------------------------------------------------
+export function useBatidas(perfilId: string | null, inicio: string, fim: string) {
+  return useQuery({
+    queryKey: [...CHAVE, 'batidas', perfilId ?? 'todos', inicio, fim],
+    queryFn: async () => {
+      let q = supabase
+        .from('ponto_marcacoes')
+        .select('*')
+        .gte('data', inicio)
+        .lte('data', fim)
+        .order('momento')
+      if (perfilId) q = q.eq('perfil_id', perfilId)
+      const { data, error } = await q
+      if (error) throw error
+      return data
+    },
+  })
+}
+
+export function useAjustes(perfilId: string | null, inicio: string, fim: string) {
+  return useQuery({
+    queryKey: [...CHAVE, 'ajustes', perfilId ?? 'todos', inicio, fim],
+    queryFn: async () => {
+      let q = supabase
+        .from('ponto_ajustes')
+        .select('*')
+        .gte('data', inicio)
+        .lte('data', fim)
+        .order('solicitado_em')
+      if (perfilId) q = q.eq('perfil_id', perfilId)
+      const { data, error } = await q
+      if (error) throw error
+      return data
+    },
+  })
+}
+
+export function useAjustesPendentes(ativo: boolean) {
+  return useQuery({
+    queryKey: [...CHAVE, 'ajustes', 'pendentes'],
+    enabled: ativo,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('ponto_ajustes')
+        .select('*')
+        .eq('status', 'pendente')
+        .order('solicitado_em')
+      if (error) throw error
+      return data
+    },
+  })
+}
+
+/**
+ * Feriados do período: os nacionais (calculados pelo banco) mais os cadastrados à mão
+ * (estaduais, municipais). Carnaval e Corpus Christi ficam de fora: são ponto
+ * facultativo, não feriado para o trabalhador.
+ */
+export function useFeriados(inicio: string, fim: string) {
+  return useQuery({
+    queryKey: ['feriados', 'ponto', inicio, fim],
+    staleTime: 60 * 60 * 1000,
+    queryFn: async () => {
+      const anos = [...new Set([Number(inicio.slice(0, 4)), Number(fim.slice(0, 4))])]
+      const [cadastrados, ...nacionais] = await Promise.all([
+        supabase.from('feriados').select('data, descricao').gte('data', inicio).lte('data', fim),
+        ...anos.map((ano) => supabase.rpc('feriados_nacionais', { ano })),
+      ])
+      if (cadastrados.error) throw cadastrados.error
+      const mapa = new Map<string, string>()
+      for (const n of nacionais) {
+        if (n.error) throw n.error
+        for (const f of n.data ?? []) {
+          if (f.data >= inicio && f.data <= fim && !f.descricao.includes('bancos fechados')) {
+            mapa.set(f.data, f.descricao)
+          }
+        }
+      }
+      for (const f of cadastrados.data) mapa.set(f.data, f.descricao)
+      return mapa
+    },
+  })
+}
+
+/** Link temporário para ver uma selfie (bucket privado). */
+export function useUrlFoto(caminho: string | null | undefined) {
+  return useQuery({
+    queryKey: [...CHAVE, 'foto', caminho],
+    enabled: !!caminho,
+    staleTime: 50 * 60 * 1000,
+    queryFn: async () => {
+      const { data, error } = await supabase.storage.from('ponto').createSignedUrl(caminho!, 3600)
+      if (error) throw error
+      return data.signedUrl
+    },
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Bater o ponto
+// ---------------------------------------------------------------------------
+async function enviarFoto(perfilId: string, foto: Foto, prefixo: string): Promise<string> {
+  const caminho = `${perfilId}/${prefixo}-${Date.now()}-${crypto.randomUUID().slice(0, 8)}.jpg`
+  const { error } = await supabase.storage
+    .from('ponto')
+    .upload(caminho, foto.blob, { contentType: 'image/jpeg', upsert: false })
+  if (error) throw error
+  return caminho
+}
+
+export function useBater() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: {
+      foto: Foto
+      /** Quem bate (celular da empresa); vazio = eu. */
+      perfilId: string
+      paraOutro: boolean
+      /** Descritor já calculado (celular da empresa identifica antes). */
+      descritor?: number[] | null
+    }) => {
+      const [posicao, descritor] = await Promise.all([
+        pegarPosicao(),
+        v.descritor !== undefined ? Promise.resolve(v.descritor) : descritorDoRosto(v.foto.canvas),
+      ])
+      const selfie = await enviarFoto(v.perfilId, v.foto, 'batida')
+      const { data, error } = await supabase.rpc('ponto_bater', {
+        p_latitude: posicao?.latitude ?? (null as unknown as number),
+        p_longitude: posicao?.longitude ?? (null as unknown as number),
+        p_precisao: posicao?.precisao ?? (null as unknown as number),
+        p_selfie: selfie,
+        p_descritor: descritor ?? undefined,
+        p_perfil: v.paraOutro ? v.perfilId : undefined,
+      })
+      if (error) throw error
+      return data as Marcacao
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: CHAVE }),
+  })
+}
+
+/** Celular da empresa: quem é a pessoa da foto. */
+export async function identificar(descritor: number[]) {
+  const { data, error } = await supabase.rpc('ponto_identificar', { p_descritor: descritor })
+  if (error) throw error
+  return data
+}
+
+export function usePessoasDoPonto(ativo: boolean) {
+  return useQuery({
+    queryKey: [...CHAVE, 'pessoas'],
+    enabled: ativo,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('ponto_pessoas')
+      if (error) throw error
+      return data
+    },
+  })
+}
+
+export function useCadastrarRosto() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { perfilId: string; foto: Foto }) => {
+      const descritor = await descritorDoRosto(v.foto.canvas)
+      if (!descritor) {
+        throw new Error('Não achei um rosto na foto. Tire de novo, de frente e com boa luz.')
+      }
+      const caminho = await enviarFoto(v.perfilId, v.foto, 'cadastro')
+      const { error } = await supabase.rpc('ponto_cadastrar_rosto', {
+        p_perfil: v.perfilId,
+        p_descritor: descritor,
+        p_foto: caminho,
+      })
+      if (error) throw error
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: CHAVE }),
+  })
+}
+
+export function useApagarRosto() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (perfilId: string) => {
+      const { error } = await supabase.rpc('ponto_apagar_rosto', { p_perfil: perfilId })
+      if (error) throw error
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: CHAVE }),
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Ajustes
+// ---------------------------------------------------------------------------
+export function usePedirAjuste() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: TablesInsert<'ponto_ajustes'>) => {
+      const { error } = await supabase.from('ponto_ajustes').insert(v)
+      if (error) throw error
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: CHAVE }),
+  })
+}
+
+export function useDecidirAjuste() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { id: string; status: 'aprovado' | 'recusado'; resposta?: string }) => {
+      const { error } = await supabase
+        .from('ponto_ajustes')
+        .update({ status: v.status, resposta: v.resposta ?? '' })
+        .eq('id', v.id)
+      if (error) throw error
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: CHAVE }),
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Gestão (Administrador / Financeiro)
+// ---------------------------------------------------------------------------
+export function usePessoasAtivas() {
+  return useQuery({
+    queryKey: [...CHAVE, 'perfis'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('perfis')
+        .select('id, nome, papel, ativo')
+        .order('nome')
+      if (error) throw error
+      return data as PessoaPonto[]
+    },
+  })
+}
+
+export function useFuncionariosPonto() {
+  return useQuery({
+    queryKey: [...CHAVE, 'funcionarios'],
+    queryFn: async () => {
+      const [f, r] = await Promise.all([
+        supabase.from('ponto_funcionarios').select('*'),
+        supabase.rpc('ponto_rostos_situacao'),
+      ])
+      if (f.error) throw f.error
+      if (r.error) throw r.error
+      const rostos = new Map(r.data.map((x) => [x.perfil_id, x]))
+      return f.data.map((x) => ({ ...x, rosto: rostos.get(x.perfil_id) ?? null }))
+    },
+  })
+}
+
+export function useSalvarFuncionario() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: TablesInsert<'ponto_funcionarios'>) => {
+      const { error } = await supabase.from('ponto_funcionarios').upsert(v)
+      if (error) throw error
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: CHAVE }),
+  })
+}
+
+export function useLocais() {
+  return useQuery({
+    queryKey: [...CHAVE, 'locais'],
+    queryFn: async () => {
+      const { data, error } = await supabase.from('ponto_locais').select('*').order('nome')
+      if (error) throw error
+      return data
+    },
+  })
+}
+
+export function useSalvarLocal() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: TablesInsert<'ponto_locais'>) => {
+      const { error } = await supabase.from('ponto_locais').upsert(v)
+      if (error) throw error
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: CHAVE }),
+  })
+}
+
+export function useApagarLocal() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.from('ponto_locais').delete().eq('id', id)
+      if (error) throw error
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: CHAVE }),
+  })
+}
+
+export function useAparelhos() {
+  return useQuery({
+    queryKey: [...CHAVE, 'aparelhos'],
+    queryFn: async () => {
+      const { data, error } = await supabase.from('ponto_aparelhos').select('*')
+      if (error) throw error
+      return data
+    },
+  })
+}
+
+export function useMudarAparelho() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { perfilId: string; ligar: boolean }) => {
+      const { error } = v.ligar
+        ? await supabase.from('ponto_aparelhos').insert({ perfil_id: v.perfilId })
+        : await supabase.from('ponto_aparelhos').delete().eq('perfil_id', v.perfilId)
+      if (error) throw error
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: CHAVE }),
+  })
+}
+
+export function useLiberacoes() {
+  return useQuery({
+    queryKey: [...CHAVE, 'liberacoes'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('ponto_liberacoes')
+        .select('*')
+        .order('inicio', { ascending: false })
+        .limit(100)
+      if (error) throw error
+      return data
+    },
+  })
+}
+
+export function useSalvarLiberacao() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: TablesInsert<'ponto_liberacoes'>) => {
+      const { error } = await supabase.from('ponto_liberacoes').insert(v)
+      if (error) throw error
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: CHAVE }),
+  })
+}
+
+export function useApagarLiberacao() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.from('ponto_liberacoes').delete().eq('id', id)
+      if (error) throw error
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: CHAVE }),
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Conferência do dia (gestão)
+// ---------------------------------------------------------------------------
+export function useConferencias(inicio: string, fim: string) {
+  return useQuery({
+    queryKey: [...CHAVE, 'conferencias', inicio, fim],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('ponto_conferencias')
+        .select('*')
+        .gte('data', inicio)
+        .lte('data', fim)
+      if (error) throw error
+      return data
+    },
+  })
+}
+
+export function useConferir() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: {
+      perfilId: string
+      data: string
+      conferido: boolean
+      observacao?: string
+    }) => {
+      const { error } = v.conferido
+        ? await supabase.from('ponto_conferencias').upsert({
+            perfil_id: v.perfilId,
+            data: v.data,
+            observacao: v.observacao ?? '',
+          })
+        : await supabase
+            .from('ponto_conferencias')
+            .delete()
+            .eq('perfil_id', v.perfilId)
+            .eq('data', v.data)
+      if (error) throw error
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: CHAVE }),
+  })
+}

@@ -1,0 +1,531 @@
+import { CircleCheck, Fingerprint, MapPin, ScanFace, UserRound } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router'
+
+import { PageHeader } from '@/components/PageHeader'
+import { Aviso } from '@/components/ui/Aviso'
+import { Button } from '@/components/ui/Button'
+import { Campo, Input, Textarea } from '@/components/ui/Campo'
+import { Card } from '@/components/ui/Card'
+import { Carregando } from '@/components/ui/Carregando'
+import { Modal } from '@/components/ui/Modal'
+import { usePerfil } from '@/features/auth/useAuth'
+import { hojeISO } from '@/lib/datas'
+import { mensagemDeErro } from '@/lib/erros'
+import { gerePonto } from '@/lib/papeis'
+
+import {
+  identificar,
+  useBater,
+  useCadastrarRosto,
+  useMeuPonto,
+  usePedirAjuste,
+  usePessoasDoPonto,
+  useQuantasHoje,
+  ultimaBatidaHoje,
+  type Marcacao,
+} from './api'
+import { Camera, type CameraRef, type Foto } from './Camera'
+import { proximaBatida } from './regras'
+import { carregarRosto, descritorDoRosto, LIMITE_ROSTO } from './rosto'
+
+const hora = (momento: string) =>
+  new Date(momento).toLocaleTimeString('pt-BR', {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'America/Sao_Paulo',
+  })
+
+/** Bater o ponto: no celular de cada um, ou no celular fixo da empresa (modo aparelho). */
+export function PontoPage() {
+  const perfil = usePerfil()
+  const eu = useMeuPonto()
+
+  // Já começa a baixar o reconhecimento do rosto enquanto a pessoa se ajeita.
+  useEffect(() => {
+    void carregarRosto().catch(() => {})
+  }, [])
+
+  if (eu.isPending) return <Carregando />
+  if (eu.isError) return <Aviso tipo="erro">{mensagemDeErro(eu.error)}</Aviso>
+
+  const gestao = gerePonto(perfil) && (
+    <Link to="/ponto/gestao" className="text-sm font-semibold text-verde-escuro underline">
+      Gestão do ponto
+    </Link>
+  )
+
+  if (eu.data.aparelho) return <ModoAparelho />
+
+  if (!eu.data.cadastro?.ativo) {
+    return (
+      <>
+        <PageHeader titulo="Ponto" acoes={gestao} />
+        <Card className="py-10 text-center text-texto-suave">
+          Você não está cadastrado no ponto. Fale com o administrador.
+        </Card>
+      </>
+    )
+  }
+
+  return (
+    <>
+      <PageHeader titulo="Bater ponto" acoes={gestao} />
+      {eu.data.rosto ? (
+        <BaterMeuPonto liberadoFora={eu.data.liberadoFora} />
+      ) : (
+        <CadastrarMeuRosto />
+      )}
+    </>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Celular de cada um
+// ---------------------------------------------------------------------------
+function BaterMeuPonto({ liberadoFora }: { liberadoFora: boolean }) {
+  const perfil = usePerfil()
+  const camera = useRef<CameraRef>(null)
+  const quantas = useQuantasHoje(null)
+  const bater = useBater()
+  const [feita, setFeita] = useState<{ m: Marcacao; tipo: string } | null>(null)
+  const [esqueci, setEsqueci] = useState(false)
+  const [recente, setRecente] = useState<BatidaRecente | null>(null)
+  const [conferindo, setConferindo] = useState(false)
+
+  /** Antes de bater: se já bateu há pouco, pergunta (eles não veem os horários). */
+  async function aoTocar() {
+    setConferindo(true)
+    try {
+      const r = await batidaRecente(null)
+      if (r) return setRecente(r)
+    } catch {
+      // Sem conseguir conferir, bate assim mesmo (o banco barra o toque duplo).
+    } finally {
+      setConferindo(false)
+    }
+    await aoBater()
+  }
+
+  async function aoBater() {
+    setRecente(null)
+    const foto = await camera.current?.tirar()
+    if (!foto) return
+    const tipo = proximaBatida(quantas.data ?? 0)
+    bater.mutate(
+      { foto, perfilId: perfil.id, paraOutro: false },
+      { onSuccess: (m) => setFeita({ m, tipo }), onSettled: () => URL.revokeObjectURL(foto.url) },
+    )
+  }
+
+  if (feita) {
+    return (
+      <Confirmacao
+        nome={perfil.nome}
+        momento={feita.m.momento}
+        tipo={feita.tipo}
+        aoFechar={() => setFeita(null)}
+      />
+    )
+  }
+
+  return (
+    <div className="mx-auto flex max-w-sm flex-col gap-4">
+      {liberadoFora && (
+        <Aviso tipo="info">
+          Hoje você está liberado para bater o ponto fora da empresa (viagem ou liberação).
+        </Aviso>
+      )}
+      <Camera ref={camera} />
+      {bater.isError && <Aviso tipo="erro">{mensagemDeErro(bater.error)}</Aviso>}
+      <Button
+        className="min-h-14 text-lg"
+        disabled={bater.isPending || quantas.isPending || conferindo}
+        onClick={aoTocar}
+      >
+        <Fingerprint className="size-6" aria-hidden />
+        {bater.isPending ? 'Registrando…' : `Bater ponto · ${proximaBatida(quantas.data ?? 0)}`}
+      </Button>
+      <p className="flex items-center justify-center gap-1 text-center text-xs text-texto-suave">
+        <MapPin className="size-3.5" aria-hidden /> O ponto usa a sua localização e só vale dentro
+        da empresa.
+      </p>
+      <button
+        type="button"
+        className="text-sm font-semibold text-verde-escuro underline"
+        onClick={() => setEsqueci(true)}
+      >
+        Esqueci de bater o ponto
+      </button>
+      <EsqueciModal aberto={esqueci} aoFechar={() => setEsqueci(false)} />
+      <AvisoJaBateu
+        recente={recente}
+        aoCancelar={() => setRecente(null)}
+        aoBaterDeNovo={aoBater}
+        ocupado={bater.isPending}
+      />
+    </div>
+  )
+}
+
+/** Última batida de hoje, se foi há menos de 1 hora. */
+type BatidaRecente = { momento: string; tipo: string; minutos: number }
+
+const RECENTE_MIN = 60
+
+async function batidaRecente(perfilId: string | null): Promise<BatidaRecente | null> {
+  const u = await ultimaBatidaHoje(perfilId)
+  if (!u) return null
+  const minutos = Math.floor((Date.now() - new Date(u.momento).getTime()) / 60000)
+  if (minutos >= RECENTE_MIN) return null
+  return { momento: u.momento, tipo: proximaBatida(u.quantas - 1), minutos: Math.max(0, minutos) }
+}
+
+function AvisoJaBateu({
+  recente,
+  aoCancelar,
+  aoBaterDeNovo,
+  ocupado,
+  nome,
+}: {
+  recente: BatidaRecente | null
+  aoCancelar: () => void
+  aoBaterDeNovo: () => void
+  ocupado: boolean
+  nome?: string
+}) {
+  return (
+    <Modal aberto={!!recente} aoFechar={aoCancelar} titulo="Você já bateu o ponto">
+      {recente && (
+        <div className="flex flex-col gap-4 text-center">
+          <CircleCheck className="mx-auto size-12 text-verde" aria-hidden />
+          <p className="text-lg">
+            {nome && <b className="block">{nome}</b>}
+            Seu ponto de <b>{recente.tipo}</b> já foi batido às{' '}
+            <b className="tabular-nums">{hora(recente.momento)}</b>
+            <span className="block text-sm text-texto-suave">
+              {recente.minutos < 1 ? 'agora há pouco' : `há ${recente.minutos} min`}
+            </span>
+          </p>
+          <p className="text-sm text-texto-suave">Não precisa bater de novo.</p>
+          <div className="grid grid-cols-2 gap-2">
+            <Button variante="secundario" disabled={ocupado} onClick={aoBaterDeNovo}>
+              Bater de novo
+            </Button>
+            <Button onClick={aoCancelar}>Ok, já bati</Button>
+          </div>
+        </div>
+      )}
+    </Modal>
+  )
+}
+
+function Confirmacao({
+  nome,
+  momento,
+  tipo,
+  aoFechar,
+}: {
+  nome: string
+  momento: string
+  tipo: string
+  aoFechar: () => void
+}) {
+  return (
+    <Card className="mx-auto flex max-w-sm flex-col items-center gap-3 py-10 text-center">
+      <CircleCheck className="size-16 text-verde" aria-hidden />
+      <p className="text-xl font-bold">Ponto registrado</p>
+      <p className="text-4xl font-extrabold tabular-nums">{hora(momento)}</p>
+      <p className="text-texto-suave">
+        {tipo} · {nome.split(' ')[0]}
+      </p>
+      <Button variante="secundario" onClick={aoFechar} className="mt-2">
+        OK
+      </Button>
+    </Card>
+  )
+}
+
+function EsqueciModal({ aberto, aoFechar }: { aberto: boolean; aoFechar: () => void }) {
+  const perfil = usePerfil()
+  const pedir = usePedirAjuste()
+  const [data, setData] = useState(hojeISO())
+  const [horaBatida, setHoraBatida] = useState('')
+  const [motivo, setMotivo] = useState('')
+  const [enviado, setEnviado] = useState(false)
+
+  function fechar() {
+    setEnviado(false)
+    setHoraBatida('')
+    setMotivo('')
+    pedir.reset()
+    aoFechar()
+  }
+
+  return (
+    <Modal aberto={aberto} aoFechar={fechar} titulo="Esqueci de bater o ponto">
+      {enviado ? (
+        <div className="flex flex-col gap-4">
+          <Aviso tipo="sucesso">Pedido enviado. O administrativo vai conferir.</Aviso>
+          <Button onClick={fechar}>Fechar</Button>
+        </div>
+      ) : (
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={(e) => {
+            e.preventDefault()
+            pedir.mutate(
+              { perfil_id: perfil.id, data, tipo: 'incluir', hora: horaBatida, motivo },
+              { onSuccess: () => setEnviado(true) },
+            )
+          }}
+        >
+          <Campo rotulo="Dia" obrigatorio>
+            <Input
+              type="date"
+              value={data}
+              max={hojeISO()}
+              onChange={(e) => setData(e.target.value)}
+              required
+            />
+          </Campo>
+          <Campo rotulo="Hora que você entrou ou saiu" obrigatorio>
+            <Input
+              type="time"
+              value={horaBatida}
+              onChange={(e) => setHoraBatida(e.target.value)}
+              required
+            />
+          </Campo>
+          <Campo rotulo="O que aconteceu" obrigatorio>
+            <Textarea
+              rows={3}
+              value={motivo}
+              onChange={(e) => setMotivo(e.target.value)}
+              placeholder="Ex.: esqueci de bater a saída do almoço"
+              required
+              minLength={3}
+            />
+          </Campo>
+          {pedir.isError && <Aviso tipo="erro">{mensagemDeErro(pedir.error)}</Aviso>}
+          <Button type="submit" disabled={pedir.isPending}>
+            {pedir.isPending ? 'Enviando…' : 'Enviar ao administrativo'}
+          </Button>
+        </form>
+      )}
+    </Modal>
+  )
+}
+
+/** Primeira vez: cadastra o rosto, com o termo da LGPD. */
+function CadastrarMeuRosto() {
+  const perfil = usePerfil()
+  const camera = useRef<CameraRef>(null)
+  const cadastrar = useCadastrarRosto()
+  const [aceito, setAceito] = useState(false)
+
+  async function aoCadastrar() {
+    const foto = await camera.current?.tirar()
+    if (foto) cadastrar.mutate({ perfilId: perfil.id, foto })
+  }
+
+  return (
+    <div className="mx-auto flex max-w-sm flex-col gap-4">
+      <Aviso tipo="info">
+        Antes de bater o ponto pela primeira vez, cadastre o seu rosto. É ele que confirma que é
+        você em cada batida.
+      </Aviso>
+      <Camera ref={camera} />
+      <TermoRosto aceito={aceito} setAceito={setAceito} />
+      {cadastrar.isError && <Aviso tipo="erro">{mensagemDeErro(cadastrar.error)}</Aviso>}
+      <Button className="min-h-12" disabled={!aceito || cadastrar.isPending} onClick={aoCadastrar}>
+        <ScanFace className="size-5" aria-hidden />
+        {cadastrar.isPending ? 'Cadastrando…' : 'Cadastrar meu rosto'}
+      </Button>
+    </div>
+  )
+}
+
+export function TermoRosto({
+  aceito,
+  setAceito,
+}: {
+  aceito: boolean
+  setAceito: (v: boolean) => void
+}) {
+  return (
+    <label className="flex gap-2 rounded-xl border border-borda bg-fundo-suave p-3 text-sm">
+      <input
+        type="checkbox"
+        className="mt-0.5 size-4 shrink-0 accent-verde"
+        checked={aceito}
+        onChange={(e) => setAceito(e.target.checked)}
+      />
+      <span>
+        Autorizo a empresa a guardar a minha foto e os dados do meu rosto{' '}
+        <b>só para o controle de ponto</b> (Lei 13.709/2018, LGPD). Eles não são passados a ninguém
+        e são apagados quando eu sair da empresa, guardado o prazo exigido pela lei trabalhista.
+      </span>
+    </label>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Celular fixo da empresa
+// ---------------------------------------------------------------------------
+type Candidato = { perfilId: string; nome: string; descritor: number[] | null; foto: Foto }
+
+function ModoAparelho() {
+  const camera = useRef<CameraRef>(null)
+  const bater = useBater()
+  const pessoas = usePessoasDoPonto(true)
+  const [lendo, setLendo] = useState(false)
+  const [erro, setErro] = useState<string | null>(null)
+  const [candidato, setCandidato] = useState<Candidato | null>(null)
+  const [escolher, setEscolher] = useState<{ foto: Foto; descritor: number[] | null } | null>(null)
+  const [feita, setFeita] = useState<{ m: Marcacao; nome: string } | null>(null)
+  const [jaBateu, setJaBateu] = useState<{ c: Candidato; r: BatidaRecente } | null>(null)
+
+  // A confirmação some sozinha, para a próxima pessoa.
+  useEffect(() => {
+    if (!feita) return
+    const t = setTimeout(() => setFeita(null), 6000)
+    return () => clearTimeout(t)
+  }, [feita])
+
+  async function aoBater() {
+    setErro(null)
+    const foto = await camera.current?.tirar()
+    if (!foto) return
+    setLendo(true)
+    try {
+      const descritor = await descritorDoRosto(foto.canvas)
+      if (!descritor) {
+        setErro('Não achei um rosto na foto. Fique de frente para a câmera, com boa luz.')
+        return
+      }
+      const achados = await identificar(descritor)
+      const melhor = achados?.[0]
+      if (melhor && melhor.distancia <= LIMITE_ROSTO) {
+        setCandidato({ perfilId: melhor.perfil_id, nome: melhor.nome, descritor, foto })
+      } else {
+        setEscolher({ foto, descritor })
+      }
+    } catch (e) {
+      setErro(mensagemDeErro(e))
+    } finally {
+      setLendo(false)
+    }
+  }
+
+  /** Confere se a pessoa já bateu há pouco; se sim, pergunta antes. */
+  async function confirmar(c: Candidato) {
+    try {
+      const r = await batidaRecente(c.perfilId)
+      if (r) {
+        setCandidato(null)
+        setEscolher(null)
+        return setJaBateu({ c, r })
+      }
+    } catch {
+      // Sem conseguir conferir, bate assim mesmo (o banco barra o toque duplo).
+    }
+    registrar(c)
+  }
+
+  function registrar(c: Candidato) {
+    setJaBateu(null)
+    bater.mutate(
+      { foto: c.foto, perfilId: c.perfilId, paraOutro: true, descritor: c.descritor },
+      {
+        onSuccess: (m) => setFeita({ m, nome: c.nome }),
+        onError: (e) => setErro(mensagemDeErro(e)),
+        onSettled: () => {
+          setCandidato(null)
+          setEscolher(null)
+        },
+      },
+    )
+  }
+
+  if (feita) {
+    return (
+      <Confirmacao
+        nome={feita.nome}
+        momento={feita.m.momento}
+        tipo="Batida"
+        aoFechar={() => setFeita(null)}
+      />
+    )
+  }
+
+  return (
+    <div className="mx-auto flex max-w-sm flex-col gap-4">
+      <h1 className="text-center text-2xl font-bold">Bater ponto</h1>
+      <Camera ref={camera} />
+      {erro && <Aviso tipo="erro">{erro}</Aviso>}
+      <Button className="min-h-14 text-lg" disabled={lendo || bater.isPending} onClick={aoBater}>
+        <ScanFace className="size-6" aria-hidden />
+        {lendo ? 'Reconhecendo…' : bater.isPending ? 'Registrando…' : 'Bater ponto'}
+      </Button>
+
+      <Modal aberto={!!candidato} aoFechar={() => setCandidato(null)} titulo="É você?">
+        {candidato && (
+          <div className="flex flex-col gap-4 text-center">
+            <p className="text-2xl font-bold">{candidato.nome}</p>
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                variante="secundario"
+                onClick={() => {
+                  setEscolher({ foto: candidato.foto, descritor: candidato.descritor })
+                  setCandidato(null)
+                }}
+              >
+                Não sou eu
+              </Button>
+              <Button disabled={bater.isPending} onClick={() => confirmar(candidato)}>
+                Sim, bater
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <AvisoJaBateu
+        recente={jaBateu?.r ?? null}
+        nome={jaBateu?.c.nome}
+        aoCancelar={() => setJaBateu(null)}
+        aoBaterDeNovo={() => jaBateu && registrar(jaBateu.c)}
+        ocupado={bater.isPending}
+      />
+
+      <Modal aberto={!!escolher} aoFechar={() => setEscolher(null)} titulo="Quem está batendo?">
+        <p className="mb-3 text-sm text-texto-suave">
+          O rosto não foi reconhecido. Escolha o seu nome: a batida vai para o administrativo
+          conferir.
+        </p>
+        <div className="flex flex-col gap-2">
+          {pessoas.data?.map((p) => (
+            <Button
+              key={p.perfil_id}
+              variante="secundario"
+              className="justify-start"
+              disabled={bater.isPending}
+              onClick={() =>
+                escolher &&
+                confirmar({
+                  perfilId: p.perfil_id,
+                  nome: p.nome,
+                  descritor: escolher.descritor,
+                  foto: escolher.foto,
+                })
+              }
+            >
+              <UserRound className="size-4" aria-hidden /> {p.nome}
+            </Button>
+          ))}
+        </div>
+      </Modal>
+    </div>
+  )
+}

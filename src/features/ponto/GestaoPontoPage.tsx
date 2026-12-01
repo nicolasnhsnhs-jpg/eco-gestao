@@ -1,0 +1,707 @@
+import { Check, FileDown, Image as IconeFoto, Plus, TriangleAlert, X } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { Link } from 'react-router'
+
+import { PageHeader } from '@/components/PageHeader'
+import { Aviso } from '@/components/ui/Aviso'
+import { Button } from '@/components/ui/Button'
+import { Campo, Input, Textarea } from '@/components/ui/Campo'
+import { Card } from '@/components/ui/Card'
+import { Carregando } from '@/components/ui/Carregando'
+import { Etiqueta } from '@/components/ui/Etiqueta'
+import { Modal } from '@/components/ui/Modal'
+import { formatarData, formatarDataHora, hojeISO, mesDe } from '@/lib/datas'
+import { mensagemDeErro } from '@/lib/erros'
+import { cn } from '@/lib/utils'
+
+import {
+  useAjustes,
+  useAjustesPendentes,
+  useBatidas,
+  useConferencias,
+  useConferir,
+  useDecidirAjuste,
+  useFeriados,
+  useFuncionariosPonto,
+  usePedirAjuste,
+  usePessoasAtivas,
+  useUrlFoto,
+  type Marcacao,
+} from './api'
+import { CadastroPontoAba } from './CadastroPontoAba'
+import { gerarEspelho } from './espelho'
+import {
+  diasDoMes,
+  hhmm,
+  JANELA_MIN,
+  minutosLocais,
+  montarDias,
+  nomeDaBatida,
+  desvio,
+  diaDaSemana,
+  totalizar,
+  type CadastroPonto,
+  type DiaPonto,
+} from './regras'
+
+const SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
+
+type Aba = 'hoje' | 'mes' | 'pedidos' | 'cadastro'
+
+const ABAS: { aba: Aba; rotulo: string }[] = [
+  { aba: 'hoje', rotulo: 'Hoje' },
+  { aba: 'mes', rotulo: 'Mês' },
+  { aba: 'pedidos', rotulo: 'Pedidos' },
+  { aba: 'cadastro', rotulo: 'Cadastro' },
+]
+
+const LIBERADO: Record<string, string> = {
+  local: 'No local',
+  ip: 'Internet da empresa',
+  viagem: 'Em viagem (agenda)',
+  liberacao: 'Liberação',
+}
+
+/** Gestão do ponto: Administrador, Financeiro e ADM principal. */
+export function GestaoPontoPage() {
+  const [aba, setAba] = useState<Aba>('hoje')
+  const pendentes = useAjustesPendentes(true)
+
+  return (
+    <>
+      <PageHeader
+        titulo="Controle de ponto"
+        descricao="Batidas, conferência, ajustes e espelho do mês."
+        acoes={
+          <Link to="/ponto">
+            <Button variante="secundario">Bater ponto</Button>
+          </Link>
+        }
+      />
+      <nav className="mb-6 flex gap-1 overflow-x-auto rounded-xl border border-borda bg-white p-1">
+        {ABAS.map((a) => (
+          <button
+            key={a.aba}
+            type="button"
+            onClick={() => setAba(a.aba)}
+            className={cn(
+              'flex min-h-10 flex-1 items-center justify-center gap-1 rounded-lg px-3 text-sm font-semibold whitespace-nowrap',
+              aba === a.aba ? 'bg-verde text-white' : 'text-texto-suave hover:bg-lima-claro',
+            )}
+          >
+            {a.rotulo}
+            {a.aba === 'pedidos' && !!pendentes.data?.length && (
+              <span className="rounded-full bg-yellow-300 px-1.5 text-xs text-yellow-950">
+                {pendentes.data.length}
+              </span>
+            )}
+          </button>
+        ))}
+      </nav>
+      {aba === 'hoje' && <MesAba unicoDia />}
+      {aba === 'mes' && <MesAba />}
+      {aba === 'pedidos' && <PedidosAba />}
+      {aba === 'cadastro' && <CadastroPontoAba />}
+    </>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Mês (e Hoje = o mês só com o dia de hoje)
+// ---------------------------------------------------------------------------
+function MesAba({ unicoDia = false }: { unicoDia?: boolean }) {
+  const hoje = hojeISO()
+  const [mes, setMes] = useState(mesDe(hoje))
+  const [aberto, setAberto] = useState<string | null>(null)
+  const inicio = unicoDia ? hoje : `${mes}-01`
+  const dias = unicoDia ? [hoje] : diasDoMes(mes, hoje)
+  const fim = dias[dias.length - 1] ?? inicio
+
+  const funcionarios = useFuncionariosPonto()
+  const pessoas = usePessoasAtivas()
+  const batidas = useBatidas(null, inicio, fim)
+  const ajustes = useAjustes(null, inicio, fim)
+  const feriados = useFeriados(inicio, fim)
+  const conferencias = useConferencias(inicio, fim)
+
+  const carregando = [funcionarios, pessoas, batidas, ajustes, feriados, conferencias].some(
+    (q) => q.isPending,
+  )
+  const erro = [funcionarios, pessoas, batidas, ajustes, feriados, conferencias].find(
+    (q) => q.isError,
+  )?.error
+
+  const linhas = useMemo(() => {
+    if (carregando || erro) return []
+    const nomes = new Map(pessoas.data!.map((p) => [p.id, p.nome]))
+    return funcionarios
+      .data!.filter((f) => f.ativo)
+      .map((f) => {
+        const conf = new Map(
+          conferencias
+            .data!.filter((c) => c.perfil_id === f.perfil_id)
+            .map((c) => [c.data, c.conferido_em] as const),
+        )
+        const ds = montarDias(
+          dias,
+          batidas.data!.filter((b) => b.perfil_id === f.perfil_id),
+          ajustes.data!.filter((a) => a.perfil_id === f.perfil_id),
+          f,
+          feriados.data!,
+          conf,
+        )
+        return { f, nome: nomes.get(f.perfil_id) ?? '—', dias: ds, total: totalizar(ds) }
+      })
+      .sort((a, b) => a.nome.localeCompare(b.nome))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    carregando,
+    erro,
+    funcionarios.data,
+    pessoas.data,
+    batidas.data,
+    ajustes.data,
+    feriados.data,
+    conferencias.data,
+    inicio,
+    fim,
+  ])
+
+  const selecionado = linhas.find((l) => l.f.perfil_id === aberto)
+
+  return (
+    <div className="flex flex-col gap-4">
+      {!unicoDia && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Input
+            type="month"
+            aria-label="Mês"
+            value={mes}
+            max={mesDe(hoje)}
+            onChange={(e) => e.target.value && setMes(e.target.value)}
+            className="min-h-10 w-auto"
+          />
+        </div>
+      )}
+      {erro && <Aviso tipo="erro">{mensagemDeErro(erro)}</Aviso>}
+      {carregando && <Carregando />}
+      {!carregando && !erro && linhas.length === 0 && (
+        <Card className="py-10 text-center text-texto-suave">
+          Ninguém cadastrado no ponto ainda. Vá em Cadastro.
+        </Card>
+      )}
+
+      {unicoDia ? (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {linhas.map((l) => {
+            const d = l.dias[0]
+            return (
+              <Card
+                key={l.f.perfil_id}
+                className={cn(
+                  'flex flex-col gap-2',
+                  d?.precisaConferir && 'ring-2 ring-yellow-400',
+                )}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-semibold">{l.nome}</p>
+                  {d?.precisaConferir && <Etiqueta cor="amarelo">Conferir</Etiqueta>}
+                  {d?.conferido && <Etiqueta cor="verde">Conferido</Etiqueta>}
+                </div>
+                <BatidasDoDia dia={d} cadastro={l.f} marcacoes={batidas.data ?? []} />
+                <Button
+                  variante="secundario"
+                  className="min-h-9 self-start text-sm"
+                  onClick={() => setAberto(l.f.perfil_id)}
+                >
+                  Abrir o dia
+                </Button>
+              </Card>
+            )
+          })}
+        </div>
+      ) : (
+        linhas.length > 0 && (
+          <Card className="overflow-x-auto p-0">
+            <table className="w-full min-w-[720px] text-sm">
+              <thead className="bg-fundo-suave text-left text-xs text-texto-suave">
+                <tr>
+                  <th className="p-2">Funcionário</th>
+                  <th className="p-2">Trabalhado</th>
+                  <th className="p-2">Previsto</th>
+                  <th className="p-2">Extra 50%</th>
+                  <th className="p-2">Extra 100%</th>
+                  <th className="p-2">Faltas</th>
+                  <th className="p-2">Saldo</th>
+                  <th className="p-2">Conferir</th>
+                </tr>
+              </thead>
+              <tbody>
+                {linhas.map((l) => {
+                  const conferir = l.dias.filter((d) => d.precisaConferir).length
+                  return (
+                    <tr
+                      key={l.f.perfil_id}
+                      className="cursor-pointer border-t border-borda hover:bg-lima-claro/40"
+                      onClick={() => setAberto(l.f.perfil_id)}
+                    >
+                      <td className="p-2 font-semibold">{l.nome}</td>
+                      <td className="p-2 tabular-nums">{hhmm(l.total.trabalhado)}</td>
+                      <td className="p-2 tabular-nums">{hhmm(l.total.previsto)}</td>
+                      <td
+                        className={cn(
+                          'p-2 tabular-nums',
+                          l.total.diasAcimaDoLimite && 'font-bold text-perigo',
+                        )}
+                      >
+                        {hhmm(l.total.extra50)}
+                      </td>
+                      <td className="p-2 tabular-nums">{hhmm(l.total.extra100)}</td>
+                      <td className="p-2 tabular-nums">{hhmm(l.total.falta)}</td>
+                      <td
+                        className={cn(
+                          'p-2 tabular-nums',
+                          l.total.saldo < 0 ? 'text-perigo' : 'text-verde-escuro',
+                        )}
+                      >
+                        {hhmm(l.total.saldo)}
+                      </td>
+                      <td className="p-2">
+                        {conferir > 0 && <Etiqueta cor="amarelo">{conferir} dia(s)</Etiqueta>}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </Card>
+        )
+      )}
+
+      <Modal
+        aberto={!!selecionado}
+        aoFechar={() => setAberto(null)}
+        titulo={selecionado?.nome ?? ''}
+      >
+        {selecionado && (
+          <DetalheFuncionario
+            nome={selecionado.nome}
+            mes={unicoDia ? mesDe(hoje) : mes}
+            cadastro={selecionado.f}
+            dias={selecionado.dias}
+            marcacoes={batidas.data!.filter((b) => b.perfil_id === selecionado.f.perfil_id)}
+            comEspelho={!unicoDia}
+          />
+        )}
+      </Modal>
+    </div>
+  )
+}
+
+function BatidasDoDia({
+  dia,
+  cadastro,
+  marcacoes,
+  aoVerFoto,
+}: {
+  dia: DiaPonto | undefined
+  cadastro: CadastroPonto
+  marcacoes: Marcacao[]
+  aoVerFoto?: (m: Marcacao) => void
+}) {
+  if (!dia || dia.batidas.length === 0) {
+    return <p className="text-sm text-texto-suave">{dia?.feriado ? 'Feriado' : 'Sem batidas'}</p>
+  }
+  const porId = new Map(marcacoes.map((m) => [m.id, m]))
+  let pos = 0
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {dia.batidas.map((b) => {
+        const posicao = b.desconsiderada ? -1 : pos++
+        const d = posicao >= 0 && dia.previsto > 0 ? desvio(cadastro, posicao, b.minutos) : null
+        const fora = d !== null && Math.abs(d) > JANELA_MIN
+        const m = porId.get(b.id)
+        const rostoRuim = m?.face_confere === false
+        return (
+          <button
+            key={b.id}
+            type="button"
+            disabled={!m || !aoVerFoto}
+            onClick={() => m && aoVerFoto?.(m)}
+            title={posicao >= 0 ? nomeDaBatida(posicao) : 'Desconsiderada'}
+            className={cn(
+              'rounded-lg border px-2 py-1 text-sm tabular-nums',
+              b.desconsiderada && 'border-borda text-texto-suave line-through',
+              !b.desconsiderada &&
+                (fora || rostoRuim) &&
+                'border-yellow-500 bg-yellow-100 font-semibold',
+              !b.desconsiderada && !fora && !rostoRuim && 'border-borda bg-white',
+              !b.original && 'border-dashed',
+            )}
+          >
+            {hhmm(b.minutos)}
+            {!b.original && '*'}
+            {rostoRuim && ' ⚠'}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+function DetalheFuncionario({
+  nome,
+  mes,
+  cadastro,
+  dias,
+  marcacoes,
+  comEspelho,
+}: {
+  /** O espelho é do mês inteiro: não aparece na aba Hoje. */
+  comEspelho: boolean
+  nome: string
+  mes: string
+  cadastro: CadastroPonto & {
+    perfil_id: string
+    cpf: string | null
+    empregador_nome: string
+    empregador_cnpj: string | null
+  }
+  dias: DiaPonto[]
+  marcacoes: Marcacao[]
+}) {
+  const [foto, setFoto] = useState<Marcacao | null>(null)
+  const [ajustar, setAjustar] = useState<DiaPonto | null>(null)
+  const [gerando, setGerando] = useState(false)
+  const conferir = useConferir()
+  const total = totalizar(dias)
+  const horario = `${cadastro.entrada.slice(0, 5)}–${cadastro.saida_intervalo.slice(0, 5)} / ${cadastro.volta_intervalo.slice(0, 5)}–${cadastro.saida.slice(0, 5)}`
+
+  async function baixarEspelho() {
+    setGerando(true)
+    try {
+      const blob = await gerarEspelho({
+        mes,
+        nome,
+        cpf: cadastro.cpf,
+        empregadorNome: cadastro.empregador_nome,
+        empregadorCnpj: cadastro.empregador_cnpj,
+        horario,
+        dias,
+      })
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(blob)
+      a.download = `Espelho de ponto ${mes} - ${nome}.pdf`
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000)
+    } finally {
+      setGerando(false)
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-sm text-texto-suave">
+        Horário {horario} · Trabalhado {hhmm(total.trabalhado)} · Extra{' '}
+        {hhmm(total.extra50 + total.extra100)}
+      </p>
+      {comEspelho && (
+        <Button
+          variante="secundario"
+          onClick={baixarEspelho}
+          disabled={gerando}
+          className="self-start"
+        >
+          <FileDown className="size-4" aria-hidden />{' '}
+          {gerando ? 'Gerando…' : 'Espelho do mês (PDF)'}
+        </Button>
+      )}
+      {conferir.isError && <Aviso tipo="erro">{mensagemDeErro(conferir.error)}</Aviso>}
+      <div className="flex flex-col divide-y divide-borda">
+        {[...dias].reverse().map((d) =>
+          // Folga (sábado, domingo) ou feriado sem batida: uma linha só, cinza.
+          d.previsto === 0 && d.batidas.length === 0 ? (
+            <div key={d.data} className="flex items-center gap-2 py-1.5 text-sm text-texto-suave">
+              <span className="font-semibold">{formatarData(d.data).slice(0, 5)}</span>
+              <span>{SEMANA[diaDaSemana(d.data)]}</span>
+              <span>· {d.feriado ? 'Feriado' : 'Folga'}</span>
+            </div>
+          ) : (
+            <div
+              key={d.data}
+              className={cn('flex flex-col gap-1.5 py-2', d.precisaConferir && 'bg-yellow-50 px-2')}
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-semibold">{formatarData(d.data).slice(0, 5)}</span>
+                <span className="text-sm text-texto-suave">{SEMANA[diaDaSemana(d.data)]}</span>
+                {d.feriado && <Etiqueta>Feriado</Etiqueta>}
+                {d.incompleto && <Etiqueta cor="alerta">Falta batida</Etiqueta>}
+                {d.intervaloCurto && <Etiqueta cor="alerta">Almoço curto</Etiqueta>}
+                {d.acimaDoLimite && <Etiqueta cor="perigo">Acima do limite de extra</Etiqueta>}
+                {d.rostoDuvidoso && <Etiqueta cor="alerta">Rosto não conferiu</Etiqueta>}
+                {d.foraDoHorario > 0 && <Etiqueta cor="amarelo">Fora do horário</Etiqueta>}
+                {d.conferido && <Etiqueta cor="verde">Conferido</Etiqueta>}
+                <span className="ml-auto text-xs text-texto-suave tabular-nums">
+                  {hhmm(d.trabalhado)}
+                  {d.extra50 + d.extra100 > 0 && ` · +${hhmm(d.extra50 + d.extra100)}`}
+                  {d.falta > 0 && ` · −${hhmm(d.falta)}`}
+                </span>
+              </div>
+              <BatidasDoDia dia={d} cadastro={cadastro} marcacoes={marcacoes} aoVerFoto={setFoto} />
+              <div className="flex flex-wrap gap-2">
+                {d.precisaConferir && (
+                  <Button
+                    className="min-h-9 text-sm"
+                    disabled={conferir.isPending}
+                    onClick={() =>
+                      conferir.mutate({
+                        perfilId: cadastro.perfil_id,
+                        data: d.data,
+                        conferido: true,
+                      })
+                    }
+                  >
+                    <Check className="size-4" aria-hidden /> Conferido
+                  </Button>
+                )}
+                {d.conferido && (
+                  <Button
+                    variante="fantasma"
+                    className="min-h-9 text-sm"
+                    onClick={() =>
+                      conferir.mutate({
+                        perfilId: cadastro.perfil_id,
+                        data: d.data,
+                        conferido: false,
+                      })
+                    }
+                  >
+                    Desfazer conferência
+                  </Button>
+                )}
+                <Button
+                  variante="secundario"
+                  className="min-h-9 text-sm"
+                  onClick={() => setAjustar(d)}
+                >
+                  Ajustar
+                </Button>
+              </div>
+            </div>
+          ),
+        )}
+      </div>
+
+      <FotoBatida marcacao={foto} aoFechar={() => setFoto(null)} />
+      {ajustar && (
+        <AjustarDia
+          perfilId={cadastro.perfil_id}
+          dia={ajustar}
+          marcacoes={marcacoes.filter((m) => m.data === ajustar.data)}
+          aoFechar={() => setAjustar(null)}
+        />
+      )}
+    </div>
+  )
+}
+
+function FotoBatida({ marcacao, aoFechar }: { marcacao: Marcacao | null; aoFechar: () => void }) {
+  const url = useUrlFoto(marcacao?.selfie_path)
+  return (
+    <Modal aberto={!!marcacao} aoFechar={aoFechar} titulo="Batida">
+      {marcacao && (
+        <div className="flex flex-col gap-3 text-sm">
+          {url.data ? (
+            <img src={url.data} alt="Selfie da batida" className="mx-auto max-h-80 rounded-xl" />
+          ) : (
+            <IconeFoto className="mx-auto size-10 text-texto-suave" aria-hidden />
+          )}
+          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+            <dt className="text-texto-suave">Quando</dt>
+            <dd>
+              {formatarDataHora(marcacao.momento)} ({hhmm(minutosLocais(marcacao.momento))})
+            </dd>
+            <dt className="text-texto-suave">NSR</dt>
+            <dd>{marcacao.nsr}</dd>
+            <dt className="text-texto-suave">Aceita por</dt>
+            <dd>
+              {LIBERADO[marcacao.liberado_por] ?? marcacao.liberado_por}
+              {marcacao.distancia_m != null && ` · ${marcacao.distancia_m} m da empresa`}
+            </dd>
+            <dt className="text-texto-suave">Rosto</dt>
+            <dd>
+              {marcacao.face_confere == null
+                ? 'Sem comparação'
+                : marcacao.face_confere
+                  ? `Confere (${marcacao.face_distancia?.toFixed(2)})`
+                  : `Não confere (${marcacao.face_distancia?.toFixed(2)})`}
+            </dd>
+            <dt className="text-texto-suave">Aparelho</dt>
+            <dd>
+              {marcacao.origem === 'aparelho_empresa' ? 'Celular da empresa' : 'Celular próprio'}
+            </dd>
+          </dl>
+          {marcacao.latitude != null && (
+            <a
+              className="font-semibold text-verde-escuro underline"
+              href={`https://www.google.com/maps?q=${marcacao.latitude},${marcacao.longitude}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Ver no mapa
+            </a>
+          )}
+        </div>
+      )}
+    </Modal>
+  )
+}
+
+function AjustarDia({
+  perfilId,
+  dia,
+  marcacoes,
+  aoFechar,
+}: {
+  perfilId: string
+  dia: DiaPonto
+  marcacoes: Marcacao[]
+  aoFechar: () => void
+}) {
+  const ajustar = usePedirAjuste()
+  const [hora, setHora] = useState('')
+  const [motivo, setMotivo] = useState('')
+  const [desconsiderar, setDesconsiderar] = useState<string | null>(null)
+  const jaDesconsideradas = new Set(dia.batidas.filter((b) => b.desconsiderada).map((b) => b.id))
+
+  return (
+    <Modal aberto aoFechar={aoFechar} titulo={`Ajustar ${formatarData(dia.data)}`}>
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault()
+          ajustar.mutate(
+            desconsiderar
+              ? {
+                  perfil_id: perfilId,
+                  data: dia.data,
+                  tipo: 'desconsiderar',
+                  marcacao_id: desconsiderar,
+                  motivo,
+                  status: 'aprovado',
+                }
+              : {
+                  perfil_id: perfilId,
+                  data: dia.data,
+                  tipo: 'incluir',
+                  hora,
+                  motivo,
+                  status: 'aprovado',
+                },
+            { onSuccess: aoFechar },
+          )
+        }}
+      >
+        <Aviso tipo="info">
+          A batida original continua guardada. O ajuste fica registrado com o motivo e quem fez, e o
+          horário ajustado sai marcado no espelho.
+        </Aviso>
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-1 text-sm font-semibold">O que fazer</legend>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="radio"
+              className="accent-verde"
+              checked={!desconsiderar}
+              onChange={() => setDesconsiderar(null)}
+            />
+            Incluir uma batida que faltou
+          </label>
+          {marcacoes
+            .filter((m) => !jaDesconsideradas.has(m.id))
+            .map((m) => (
+              <label key={m.id} className="flex items-center gap-2 text-sm">
+                <input
+                  type="radio"
+                  className="accent-verde"
+                  checked={desconsiderar === m.id}
+                  onChange={() => setDesconsiderar(m.id)}
+                />
+                Desconsiderar a batida das {hhmm(minutosLocais(m.momento))} (ex.: bateu duas vezes)
+              </label>
+            ))}
+        </fieldset>
+        {!desconsiderar && (
+          <Campo rotulo="Hora" obrigatorio>
+            <Input type="time" value={hora} onChange={(e) => setHora(e.target.value)} required />
+          </Campo>
+        )}
+        <Campo rotulo="Motivo" obrigatorio>
+          <Textarea
+            rows={2}
+            value={motivo}
+            onChange={(e) => setMotivo(e.target.value)}
+            required
+            minLength={3}
+          />
+        </Campo>
+        {ajustar.isError && <Aviso tipo="erro">{mensagemDeErro(ajustar.error)}</Aviso>}
+        <Button type="submit" disabled={ajustar.isPending}>
+          <Plus className="size-4" aria-hidden />{' '}
+          {ajustar.isPending ? 'Salvando…' : 'Salvar ajuste'}
+        </Button>
+      </form>
+    </Modal>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Pedidos ("Esqueci de bater")
+// ---------------------------------------------------------------------------
+function PedidosAba() {
+  const pendentes = useAjustesPendentes(true)
+  const pessoas = usePessoasAtivas()
+  const decidir = useDecidirAjuste()
+  const nomes = new Map((pessoas.data ?? []).map((p) => [p.id, p.nome]))
+
+  if (pendentes.isPending) return <Carregando />
+  if (pendentes.isError) return <Aviso tipo="erro">{mensagemDeErro(pendentes.error)}</Aviso>
+  if (!pendentes.data.length) {
+    return <Card className="py-10 text-center text-texto-suave">Nenhum pedido esperando.</Card>
+  }
+  return (
+    <div className="flex flex-col gap-3">
+      {decidir.isError && <Aviso tipo="erro">{mensagemDeErro(decidir.error)}</Aviso>}
+      {pendentes.data.map((a) => (
+        <Card key={a.id} className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <TriangleAlert className="size-4 text-alerta" aria-hidden />
+            <p className="font-semibold">{nomes.get(a.perfil_id) ?? '—'}</p>
+            <span className="text-sm text-texto-suave">
+              {formatarData(a.data)} ·{' '}
+              {a.tipo === 'incluir' ? `incluir ${a.hora?.slice(0, 5)}` : 'desconsiderar batida'}
+            </span>
+          </div>
+          <p className="text-sm">{a.motivo}</p>
+          <div className="flex gap-2">
+            <Button
+              className="min-h-9 text-sm"
+              disabled={decidir.isPending}
+              onClick={() => decidir.mutate({ id: a.id, status: 'aprovado' })}
+            >
+              <Check className="size-4" aria-hidden /> Aprovar
+            </Button>
+            <Button
+              variante="secundario"
+              className="min-h-9 text-sm"
+              disabled={decidir.isPending}
+              onClick={() => decidir.mutate({ id: a.id, status: 'recusado' })}
+            >
+              <X className="size-4" aria-hidden /> Recusar
+            </Button>
+          </div>
+        </Card>
+      ))}
+    </div>
+  )
+}

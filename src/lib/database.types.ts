@@ -5453,6 +5453,478 @@ export type Database = {
           },
         ]
       }
+      ponto_ajustes: {
+        Row: {
+          data: string
+          decidido_em: string | null
+          decidido_por: string | null
+          hora: string | null
+          id: string
+          marcacao_id: string | null
+          motivo: string
+          perfil_id: string
+          resposta: string
+          solicitado_em: string
+          solicitado_por: string | null
+          status: string
+          tipo: string
+        }
+        Insert: {
+          data: string
+          decidido_em?: string | null
+          decidido_por?: string | null
+          hora?: string | null
+          id?: string
+          marcacao_id?: string | null
+          motivo: string
+          perfil_id: string
+          resposta?: string
+          solicitado_em?: string
+          solicitado_por?: string | null
+          status?: string
+          tipo: string
+        }
+        Update: {
+          data?: string
+          decidido_em?: string | null
+          decidido_por?: string | null
+          hora?: string | null
+          id?: string
+          marcacao_id?: string | null
+          motivo?: string
+          perfil_id?: string
+          resposta?: string
+          solicitado_em?: string
+          solicitado_por?: string | null
+          status?: string
+          tipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'ponto_ajustes_decidido_por_fkey'
+            columns: ['decidido_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'ponto_ajustes_marcacao_id_fkey'
+            columns: ['marcacao_id']
+            isOneToOne: false
+            referencedRelation: 'ponto_marcacoes'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'ponto_ajustes_perfil_id_fkey'
+            columns: ['perfil_id']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'ponto_ajustes_solicitado_por_fkey'
+            columns: ['solicitado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      ponto_aparelhos: {
+        Row: {
+          criado_em: string
+          criado_por: string | null
+          nome: string
+          perfil_id: string
+        }
+        Insert: {
+          criado_em?: string
+          criado_por?: string | null
+          nome?: string
+          perfil_id: string
+        }
+        Update: {
+          criado_em?: string
+          criado_por?: string | null
+          nome?: string
+          perfil_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'ponto_aparelhos_criado_por_fkey'
+            columns: ['criado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'ponto_aparelhos_perfil_id_fkey'
+            columns: ['perfil_id']
+            isOneToOne: true
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      ponto_conferencias: {
+        Row: {
+          conferido_em: string
+          conferido_por: string | null
+          data: string
+          observacao: string
+          perfil_id: string
+        }
+        Insert: {
+          conferido_em?: string
+          conferido_por?: string | null
+          data: string
+          observacao?: string
+          perfil_id: string
+        }
+        Update: {
+          conferido_em?: string
+          conferido_por?: string | null
+          data?: string
+          observacao?: string
+          perfil_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'ponto_conferencias_conferido_por_fkey'
+            columns: ['conferido_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'ponto_conferencias_perfil_id_fkey'
+            columns: ['perfil_id']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      ponto_funcionarios: {
+        Row: {
+          admissao: string | null
+          ativo: boolean
+          atualizado_em: string
+          atualizado_por: string | null
+          cpf: string | null
+          criado_em: string
+          criado_por: string | null
+          empregador_cnpj: string | null
+          empregador_nome: string
+          entrada: string
+          intervalo_min: number
+          jornada: Json
+          limite_extra_min: number
+          perfil_id: string
+          saida: string
+          saida_intervalo: string
+          tolerancia_min: number
+          volta_intervalo: string
+        }
+        Insert: {
+          admissao?: string | null
+          ativo?: boolean
+          atualizado_em?: string
+          atualizado_por?: string | null
+          cpf?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          empregador_cnpj?: string | null
+          empregador_nome?: string
+          entrada?: string
+          intervalo_min?: number
+          jornada?: Json
+          limite_extra_min?: number
+          perfil_id: string
+          saida?: string
+          saida_intervalo?: string
+          tolerancia_min?: number
+          volta_intervalo?: string
+        }
+        Update: {
+          admissao?: string | null
+          ativo?: boolean
+          atualizado_em?: string
+          atualizado_por?: string | null
+          cpf?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          empregador_cnpj?: string | null
+          empregador_nome?: string
+          entrada?: string
+          intervalo_min?: number
+          jornada?: Json
+          limite_extra_min?: number
+          perfil_id?: string
+          saida?: string
+          saida_intervalo?: string
+          tolerancia_min?: number
+          volta_intervalo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'ponto_funcionarios_atualizado_por_fkey'
+            columns: ['atualizado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'ponto_funcionarios_criado_por_fkey'
+            columns: ['criado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'ponto_funcionarios_perfil_id_fkey'
+            columns: ['perfil_id']
+            isOneToOne: true
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      ponto_liberacoes: {
+        Row: {
+          criado_em: string
+          criado_por: string | null
+          fim: string
+          id: string
+          inicio: string
+          motivo: string
+          perfil_id: string
+        }
+        Insert: {
+          criado_em?: string
+          criado_por?: string | null
+          fim: string
+          id?: string
+          inicio: string
+          motivo: string
+          perfil_id: string
+        }
+        Update: {
+          criado_em?: string
+          criado_por?: string | null
+          fim?: string
+          id?: string
+          inicio?: string
+          motivo?: string
+          perfil_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'ponto_liberacoes_criado_por_fkey'
+            columns: ['criado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'ponto_liberacoes_perfil_id_fkey'
+            columns: ['perfil_id']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      ponto_locais: {
+        Row: {
+          ativo: boolean
+          atualizado_em: string
+          atualizado_por: string | null
+          criado_em: string
+          criado_por: string | null
+          id: string
+          ips: string[]
+          latitude: number
+          longitude: number
+          nome: string
+          raio_m: number
+        }
+        Insert: {
+          ativo?: boolean
+          atualizado_em?: string
+          atualizado_por?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          id?: string
+          ips?: string[]
+          latitude: number
+          longitude: number
+          nome: string
+          raio_m?: number
+        }
+        Update: {
+          ativo?: boolean
+          atualizado_em?: string
+          atualizado_por?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          id?: string
+          ips?: string[]
+          latitude?: number
+          longitude?: number
+          nome?: string
+          raio_m?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'ponto_locais_atualizado_por_fkey'
+            columns: ['atualizado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'ponto_locais_criado_por_fkey'
+            columns: ['criado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      ponto_marcacoes: {
+        Row: {
+          criado_em: string
+          data: string
+          distancia_m: number | null
+          face_confere: boolean | null
+          face_distancia: number | null
+          hash: string
+          hash_anterior: string
+          id: string
+          ip: string | null
+          latitude: number | null
+          liberado_por: string
+          local_id: string | null
+          longitude: number | null
+          momento: string
+          nsr: number
+          origem: string
+          perfil_id: string
+          precisao_m: number | null
+          registrado_por: string | null
+          selfie_path: string | null
+        }
+        Insert: {
+          criado_em?: string
+          data: string
+          distancia_m?: number | null
+          face_confere?: boolean | null
+          face_distancia?: number | null
+          hash: string
+          hash_anterior: string
+          id?: string
+          ip?: string | null
+          latitude?: number | null
+          liberado_por: string
+          local_id?: string | null
+          longitude?: number | null
+          momento?: string
+          nsr: number
+          origem: string
+          perfil_id: string
+          precisao_m?: number | null
+          registrado_por?: string | null
+          selfie_path?: string | null
+        }
+        Update: {
+          criado_em?: string
+          data?: string
+          distancia_m?: number | null
+          face_confere?: boolean | null
+          face_distancia?: number | null
+          hash?: string
+          hash_anterior?: string
+          id?: string
+          ip?: string | null
+          latitude?: number | null
+          liberado_por?: string
+          local_id?: string | null
+          longitude?: number | null
+          momento?: string
+          nsr?: number
+          origem?: string
+          perfil_id?: string
+          precisao_m?: number | null
+          registrado_por?: string | null
+          selfie_path?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'ponto_marcacoes_local_id_fkey'
+            columns: ['local_id']
+            isOneToOne: false
+            referencedRelation: 'ponto_locais'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'ponto_marcacoes_perfil_id_fkey'
+            columns: ['perfil_id']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'ponto_marcacoes_registrado_por_fkey'
+            columns: ['registrado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      ponto_rostos: {
+        Row: {
+          cadastrado_em: string
+          cadastrado_por: string | null
+          descritor: number[]
+          foto_path: string | null
+          perfil_id: string
+          termo_aceito_em: string
+        }
+        Insert: {
+          cadastrado_em?: string
+          cadastrado_por?: string | null
+          descritor: number[]
+          foto_path?: string | null
+          perfil_id: string
+          termo_aceito_em: string
+        }
+        Update: {
+          cadastrado_em?: string
+          cadastrado_por?: string | null
+          descritor?: number[]
+          foto_path?: string | null
+          perfil_id?: string
+          termo_aceito_em?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'ponto_rostos_cadastrado_por_fkey'
+            columns: ['cadastrado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'ponto_rostos_perfil_id_fkey'
+            columns: ['perfil_id']
+            isOneToOne: true
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       pontos_controle: {
         Row: {
           area: string
@@ -7761,6 +8233,86 @@ export type Database = {
       permissao_registrar_medicao: {
         Args: { permissao: string; qual: string; valores: Json }
         Returns: undefined
+      }
+      ponto_apagar_rosto: { Args: { p_perfil: string }; Returns: undefined }
+      ponto_bater: {
+        Args: {
+          p_descritor?: number[]
+          p_latitude: number
+          p_longitude: number
+          p_perfil?: string
+          p_precisao: number
+          p_selfie: string
+        }
+        Returns: {
+          criado_em: string
+          data: string
+          distancia_m: number | null
+          face_confere: boolean | null
+          face_distancia: number | null
+          hash: string
+          hash_anterior: string
+          id: string
+          ip: string | null
+          latitude: number | null
+          liberado_por: string
+          local_id: string | null
+          longitude: number | null
+          momento: string
+          nsr: number
+          origem: string
+          perfil_id: string
+          precisao_m: number | null
+          registrado_por: string | null
+          selfie_path: string | null
+        }
+        SetofOptions: {
+          from: '*'
+          to: 'ponto_marcacoes'
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      ponto_cadastrar_rosto: {
+        Args: { p_descritor: number[]; p_foto: string; p_perfil: string }
+        Returns: undefined
+      }
+      ponto_em_viagem_hoje: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      ponto_identificar: {
+        Args: { p_descritor: number[] }
+        Returns: {
+          distancia: number
+          nome: string
+          perfil_id: string
+        }[]
+      }
+      ponto_pessoas: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          nome: string
+          perfil_id: string
+          tem_rosto: boolean
+        }[]
+      }
+      ponto_quantas_hoje: { Args: { p_perfil?: string }; Returns: number }
+      ponto_rostos_situacao: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          cadastrado_em: string
+          foto_path: string
+          perfil_id: string
+          termo_aceito_em: string
+        }[]
+      }
+      ponto_ultima_hoje: {
+        Args: { p_perfil?: string }
+        Returns: {
+          momento: string
+          quantas: number
+        }[]
       }
       reabrir_os: { Args: { motivo: string; os: string }; Returns: undefined }
       reservar_numero_dps: {
