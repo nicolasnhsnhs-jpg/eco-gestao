@@ -58,6 +58,9 @@ create temp table ids (nome text primary key, id uuid) on commit drop;
 grant all on ids to authenticated;
 insert into ids values
   ('os', public.gerar_os_do_modelo('00000000-0000-0000-0000-000000008d01', '2026-11-04'));
+-- A O.S da visita seguinte já existe antes de a primeira ser concluída.
+insert into ids values
+  ('os_antes', public.gerar_os_do_modelo('00000000-0000-0000-0000-000000008d01', '2026-11-11'));
 reset role;
 
 select pg_temp.conferir('bebedouros copiados com o filtro',
@@ -122,6 +125,18 @@ reset role;
 select pg_temp.conferir('bebedouros concluídos',
   (select count(*) from public.ordens_servico where id = (select id from ids where nome = 'os')
      and status = 'concluida'), 1);
+select pg_temp.conferir('O.S já agendada ganha a data da limpeza concluída',
+  (select count(*) from public.os_pontos where os_id = (select id from ids where nome = 'os_antes')
+     and ultima_limpeza = '2026-11-04'), 2);
+select pg_temp.conferir('O.S já agendada: não limpo continua sem data',
+  (select count(*) from public.os_pontos where os_id = (select id from ids where nome = 'os_antes')
+     and area = 'Recepção' and ultima_limpeza is null), 1);
+-- A data da execução corrigida também chega na O.S aberta.
+update public.os_execucao set data = '2026-11-05' where os_id = (select id from ids where nome = 'os');
+select pg_temp.conferir('data corrigida chega na O.S aberta',
+  (select count(*) from public.os_pontos where os_id = (select id from ids where nome = 'os_antes')
+     and ultima_limpeza = '2026-11-05'), 2);
+update public.os_execucao set data = '2026-11-04' where os_id = (select id from ids where nome = 'os');
 
 -- Próxima visita: quem foi limpo traz a data; a Recepção (não limpa) continua sem.
 select pg_temp.como('00000000-0000-0000-0000-0000000008c1');
