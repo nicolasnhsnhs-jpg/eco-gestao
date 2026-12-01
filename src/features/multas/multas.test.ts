@@ -4,12 +4,27 @@ import {
   chaveDaInfracao,
   dataIso,
   lerInfracoes,
+  mensagemDoCodigo,
   multaPaga,
   numero,
   tipoDoCodigo,
 } from '../../../supabase/functions/_shared/multasDetran'
 
-import { diasAte, limparRenavam, renavamValido, situacaoDoPrazo } from './api'
+import {
+  custoDaConsulta,
+  diasAte,
+  limparRenavam,
+  maisRecentesPrimeiro,
+  motoristaSuposto,
+  motoristasDaMulta,
+  nomesDeMotoristas,
+  totalDoMotorista,
+  renavamValido,
+  situacaoDoPrazo,
+  sugerirUsuario,
+  textoDaMulta,
+  type Multa,
+} from './api'
 
 const INFRACAO = {
   placa: 'IWA9709',
@@ -147,5 +162,141 @@ describe('regras da tela', () => {
     expect(renavamValido('01234567890')).toBe(true)
     expect(renavamValido('1234')).toBe(false)
     expect(renavamValido(null)).toBe(true)
+  })
+})
+
+describe('lista, motorista e texto para mandar', () => {
+  it('mais recentes primeiro (data e hora)', () => {
+    const l = [
+      { id: 'a', data_infracao: '2026-10-01', hora: '9:00' },
+      { id: 'b', data_infracao: '2026-11-20', hora: '08:10' },
+      { id: 'c', data_infracao: '2026-11-20', hora: '17:45' },
+      { id: 'd', data_infracao: '', hora: '' },
+    ]
+    expect(maisRecentesPrimeiro(l).map((m) => m.id)).toEqual(['c', 'b', 'a', 'd'])
+  })
+
+  it('motorista: o escrito à mão vale mais que o da agenda', () => {
+    expect(motoristaSuposto({ motorista: ' João ', tecnicos_provaveis: 'Lantierre' })).toEqual({
+      nome: 'João',
+      origem: 'informado',
+    })
+    expect(motoristaSuposto({ motorista: '', tecnicos_provaveis: 'Lantierre' })).toEqual({
+      nome: 'Lantierre',
+      origem: 'agenda',
+    })
+    expect(motoristaSuposto({ motorista: '', tecnicos_provaveis: '' }).origem).toBe('nenhum')
+  })
+
+  it('texto da multa para o WhatsApp', () => {
+    const m = {
+      veiculo: { sigla: 'ON9', placa: 'IZE1A23', dados: null },
+      data_infracao: '2026-11-09',
+      hora: '14:32',
+      descricao: 'Transitar em velocidade superior à máxima permitida em até 20%',
+      codigo_infracao: '7455-0',
+      local: 'RS-118 km 12',
+      valor: 130.16,
+      pontuacao: 4,
+      situacao: 'A Vencer',
+      serie: 'A123',
+      indicado_em: null,
+      limite_condutor: null,
+      encontrada_em: '2026-11-30T17:00:00Z',
+      motorista: '',
+      tecnicos_provaveis: 'Lantierre',
+    } as unknown as Multa
+    const t = textoDaMulta(m, new Date(2026, 10, 30))
+    expect(t).toContain('*Multa: ON9 · IZE1A23*')
+    expect(t).toContain('Data: 09/11/2026 às 14:32')
+    expect(t).toContain('(código 7455-0)')
+    expect(t).toContain('4 pontos')
+    expect(t).toContain('Indicar condutor até ~30/12/2026 (estimado)')
+    expect(t).toContain('Motorista (agenda do dia): Lantierre')
+  })
+})
+
+describe('quem recebe o aviso da multa', () => {
+  const usuarios = [
+    { id: '1', nome: 'Lantierre Souza' },
+    { id: '2', nome: 'João Silva' },
+    { id: '3', nome: 'João Pereira' },
+    { id: '4', nome: 'Márcio Lima' },
+  ]
+  it('acha pelo nome inteiro ou pelo primeiro nome, sem acento', () => {
+    expect(sugerirUsuario('Lantierre', usuarios)?.id).toBe('1')
+    expect(sugerirUsuario('marcio', usuarios)?.id).toBe('4')
+    expect(sugerirUsuario('João Pereira', usuarios)?.id).toBe('3')
+  })
+  it('nome repetido ou desconhecido: não sugere', () => {
+    expect(sugerirUsuario('João', usuarios)).toBeNull()
+    expect(sugerirUsuario('Fulano', usuarios)).toBeNull()
+    expect(sugerirUsuario('', usuarios)).toBeNull()
+  })
+  it('agenda com dois nomes: o primeiro que bater', () => {
+    expect(sugerirUsuario('Fulano, Márcio', usuarios)?.id).toBe('4')
+  })
+})
+
+describe('mensagem de erro da Infosimples', () => {
+  it('603 por falta de saldo diz para adicionar saldo', () => {
+    expect(
+      mensagemDoCodigo(
+        603,
+        'O saldo inicial gratuito da sua conta permite uma quantidade limitada',
+      ),
+    ).toContain('Acabou o saldo')
+    expect(mensagemDoCodigo(603)).toContain('token')
+  })
+})
+
+describe('custo antes de consultar', () => {
+  it('soma R$ 0,30 por veículo e acha a consulta de hoje (horário de Brasília)', () => {
+    const hoje = new Date('2026-12-01T15:00:00Z')
+    const r = custoDaConsulta(
+      [
+        { consultado_em: '2026-12-01T10:15:03Z', erro: null },
+        { consultado_em: '2026-12-01T10:15:40Z', erro: null },
+        { consultado_em: '2026-12-01T12:00:00Z', erro: 'Acabou o saldo' },
+        { consultado_em: '2026-11-30T21:17:00Z', erro: null },
+      ],
+      hoje,
+    )
+    expect(r).toEqual({ quantidade: 4, custo: 1.2, ultimaHoje: '2026-12-01T10:15:40Z' })
+  })
+  it('consulta de ontem à noite (UTC já é hoje) não conta como de hoje', () => {
+    const r = custoDaConsulta(
+      [{ consultado_em: '2026-12-01T01:00:00Z', erro: null }],
+      new Date('2026-12-01T15:00:00Z'),
+    )
+    expect(r.ultimaHoje).toBeNull()
+  })
+})
+
+describe('filtro por operador', () => {
+  const m = (condutor: string, motorista: string, tecnicos_provaveis: string) => ({
+    condutor,
+    motorista,
+    tecnicos_provaveis,
+  })
+  it('condutor indicado > escrito à mão > agenda (dois na linha contam para os dois)', () => {
+    expect(motoristasDaMulta(m('Ana', 'Bia', 'Caio'))).toEqual(['Ana'])
+    expect(motoristasDaMulta(m('', 'Bia', 'Caio'))).toEqual(['Bia'])
+    expect(motoristasDaMulta(m('', '', 'Caio, Duda'))).toEqual(['Caio', 'Duda'])
+    expect(motoristasDaMulta(m('', '', ''))).toEqual([])
+    expect(nomesDeMotoristas([m('', '', 'Duda, Caio'), m('', 'Álvaro', '')])).toEqual([
+      'Álvaro',
+      'Caio',
+      'Duda',
+    ])
+  })
+  it('soma todas, as em aberto e os pontos', () => {
+    expect(
+      totalDoMotorista([
+        { valor: 130.16, pontuacao: 4, situacao: 'A Vencer', saiu_em: null },
+        { valor: 195.23, pontuacao: 5, situacao: 'Paga', saiu_em: null },
+        { valor: null, pontuacao: null, situacao: 'A Vencer', saiu_em: null },
+      ]),
+    ).toEqual({ quantidade: 3, valor: 325.39, abertas: 2, valorAberto: 130.16, pontos: 9 })
   })
 })

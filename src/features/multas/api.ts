@@ -135,6 +135,115 @@ export function useAnotarMulta() {
   })
 }
 
+/** Motorista suposto escrito à mão (vazio = volta a valer o da agenda do dia). */
+export function useSalvarMotorista() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, motorista }: { id: string; motorista: string }) => {
+      const { error } = await supabase
+        .from('multas')
+        .update({ motorista: motorista.trim() })
+        .eq('id', id)
+      if (error) throw error
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [...CHAVE, 'lista'] }),
+  })
+}
+
+/**
+ * Motorista(s) da multa, para o filtro por operador: o condutor indicado, senão o escrito à
+ * mão, senão quem estava na agenda (pode ter mais de um na linha: "A, B").
+ */
+export function motoristasDaMulta(
+  m: Pick<Multa, 'condutor' | 'motorista' | 'tecnicos_provaveis'>,
+): string[] {
+  const nome = m.condutor?.trim() || motoristaSuposto(m).nome
+  return [
+    ...new Set(
+      nome
+        .split(',')
+        .map((n) => n.trim())
+        .filter(Boolean),
+    ),
+  ]
+}
+
+/** Nomes que aparecem como motorista nas multas, em ordem alfabética. */
+export function nomesDeMotoristas(multas: Parameters<typeof motoristasDaMulta>[0][]): string[] {
+  return [...new Set(multas.flatMap(motoristasDaMulta))].sort((a, b) => a.localeCompare(b, 'pt-BR'))
+}
+
+/** Total das multas de um motorista: todas, as em aberto e os pontos. */
+export function totalDoMotorista(
+  multas: Pick<Multa, 'valor' | 'pontuacao' | 'situacao' | 'saiu_em'>[],
+): { quantidade: number; valor: number; abertas: number; valorAberto: number; pontos: number } {
+  const abertas = multas.filter((m) => !m.saiu_em && !multaPaga(m.situacao))
+  const soma = (l: typeof multas) =>
+    Math.round(l.reduce((s, m) => s + (m.valor ?? 0), 0) * 100) / 100
+  return {
+    quantidade: multas.length,
+    valor: soma(multas),
+    abertas: abertas.length,
+    valorAberto: soma(abertas),
+    pontos: multas.reduce((s, m) => s + (m.pontuacao ?? 0), 0),
+  }
+}
+
+export type UsuarioParaAvisar = { id: string; nome: string; papel: string }
+
+/** Usuários ativos do sistema, para escolher quem recebe o aviso da multa. */
+export function useUsuariosParaAvisar() {
+  return useQuery({
+    queryKey: [...CHAVE, 'usuarios'],
+    staleTime: 5 * 60_000,
+    queryFn: async (): Promise<UsuarioParaAvisar[]> => {
+      const { data, error } = await supabase
+        .from('perfis')
+        .select('id, nome, papel')
+        .eq('ativo', true)
+        .order('nome')
+      if (error) throw error
+      return data
+    },
+  })
+}
+
+/** Manda o aviso "Você tomou uma multa: confirme com o administrador" para o usuário. */
+export function useAvisarMotorista() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ multa, usuario }: { multa: string; usuario: string }) => {
+      const { error } = await supabase.rpc('multas_avisar_motorista', {
+        p_multa: multa,
+        p_usuario: usuario,
+      })
+      if (error) throw error
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [...CHAVE, 'lista'] }),
+  })
+}
+
+const semAcento = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim()
+
+/**
+ * Usuário do sistema que parece ser o motorista suposto (o escrito à mão ou o da agenda,
+ * que é só um nome): nome igual ou mesmo primeiro nome, se só um usuário tiver esse primeiro
+ * nome. Sem certeza, não sugere ninguém.
+ */
+export function sugerirUsuario<U extends { id: string; nome: string }>(
+  nome: string,
+  usuarios: U[],
+): U | null {
+  for (const parte of nome.split(',').map(semAcento).filter(Boolean)) {
+    const igual = usuarios.find((u) => semAcento(u.nome) === parte)
+    if (igual) return igual
+    const primeiro = parte.split(/\s+/)[0]
+    const mesmos = usuarios.filter((u) => semAcento(u.nome).split(/\s+/)[0] === primeiro)
+    if (mesmos.length === 1) return mesmos[0]
+  }
+  return null
+}
+
 /** Tira o destaque de "nova" das multas que ainda não foram vistas. */
 export function useMarcarVistas() {
   const queryClient = useQueryClient()
@@ -149,6 +258,30 @@ export function useMarcarVistas() {
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [...CHAVE, 'lista'] }),
   })
+}
+
+/** Preço de cada consulta na Infosimples (detran/rs/infracoes). */
+export const PRECO_CONSULTA = 0.3
+
+/**
+ * Antes do "Consultar agora": quanto vai custar e se esses veículos já foram consultados
+ * hoje (a consulta automática roda de manhã), para pedir confirmação.
+ */
+export function custoDaConsulta(
+  veiculos: Pick<VeiculoMultas, 'consultado_em' | 'erro'>[],
+  hoje = new Date(),
+): { quantidade: number; custo: number; ultimaHoje: string | null } {
+  const dia = (d: Date) => d.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })
+  const deHoje = veiculos
+    // Consulta com erro não foi cobrada: não conta como "já consultado hoje".
+    .map((v) => (v.erro ? null : v.consultado_em))
+    .filter((c): c is string => !!c && dia(new Date(c)) === dia(hoje))
+    .sort()
+  return {
+    quantidade: veiculos.length,
+    custo: Math.round(veiculos.length * PRECO_CONSULTA * 100) / 100,
+    ultimaHoje: deHoje.at(-1) ?? null,
+  }
 }
 
 /** "Consultar agora": um veículo ou todos os que têm Renavam. */
@@ -231,4 +364,61 @@ export function situacaoDoPrazo(m: CamposPrazo, hoje = new Date()): SituacaoPraz
   const dias = diasAte(prazo.ate, hoje)
   if (dias < 0) return { tipo: 'vencido', dias: -dias, ...prazo }
   return { tipo: dias <= 7 ? 'urgente' : 'no-prazo', dias, ...prazo }
+}
+
+/** Da infração mais recente para a mais antiga (data e hora; sem data vai para o fim). */
+export function maisRecentesPrimeiro<T extends Pick<Multa, 'data_infracao' | 'hora'>>(
+  lista: T[],
+): T[] {
+  const chave = (m: T) => `${m.data_infracao ?? '0000-00-00'} ${(m.hora ?? '').padStart(5, '0')}`
+  return [...lista].sort((a, b) => chave(b).localeCompare(chave(a)))
+}
+
+/** Quem provavelmente dirigia: o escrito à mão ou, se vazio, o da agenda do dia. */
+export function motoristaSuposto(m: Pick<Multa, 'motorista' | 'tecnicos_provaveis'>): {
+  nome: string
+  origem: 'informado' | 'agenda' | 'nenhum'
+} {
+  if (m.motorista?.trim()) return { nome: m.motorista.trim(), origem: 'informado' }
+  if (m.tecnicos_provaveis?.trim()) return { nome: m.tecnicos_provaveis.trim(), origem: 'agenda' }
+  return { nome: '', origem: 'nenhum' }
+}
+
+const dataBr = (iso: string | null) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '')
+const reais = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+
+/** Veículo como aparece para quem lê: "ON9 · JDK4E03 · FIAT/STRADA". */
+export function nomeDoVeiculo(m: Pick<Multa, 'veiculo' | 'dados'>): string {
+  const modelo = (m.dados as { marca_modelo?: string } | null)?.marca_modelo?.trim()
+  return [m.veiculo?.sigla, m.veiculo?.placa, modelo].filter(Boolean).join(' · ') || 'Veículo'
+}
+
+/** Texto de uma multa para colar no WhatsApp (negrito com *). */
+export function textoDaMulta(m: Multa, hoje = new Date()): string {
+  const motorista = motoristaSuposto(m)
+  const prazo = situacaoDoPrazo(m, hoje)
+  const linhas = [
+    `*Multa: ${nomeDoVeiculo(m)}*`,
+    `Data: ${dataBr(m.data_infracao)}${m.hora ? ` às ${m.hora}` : ''}`,
+    `Infração: ${m.descricao || 'sem descrição'}${m.codigo_infracao ? ` (código ${m.codigo_infracao})` : ''}`,
+    m.local && `Local: ${m.local}`,
+    [m.valor ? `Valor: ${reais(m.valor)}` : '', m.pontuacao ? `${m.pontuacao} pontos` : '']
+      .filter(Boolean)
+      .join(' · '),
+    m.situacao && `Situação no Detran: ${m.situacao}`,
+    m.serie && `Auto de infração: ${m.serie}`,
+    prazo.tipo === 'vencido' || prazo.tipo === 'urgente' || prazo.tipo === 'no-prazo'
+      ? `Indicar condutor até ${prazo.estimado ? '~' : ''}${dataBr(prazo.ate)}${prazo.estimado ? ' (estimado)' : ''}`
+      : '',
+    motorista.origem === 'nenhum'
+      ? 'Motorista: não identificado'
+      : `Motorista${motorista.origem === 'agenda' ? ' (agenda do dia)' : ''}: ${motorista.nome}`,
+  ]
+  return linhas.filter(Boolean).join('\n')
+}
+
+export function textoDasMultas(multas: Multa[], hoje = new Date()): string {
+  return maisRecentesPrimeiro(multas)
+    .map((m) => textoDaMulta(m, hoje))
+    .join('\n\n')
 }

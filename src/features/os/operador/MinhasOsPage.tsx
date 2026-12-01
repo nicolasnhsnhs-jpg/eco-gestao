@@ -1,6 +1,14 @@
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, CircleCheck, Megaphone } from 'lucide-react'
+import {
+  ArrowDown,
+  ArrowUp,
+  BellRing,
+  ChevronLeft,
+  ChevronRight,
+  CircleCheck,
+  Megaphone,
+} from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 
 import { PageHeader } from '@/components/PageHeader'
 import { Aviso } from '@/components/ui/Aviso'
@@ -12,6 +20,7 @@ import { mensagemDeErro } from '@/lib/erros'
 import { cn } from '@/lib/utils'
 
 import { usePerfil } from '../../auth/useAuth'
+import { useAvisosDeMulta } from '../../avisos/api'
 import { MinhasAvaliacoes } from '../../avaliacoes/MinhasAvaliacoes'
 import { osAberta, useOrdensServico } from '../api'
 import { useBaixarOsDoDia } from '../offline/baixar'
@@ -160,6 +169,8 @@ export function MinhasOsPage() {
           </span>
         </button>
       )}
+
+      <AvisoDeMulta />
 
       <MinhasAvaliacoes />
 
@@ -332,5 +343,24 @@ function AvisosGerais({ avisos, aoFechar }: { avisos: AvisoDaOs[]; aoFechar: () 
       </ul>
       <Button onClick={aoFechar}>Entendi</Button>
     </div>
+  )
+}
+
+/** Faixa no alto quando o escritório mandou aviso de multa (botão "Avisar motorista"). */
+function AvisoDeMulta() {
+  const multas = useAvisosDeMulta()
+  const n = multas.data ?? 0
+  if (!n) return null
+  return (
+    <Link
+      to="/avisos"
+      className="mb-4 flex w-full items-center gap-3 rounded-2xl border border-perigo/40 bg-red-50 p-4 text-left font-semibold text-texto"
+    >
+      <BellRing className="size-6 shrink-0 text-perigo" aria-hidden />
+      <span>
+        {n === 1 ? 'Você tomou uma multa' : `Você tem ${n} multas`}: confirme com o administrador
+        <span className="block text-sm font-normal text-texto-suave">Toque para ver</span>
+      </span>
+    </Link>
   )
 }

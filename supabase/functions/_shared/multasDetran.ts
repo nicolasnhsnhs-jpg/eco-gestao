@@ -122,7 +122,9 @@ export function tipoDoCodigo(code: number): 'ok' | 'repetir' | 'erro' {
 export const multaPaga = (situacao: string | null | undefined) => /^\s*paga/i.test(situacao ?? '')
 
 /** Mensagem curta para a tela (o campo "errors" é só para quem integra). */
-export function mensagemDoCodigo(code: number): string {
+export function mensagemDoCodigo(code: number, detalhe = ''): string {
+  if (code === 603 && /saldo|pagamento/i.test(detalhe))
+    return 'Acabou o saldo da conta na Infosimples. Adicione saldo em api.infosimples.com (Finanças > Saldo).'
   switch (code) {
     case 200:
       return 'Consulta feita.'

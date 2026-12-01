@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { CarFront, RefreshCw, Search } from 'lucide-react'
+import { BellRing, CarFront, Copy, FileDown, RefreshCw, Search, UserPen } from 'lucide-react'
 
 import { Aviso } from '@/components/ui/Aviso'
 import { Button } from '@/components/ui/Button'
@@ -15,19 +15,32 @@ import { cn } from '@/lib/utils'
 
 import {
   limparRenavam,
+  maisRecentesPrimeiro,
+  motoristasDaMulta,
+  nomesDeMotoristas,
+  totalDoMotorista,
+  motoristaSuposto,
   multaPaga,
   renavamValido,
   situacaoDoPrazo,
+  sugerirUsuario,
+  custoDaConsulta,
+  PRECO_CONSULTA,
   useAnotarMulta,
+  useAvisarMotorista,
+  useUsuariosParaAvisar,
   useConsultarMultas,
   useMarcarVistas,
   useMultas,
+  useSalvarMotorista,
   useSalvarRenavam,
   useVeiculosMultas,
+  textoDasMultas,
   type Multa,
   type ResultadoConsulta,
   type VeiculoMultas,
 } from './api'
+import { gerarPdfMultas, nomeDoPdfMultas } from './gerarPdfMultas'
 
 type Filtro = 'abertas' | 'indicar' | 'todas'
 
@@ -85,21 +98,57 @@ function ListaMultas({ irParaVeiculos }: { irParaVeiculos: () => void }) {
   const [filtro, setFiltro] = useState<Filtro>('abertas')
   const [busca, setBusca] = useState('')
   const [aberta, setAberta] = useState<Multa | null>(null)
+  const [motoristaDe, setMotoristaDe] = useState<Multa | null>(null)
+  const [avisarDe, setAvisarDe] = useState<Multa | null>(null)
+  const [confirmarTodos, setConfirmarTodos] = useState(false)
+  const [selecionadas, setSelecionadas] = useState<Set<string>>(new Set())
+  const [motorista, setMotorista] = useState('')
 
   const comRenavam = veiculos.data?.filter((v) => v.ativo && v.renavam).length ?? 0
   const lista = useMemo(() => {
     const termo = busca.trim().toLowerCase()
-    return (multas.data ?? []).filter((m) => {
+    const filtradas = (multas.data ?? []).filter((m) => {
+      if (motorista && !motoristasDaMulta(m).includes(motorista)) return false
       if (filtro !== 'todas' && (m.saiu_em || multaPaga(m.situacao))) return false
       if (filtro === 'indicar' && ['sem-prazo', 'indicado'].includes(situacaoDoPrazo(m).tipo))
         return false
       if (!termo) return true
-      return [m.veiculo?.placa, m.veiculo?.sigla, m.descricao, m.local, m.tecnicos_provaveis]
+      return [
+        m.veiculo?.placa,
+        m.veiculo?.sigla,
+        m.descricao,
+        m.local,
+        m.tecnicos_provaveis,
+        m.motorista,
+        m.condutor,
+      ]
         .join(' ')
         .toLowerCase()
         .includes(termo)
     })
-  }, [multas.data, filtro, busca])
+    return maisRecentesPrimeiro(filtradas)
+  }, [multas.data, filtro, busca, motorista])
+
+  const motoristas = useMemo(() => nomesDeMotoristas(multas.data ?? []), [multas.data])
+  const doMotorista = useMemo(
+    () =>
+      motorista
+        ? totalDoMotorista(
+            (multas.data ?? []).filter((m) => motoristasDaMulta(m).includes(motorista)),
+          )
+        : null,
+    [multas.data, motorista],
+  )
+
+  const escolhidas = lista.filter((m) => selecionadas.has(m.id))
+  const todasMarcadas = lista.length > 0 && escolhidas.length === lista.length
+  const alternar = (id: string) =>
+    setSelecionadas((s) => {
+      const novo = new Set(s)
+      if (novo.has(id)) novo.delete(id)
+      else novo.add(id)
+      return novo
+    })
 
   const novas = (multas.data ?? []).filter((m) => !m.vista_em)
   const abertas = (multas.data ?? []).filter((m) => !m.saiu_em && !multaPaga(m.situacao))
@@ -159,6 +208,24 @@ function ListaMultas({ irParaVeiculos }: { irParaVeiculos: () => void }) {
           </div>
         </label>
         <label className="flex flex-col gap-1 text-sm font-semibold">
+          Operador
+          <Select
+            value={motorista}
+            onChange={(e) => {
+              setMotorista(e.target.value)
+              // Escolheu alguém: mostra todas as multas dele (inclusive pagas).
+              if (e.target.value) setFiltro('todas')
+            }}
+          >
+            <option value="">Todos</option>
+            {motoristas.map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </Select>
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-semibold">
           Mostrar
           <Select value={filtro} onChange={(e) => setFiltro(e.target.value as Filtro)}>
             {(Object.keys(NOME_FILTRO) as Filtro[]).map((f) => (
@@ -170,7 +237,7 @@ function ListaMultas({ irParaVeiculos }: { irParaVeiculos: () => void }) {
         </label>
         <Button
           disabled={consultar.isPending || comRenavam === 0}
-          onClick={() => consultar.mutate(undefined)}
+          onClick={() => setConfirmarTodos(true)}
         >
           <RefreshCw className={cn('size-5', consultar.isPending && 'animate-spin')} aria-hidden />
           {consultar.isPending ? 'Consultando o Detran…' : 'Consultar agora'}
@@ -186,6 +253,34 @@ function ListaMultas({ irParaVeiculos }: { irParaVeiculos: () => void }) {
           </Button>
         )}
       </Card>
+
+      {motorista && doMotorista && (
+        <Card className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 border-verde/40 p-4">
+          <div className="mr-auto">
+            <p className="text-sm text-texto-suave">Multas de</p>
+            <p className="text-lg font-bold text-verde-escuro">{motorista}</p>
+          </div>
+          <div>
+            <p className="text-sm text-texto-suave">
+              Total ({doMotorista.quantidade} multa{doMotorista.quantidade === 1 ? '' : 's'})
+            </p>
+            <p className="text-lg font-bold">{formatarReais(doMotorista.valor)}</p>
+          </div>
+          <div>
+            <p className="text-sm text-texto-suave">Em aberto ({doMotorista.abertas})</p>
+            <p className="text-lg font-bold text-perigo">
+              {formatarReais(doMotorista.valorAberto)}
+            </p>
+          </div>
+          <div>
+            <p className="text-sm text-texto-suave">Pontos</p>
+            <p className="text-lg font-bold">{doMotorista.pontos}</p>
+          </div>
+          <Button variante="fantasma" onClick={() => setMotorista('')}>
+            Ver todos
+          </Button>
+        </Card>
+      )}
 
       {consultar.isPending && (
         <div className="mb-4">
@@ -209,14 +304,44 @@ function ListaMultas({ irParaVeiculos }: { irParaVeiculos: () => void }) {
               : 'Nenhuma multa com esse filtro.'}
           </Card>
         ) : (
-          <ul className="divide-y divide-borda overflow-hidden rounded-2xl border border-borda bg-white">
-            {lista.map((m) => (
-              <LinhaMulta key={m.id} m={m} abrir={() => setAberta(m)} />
-            ))}
-          </ul>
+          <>
+            <BarraSelecao
+              escolhidas={escolhidas}
+              todasMarcadas={todasMarcadas}
+              marcarTodas={() =>
+                setSelecionadas(todasMarcadas ? new Set() : new Set(lista.map((m) => m.id)))
+              }
+              limpar={() => setSelecionadas(new Set())}
+            />
+            <ul className="divide-y divide-borda overflow-hidden rounded-2xl border border-borda bg-white">
+              {lista.map((m) => (
+                <LinhaMulta
+                  key={m.id}
+                  m={m}
+                  marcada={selecionadas.has(m.id)}
+                  alternar={() => alternar(m.id)}
+                  abrir={() => setAberta(m)}
+                  editarMotorista={() => setMotoristaDe(m)}
+                  avisar={() => setAvisarDe(m)}
+                />
+              ))}
+            </ul>
+          </>
         ))}
 
       {aberta && <AnotarMulta m={aberta} fechar={() => setAberta(null)} />}
+      {motoristaDe && <EditarMotorista m={motoristaDe} fechar={() => setMotoristaDe(null)} />}
+      {avisarDe && <AvisarMotorista m={avisarDe} fechar={() => setAvisarDe(null)} />}
+      {confirmarTodos && (
+        <ConfirmarConsulta
+          veiculos={veiculos.data?.filter((v) => v.ativo && v.renavam) ?? []}
+          fechar={() => setConfirmarTodos(false)}
+          consultar={() => {
+            setConfirmarTodos(false)
+            consultar.mutate(undefined)
+          }}
+        />
+      )}
     </>
   )
 }
@@ -306,13 +431,44 @@ function EtiquetaPrazo({ m }: { m: Multa }) {
   )
 }
 
-function LinhaMulta({ m, abrir }: { m: Multa; abrir: () => void }) {
+function LinhaMulta({
+  m,
+  marcada,
+  alternar,
+  abrir,
+  editarMotorista,
+  avisar,
+}: {
+  m: Multa
+  marcada: boolean
+  alternar: () => void
+  abrir: () => void
+  editarMotorista: () => void
+  avisar: () => void
+}) {
+  const usuarios = useUsuariosParaAvisar()
   const veiculo = m.veiculo
     ? `${m.veiculo.sigla ? `${m.veiculo.sigla} · ` : ''}${m.veiculo.placa}`
     : 'Veículo'
+  const motorista = motoristaSuposto(m)
   return (
-    <li className={cn('flex gap-3 px-4 py-3', !m.vista_em && 'bg-lima-claro/40')}>
-      <CarFront className="mt-0.5 size-6 shrink-0 text-verde" aria-hidden />
+    <li
+      className={cn(
+        'flex gap-3 px-4 py-3',
+        !m.vista_em && 'bg-lima-claro/40',
+        marcada && 'bg-lima-claro',
+      )}
+    >
+      <label className="flex shrink-0 cursor-pointer flex-col items-center gap-2 pt-0.5">
+        <input
+          type="checkbox"
+          className="size-5 accent-verde"
+          checked={marcada}
+          onChange={alternar}
+          aria-label={`Escolher a multa de ${veiculo} de ${formatarData(m.data_infracao)}`}
+        />
+        <CarFront className="size-6 text-verde" aria-hidden />
+      </label>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <p className="font-semibold">
@@ -344,18 +500,339 @@ function LinhaMulta({ m, abrir }: { m: Multa; abrir: () => void }) {
         </div>
         <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-sm text-texto-suave">
           <span>
-            {m.condutor
-              ? `Condutor: ${m.condutor}`
-              : m.tecnicos_provaveis
-                ? `Na agenda do dia: ${m.tecnicos_provaveis}`
-                : 'Ninguém na agenda com este veículo nesse dia'}
+            {m.condutor ? (
+              `Condutor indicado: ${m.condutor}`
+            ) : motorista.origem === 'informado' ? (
+              <>
+                Motorista suposto: <strong className="text-texto">{motorista.nome}</strong>
+              </>
+            ) : motorista.origem === 'agenda' ? (
+              <>
+                Na agenda do dia: <strong className="text-texto">{motorista.nome}</strong>
+              </>
+            ) : (
+              'Ninguém na agenda com este veículo nesse dia'
+            )}
           </span>
-          <Button variante="fantasma" className="min-h-9 px-3" onClick={abrir}>
-            Anotar indicação
+          <span className="flex flex-wrap gap-1">
+            <Button variante="fantasma" className="min-h-9 px-3" onClick={editarMotorista}>
+              <UserPen className="size-4" aria-hidden />
+              {motorista.origem === 'nenhum' ? 'Informar motorista' : 'Trocar motorista'}
+            </Button>
+            {!m.condutor && (
+              <Button variante="fantasma" className="min-h-9 px-3" onClick={avisar}>
+                <BellRing className="size-4" aria-hidden />
+                {m.avisado_em ? 'Avisar de novo' : 'Avisar motorista'}
+              </Button>
+            )}
+            <Button variante="fantasma" className="min-h-9 px-3" onClick={abrir}>
+              Anotar indicação
+            </Button>
+          </span>
+        </div>
+        {m.avisado_em && (
+          <p className="mt-1 text-xs text-verde-escuro">
+            Aviso mandado no app para{' '}
+            <strong>
+              {usuarios.data?.find((u) => u.id === m.avisado_para)?.nome ?? 'o usuário'}
+            </strong>{' '}
+            em {formatarDataHora(m.avisado_em)}
+          </p>
+        )}
+      </div>
+    </li>
+  )
+}
+
+function BarraSelecao({
+  escolhidas,
+  todasMarcadas,
+  marcarTodas,
+  limpar,
+}: {
+  escolhidas: Multa[]
+  todasMarcadas: boolean
+  marcarTodas: () => void
+  limpar: () => void
+}) {
+  const [estado, setEstado] = useState<'' | 'gerando' | 'copiado' | 'erro'>('')
+  const n = escolhidas.length
+
+  async function copiar() {
+    try {
+      await navigator.clipboard.writeText(textoDasMultas(escolhidas))
+      setEstado('copiado')
+    } catch {
+      setEstado('erro')
+    }
+  }
+
+  async function pdf() {
+    setEstado('gerando')
+    try {
+      const blob = await gerarPdfMultas(escolhidas)
+      const nome = nomeDoPdfMultas(escolhidas)
+      const arquivo = new File([blob], nome, { type: 'application/pdf' })
+      // No celular abre o compartilhar (WhatsApp); no computador baixa o arquivo.
+      const toque = window.matchMedia('(pointer: coarse)').matches
+      if (toque && navigator.canShare?.({ files: [arquivo] })) {
+        try {
+          await navigator.share({ files: [arquivo], title: nome })
+          setEstado('')
+          return
+        } catch (e) {
+          if (e instanceof DOMException && e.name === 'AbortError') {
+            setEstado('')
+            return
+          }
+        }
+      }
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = nome
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(url), 10_000)
+      setEstado('')
+    } catch {
+      setEstado('erro')
+    }
+  }
+
+  return (
+    <Card className="sticky top-2 z-10 mb-3 flex flex-wrap items-center gap-2 p-3">
+      <label className="mr-auto flex cursor-pointer items-center gap-2 text-sm font-semibold">
+        <input
+          type="checkbox"
+          className="size-5 accent-verde"
+          checked={todasMarcadas}
+          onChange={marcarTodas}
+        />
+        {n === 0
+          ? 'Selecionar todas'
+          : `${n} multa${n === 1 ? '' : 's'} escolhida${n === 1 ? '' : 's'}`}
+      </label>
+      {estado === 'copiado' && <span className="text-sm text-verde-escuro">Texto copiado.</span>}
+      {estado === 'erro' && (
+        <span className="text-sm text-perigo">Não deu certo. Tente de novo.</span>
+      )}
+      {n > 0 && (
+        <>
+          <Button variante="secundario" onClick={copiar}>
+            <Copy className="size-5" aria-hidden />
+            Copiar texto
+          </Button>
+          <Button onClick={pdf} disabled={estado === 'gerando'}>
+            <FileDown className="size-5" aria-hidden />
+            {estado === 'gerando' ? 'Gerando…' : 'Gerar PDF'}
+          </Button>
+          <Button variante="fantasma" onClick={limpar}>
+            Limpar
+          </Button>
+        </>
+      )}
+    </Card>
+  )
+}
+
+function EditarMotorista({ m, fechar }: { m: Multa; fechar: () => void }) {
+  const salvar = useSalvarMotorista()
+  const [nome, setNome] = useState(m.motorista || '')
+  return (
+    <Modal aberto aoFechar={fechar} titulo="Motorista suposto">
+      <form
+        className="space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault()
+          salvar.mutate({ id: m.id, motorista: nome }, { onSuccess: fechar })
+        }}
+      >
+        <p className="text-sm text-texto-suave">
+          {m.veiculo?.sigla ? `${m.veiculo.sigla} · ` : ''}
+          {m.veiculo?.placa} · {formatarData(m.data_infracao)} {m.hora} · {m.descricao}
+        </p>
+        <p className="text-sm">
+          {m.tecnicos_provaveis ? (
+            <>
+              Na agenda desse dia, com este veículo: <strong>{m.tecnicos_provaveis}</strong>.
+              Escreva outro nome se quem dirigia foi outra pessoa.
+            </>
+          ) : (
+            'Ninguém estava na agenda com este veículo nesse dia. Escreva quem provavelmente dirigia.'
+          )}
+        </p>
+        <Campo
+          rotulo="Motorista"
+          htmlFor="motorista"
+          dica={
+            m.tecnicos_provaveis ? 'Deixe vazio para voltar a usar o da agenda do dia.' : undefined
+          }
+        >
+          <Input
+            id="motorista"
+            value={nome}
+            maxLength={120}
+            onChange={(e) => setNome(e.target.value)}
+            placeholder={m.tecnicos_provaveis || 'Nome do motorista'}
+          />
+        </Campo>
+        {salvar.isError && <Aviso tipo="erro">{mensagemDeErro(salvar.error)}</Aviso>}
+        <div className="flex justify-end gap-2">
+          <Button variante="secundario" onClick={fechar}>
+            Cancelar
+          </Button>
+          <Button type="submit" disabled={salvar.isPending}>
+            {salvar.isPending ? 'Salvando…' : 'Salvar'}
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+const PAPEIS: Record<string, string> = {
+  admin: 'Administrador',
+  operador: 'Operador',
+  financeiro: 'Financeiro',
+  administrativo: 'Administrativo',
+  vendedor: 'Vendedor',
+  recepcao: 'Recepção',
+}
+
+/** Antes de consultar: quanto custa e se já houve consulta hoje (a automática é de manhã). */
+function ConfirmarConsulta({
+  veiculos,
+  fechar,
+  consultar,
+}: {
+  veiculos: VeiculoMultas[]
+  fechar: () => void
+  consultar: () => void
+}) {
+  const { quantidade, custo, ultimaHoje } = custoDaConsulta(veiculos)
+  const qual =
+    quantidade === 1
+      ? `${veiculos[0].sigla ? `${veiculos[0].sigla} · ` : ''}${veiculos[0].placa}`
+      : `${quantidade} veículos`
+  return (
+    <Modal aberto aoFechar={fechar} titulo={ultimaHoje ? 'Consultar de novo?' : 'Consultar agora?'}>
+      <div className="space-y-4">
+        {ultimaHoje && (
+          <Aviso tipo="info">
+            Já foi feita uma consulta hoje, às{' '}
+            {new Date(ultimaHoje).toLocaleTimeString('pt-BR', {
+              hour: '2-digit',
+              minute: '2-digit',
+              timeZone: 'America/Sao_Paulo',
+            })}
+            . As multas novas costumam aparecer só de um dia para o outro.
+          </Aviso>
+        )}
+        <p>
+          Consultar {qual} no Detran vai gastar <strong>{formatarReais(custo)}</strong> dos créditos
+          da Infosimples ({formatarReais(PRECO_CONSULTA)} por veículo).
+        </p>
+        <p className="text-sm text-texto-suave">
+          A consulta automática já roda todo dia útil de manhã, sem precisar apertar o botão.
+        </p>
+        <div className="flex justify-end gap-2">
+          <Button variante="secundario" onClick={fechar}>
+            Cancelar
+          </Button>
+          <Button onClick={consultar}>
+            <RefreshCw className="size-5" aria-hidden />
+            {ultimaHoje
+              ? `Consultar de novo (${formatarReais(custo)})`
+              : `Consultar (${formatarReais(custo)})`}
           </Button>
         </div>
       </div>
-    </li>
+    </Modal>
+  )
+}
+
+function AvisarMotorista({ m, fechar }: { m: Multa; fechar: () => void }) {
+  const usuarios = useUsuariosParaAvisar()
+  const avisar = useAvisarMotorista()
+  const motorista = motoristaSuposto(m)
+  const lista = useMemo(
+    () =>
+      [...(usuarios.data ?? [])].sort(
+        (a, b) =>
+          Number(b.papel === 'operador') - Number(a.papel === 'operador') ||
+          a.nome.localeCompare(b.nome),
+      ),
+    [usuarios.data],
+  )
+  const sugerido = m.avisado_para ?? sugerirUsuario(motorista.nome, lista)?.id ?? ''
+  const [escolhido, setEscolhido] = useState<string | null>(null)
+  const usuario = escolhido ?? sugerido
+
+  return (
+    <Modal aberto aoFechar={fechar} titulo="Avisar motorista">
+      <form
+        className="space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (usuario) avisar.mutate({ multa: m.id, usuario }, { onSuccess: fechar })
+        }}
+      >
+        <p className="text-sm text-texto-suave">
+          {m.veiculo?.sigla ? `${m.veiculo.sigla} · ` : ''}
+          {m.veiculo?.placa} · {formatarData(m.data_infracao)} {m.hora} · {m.descricao}
+        </p>
+        <p className="text-sm">
+          {motorista.origem === 'nenhum' ? (
+            'Ninguém na agenda com este veículo nesse dia. Escolha quem provavelmente dirigia.'
+          ) : (
+            <>
+              Motorista suposto
+              {motorista.origem === 'agenda' ? ' (agenda do dia)' : ''}:{' '}
+              <strong>{motorista.nome}</strong>.
+              {!sugerirUsuario(motorista.nome, lista) &&
+                usuarios.isSuccess &&
+                ' Não achei um usuário com esse nome. Escolha na lista.'}
+            </>
+          )}
+        </p>
+        <Campo
+          rotulo="Mandar o aviso para"
+          htmlFor="avisar-usuario"
+          dica="Aparece na aba Avisos do app dele: “Você tomou uma multa: confirme com o administrador”, com os dados da multa."
+        >
+          <Select
+            id="avisar-usuario"
+            value={usuario}
+            onChange={(e) => setEscolhido(e.target.value)}
+            required
+          >
+            <option value="">Escolha…</option>
+            {lista.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.nome}
+                {u.papel !== 'operador' ? ` (${PAPEIS[u.papel] ?? u.papel})` : ''}
+              </option>
+            ))}
+          </Select>
+        </Campo>
+        {m.avisado_em && (
+          <p className="text-sm text-texto-suave">
+            Já avisado em {formatarDataHora(m.avisado_em)}. Mandar de novo volta a mostrar o aviso.
+          </p>
+        )}
+        {usuarios.isError && <Aviso tipo="erro">{mensagemDeErro(usuarios.error)}</Aviso>}
+        {avisar.isError && <Aviso tipo="erro">{mensagemDeErro(avisar.error)}</Aviso>}
+        <div className="flex justify-end gap-2">
+          <Button variante="secundario" onClick={fechar}>
+            Cancelar
+          </Button>
+          <Button type="submit" disabled={!usuario || avisar.isPending}>
+            <BellRing className="size-5" aria-hidden />
+            {avisar.isPending ? 'Mandando…' : 'Mandar aviso'}
+          </Button>
+        </div>
+      </form>
+    </Modal>
   )
 }
 
@@ -475,6 +952,7 @@ function LinhaVeiculo({ v }: { v: VeiculoMultas }) {
   const salvar = useSalvarRenavam()
   const consultar = useConsultarMultas()
   const [texto, setTexto] = useState(v.renavam ?? '')
+  const [confirmar, setConfirmar] = useState(false)
 
   const limpo = limparRenavam(texto)
   const mudou = limpo !== (v.renavam ?? null)
@@ -521,7 +999,7 @@ function LinhaVeiculo({ v }: { v: VeiculoMultas }) {
           <Button
             variante="secundario"
             disabled={consultar.isPending || mudou}
-            onClick={() => consultar.mutate(v.id)}
+            onClick={() => setConfirmar(true)}
           >
             <RefreshCw
               className={cn('size-5', consultar.isPending && 'animate-spin')}
@@ -554,6 +1032,16 @@ function LinhaVeiculo({ v }: { v: VeiculoMultas }) {
               ? `Consultado em ${formatarDataHora(v.consultado_em)}`
               : 'Ainda não consultado.'}
         </p>
+      )}
+      {confirmar && (
+        <ConfirmarConsulta
+          veiculos={[v]}
+          fechar={() => setConfirmar(false)}
+          consultar={() => {
+            setConfirmar(false)
+            consultar.mutate(v.id)
+          }}
+        />
       )}
     </li>
   )

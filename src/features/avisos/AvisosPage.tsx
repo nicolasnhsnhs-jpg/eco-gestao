@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils'
 
 import { useAvisos, useGerarAvisosAoAbrir, useMarcarAviso } from './api'
 
-const URGENTES = new Set(['cobranca_atrasada', 'pagamento_atrasado'])
+const URGENTES = new Set(['cobranca_atrasada', 'pagamento_atrasado', 'multa_motorista'])
 
 /** Central de avisos: cobranças atrasadas, recebimentos do dia e, depois, serviços vencendo. */
 export function AvisosPage() {
@@ -90,7 +90,7 @@ export function AvisosPage() {
                   )}
                   {a.titulo}
                 </p>
-                {a.mensagem && <p className="text-sm">{a.mensagem}</p>}
+                {a.mensagem && <p className="text-sm whitespace-pre-line">{a.mensagem}</p>}
                 <p className="mt-1 text-xs text-texto-suave">
                   {formatarDataHora(a.criado_em)}
                   {resolvido && ` · resolvido em ${formatarDataHora(a.resolvido_em)}`}

@@ -54,6 +54,23 @@ export function useGerarAvisosAoAbrir() {
   }, [queryClient])
 }
 
+/** Avisos de multa ainda abertos do usuário logado (faixa no alto da tela do operador). */
+export function useAvisosDeMulta() {
+  return useQuery({
+    queryKey: ['avisos', 'multas'],
+    refetchInterval: 5 * 60_000,
+    queryFn: async () => {
+      const { count, error } = await supabase
+        .from('avisos')
+        .select('id', { count: 'exact', head: true })
+        .eq('tipo', 'multa_motorista')
+        .is('resolvido_em', null)
+      if (error) throw error
+      return count ?? 0
+    },
+  })
+}
+
 export function useMarcarAviso() {
   const queryClient = useQueryClient()
   return useMutation({

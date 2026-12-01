@@ -126,7 +126,7 @@ async function consultarVeiculo(
   }
 
   const tipo = tipoDoCodigo(r.code)
-  const mensagem = mensagemDoCodigo(r.code)
+  const mensagem = mensagemDoCodigo(r.code, [r.code_message, ...(r.errors ?? [])].join(' '))
   const agora = new Date().toISOString()
   let encontradas = 0
   let novas = 0
