@@ -1891,6 +1891,115 @@ export type Database = {
           },
         ]
       }
+      controle_contratos: {
+        Row: {
+          aditivos: string
+          atualizado_em: string
+          atualizado_por: string | null
+          contrato_id: string
+          criado_em: string
+          criado_por: string | null
+          observacoes: string
+        }
+        ComputedFields: never
+        Insert: {
+          aditivos?: string
+          atualizado_em?: string
+          atualizado_por?: string | null
+          contrato_id: string
+          criado_em?: string
+          criado_por?: string | null
+          observacoes?: string
+        }
+        Update: {
+          aditivos?: string
+          atualizado_em?: string
+          atualizado_por?: string | null
+          contrato_id?: string
+          criado_em?: string
+          criado_por?: string | null
+          observacoes?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'controle_contratos_atualizado_por_fkey'
+            columns: ['atualizado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'controle_contratos_contrato_id_fkey'
+            columns: ['contrato_id']
+            isOneToOne: true
+            referencedRelation: 'contratos'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'controle_contratos_criado_por_fkey'
+            columns: ['criado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      controle_contratos_mes: {
+        Row: {
+          anotacao: string
+          atualizado_em: string
+          atualizado_por: string | null
+          competencia: string
+          conferido: boolean
+          contrato_id: string
+          criado_em: string
+          criado_por: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          anotacao?: string
+          atualizado_em?: string
+          atualizado_por?: string | null
+          competencia: string
+          conferido?: boolean
+          contrato_id: string
+          criado_em?: string
+          criado_por?: string | null
+        }
+        Update: {
+          anotacao?: string
+          atualizado_em?: string
+          atualizado_por?: string | null
+          competencia?: string
+          conferido?: boolean
+          contrato_id?: string
+          criado_em?: string
+          criado_por?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'controle_contratos_mes_atualizado_por_fkey'
+            columns: ['atualizado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'controle_contratos_mes_contrato_id_fkey'
+            columns: ['contrato_id']
+            isOneToOne: false
+            referencedRelation: 'contratos'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'controle_contratos_mes_criado_por_fkey'
+            columns: ['criado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       contratos: {
         Row: {
           atualizado_em: string

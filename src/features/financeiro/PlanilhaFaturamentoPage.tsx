@@ -13,6 +13,7 @@ import { mensagemDeErro } from '@/lib/erros'
 import { cn } from '@/lib/utils'
 import { gerarXlsx, TIPO_XLSX } from '@/lib/xlsx'
 
+import { AlternarPlanilha } from './AlternarPlanilha'
 import { usePlanilhaFaturamento, type FiltroPlanilha } from './planilhaApi'
 import {
   formatarPercentual,
@@ -120,6 +121,7 @@ export function PlanilhaFaturamentoPage() {
 
   return (
     <>
+      <AlternarPlanilha />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Planilha de faturamento</h1>
         <div className="flex flex-wrap gap-2">

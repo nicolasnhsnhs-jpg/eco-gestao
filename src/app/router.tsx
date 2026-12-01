@@ -43,6 +43,7 @@ import { AFaturarPage } from '@/features/financeiro/AFaturarPage'
 import { AntecipacoesPage } from '@/features/financeiro/AntecipacoesPage'
 import { CadastrosPage } from '@/features/financeiro/CadastrosPage'
 import { CartoesPage } from '@/features/financeiro/CartoesPage'
+import { ControleContratosPage } from '@/features/financeiro/ControleContratosPage'
 import { ContasFixasPage } from '@/features/financeiro/ContasFixasPage'
 import { FaturamentoPage } from '@/features/financeiro/FaturamentoPage'
 import { FinanceiroLayout } from '@/features/financeiro/FinanceiroLayout'
@@ -323,6 +324,7 @@ export const router = createBrowserRouter([
           { path: 'recibos', element: <RecibosPage /> },
           { path: 'faturamento', element: <FaturamentoPage /> },
           { path: 'planilha', element: <PlanilhaFaturamentoPage /> },
+          { path: 'planilha/contratos', element: <ControleContratosPage /> },
           { path: 'emails', element: <EmailsEnviadosPage setor="financeiro" /> },
           { path: 'contas-fixas', element: <ContasFixasPage /> },
           { path: 'investimentos', element: <InvestimentosPage /> },
