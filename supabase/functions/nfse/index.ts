@@ -614,6 +614,15 @@ async function emitir(
       if (achada)
         return await concluir(admin, montada, usuarioId, achada.chave, achada.xml, origem, enviar)
       const semCodigo = r.erros.every((x) => !x.codigo)
+      // E0234 depois do E0240: a Sefin não conhece o CEP do cliente (antigo ou errado, ex.:
+      // 95555-000 de Capão da Canoa) e este serviço exige o endereço. Só o cadastro resolve.
+      const cep = montada.dados.tomador.endereco?.cep
+      if (r.erros.some((x) => x.codigo === 'E0234') && cep)
+        throw new Falha(
+          `O CEP ${cep} do cliente não é aceito pela Sefin (CEP antigo ou errado) e esta nota ` +
+            `exige o endereço. Corrija o CEP no cadastro do cliente (busque pela rua em ` +
+            `buscacepinter.correios.com.br) e emita de novo. [E0234]`,
+        )
       throw new Falha(
         semCodigo
           ? `Resposta estranha da Sefin: ${textoDosErros(r.erros)}. A nota pode ter saído: ` +
