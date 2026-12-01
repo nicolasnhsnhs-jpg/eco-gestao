@@ -195,6 +195,37 @@ export function EscopoReservatorio({ alvo }: { alvo: AlvoEscopo }) {
                 <option value="sim">Com chuva: Sim</option>
                 <option value="nao">Com chuva: Não</option>
               </Select>
+              <Select
+                aria-label={`Situação: ${r.area}`}
+                className="w-auto"
+                value={r.situacao_fixa ?? ''}
+                disabled={salvarPontos.isPending}
+                onChange={(e) => {
+                  const v = e.target.value
+                  void executar(
+                    () =>
+                      salvarPontos.mutateAsync({
+                        alterar: {
+                          id: r.id,
+                          dados: {
+                            situacao_fixa: v || null,
+                            ...(v ? {} : { observacao_fixa: null }),
+                          },
+                        },
+                      }),
+                    v
+                      ? `${r.area}: ${SITUACAO_FIXA[v as SituacaoFixa]}. Vai marcado na OS e fica fora do certificado (observação em "Editar").`
+                      : `${r.area}: em uso de novo.`,
+                  )
+                }}
+              >
+                <option value="">Em uso</option>
+                {Object.entries(SITUACAO_FIXA).map(([v, nome]) => (
+                  <option key={v} value={v}>
+                    {nome}
+                  </option>
+                ))}
+              </Select>
               <DataUltimaLimpeza
                 ponto={r}
                 ocupado={salvarPontos.isPending}
