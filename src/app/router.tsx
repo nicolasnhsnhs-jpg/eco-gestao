@@ -52,6 +52,7 @@ import { LancamentosPage } from '@/features/financeiro/LancamentosPage'
 import { NotaFiscalFormPage } from '@/features/financeiro/NotaFiscalFormPage'
 import { NotasFiscaisPage } from '@/features/financeiro/NotasFiscaisPage'
 import { PainelPage } from '@/features/financeiro/PainelPage'
+import { PlanilhaFaturamentoPage } from '@/features/financeiro/PlanilhaFaturamentoPage'
 import { RecibosPage } from '@/features/financeiro/RecibosPage'
 import { PropostaFormPage } from '@/features/propostas/PropostaFormPage'
 import { PropostaPage } from '@/features/propostas/PropostaPage'
@@ -321,6 +322,7 @@ export const router = createBrowserRouter([
           { path: 'notas/:id', element: <NotaFiscalFormPage /> },
           { path: 'recibos', element: <RecibosPage /> },
           { path: 'faturamento', element: <FaturamentoPage /> },
+          { path: 'planilha', element: <PlanilhaFaturamentoPage /> },
           { path: 'emails', element: <EmailsEnviadosPage setor="financeiro" /> },
           { path: 'contas-fixas', element: <ContasFixasPage /> },
           { path: 'investimentos', element: <InvestimentosPage /> },

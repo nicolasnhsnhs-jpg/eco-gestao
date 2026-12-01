@@ -9,6 +9,7 @@ const ABAS = [
   { rotulo: 'Notas fiscais', caminho: '/financeiro/notas', fim: false },
   { rotulo: 'Recibos', caminho: '/financeiro/recibos', fim: false },
   { rotulo: 'Faturamento', caminho: '/financeiro/faturamento', fim: false },
+  { rotulo: 'Planilha', caminho: '/financeiro/planilha', fim: false },
   { rotulo: 'E-mails enviados', caminho: '/financeiro/emails', fim: false },
   { rotulo: 'Contas fixas', caminho: '/financeiro/contas-fixas', fim: false },
   { rotulo: 'Investimentos', caminho: '/financeiro/investimentos', fim: false },
