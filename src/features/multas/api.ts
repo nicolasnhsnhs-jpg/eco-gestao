@@ -139,15 +139,82 @@ export function useAnotarMulta() {
 export function useSalvarMotorista() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async ({ id, motorista }: { id: string; motorista: string }) => {
+    mutationFn: async ({
+      id,
+      motorista,
+      usuario,
+      tecnico,
+    }: {
+      id: string
+      motorista: string
+      /** Usuário do app do motorista (para o aviso); null = nenhum. */
+      usuario: string | null
+      /** Técnico da agenda escolhido: guarda a ligação técnico → usuário para as próximas. */
+      tecnico: TecnicoMultas | null
+    }) => {
       const { error } = await supabase
         .from('multas')
-        .update({ motorista: motorista.trim() })
+        .update({ motorista: motorista.trim(), motorista_usuario: usuario })
         .eq('id', id)
       if (error) throw error
+      if (tecnico && usuario && tecnico.usuario_id !== usuario) {
+        const r = await supabase.rpc('multas_ligar_tecnico', {
+          p_numero: tecnico.numero,
+          p_usuario: usuario,
+        })
+        if (r.error) throw r.error
+      }
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [...CHAVE, 'lista'] }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: CHAVE }),
   })
+}
+
+export type TecnicoMultas = {
+  numero: number
+  nome: string
+  ativo: boolean
+  usuario_id: string | null
+}
+
+/** Técnicos da agenda (Nº e nome) com o usuário do app ligado a cada um. */
+export function useTecnicosMultas() {
+  return useQuery({
+    queryKey: [...CHAVE, 'tecnicos'],
+    staleTime: 5 * 60_000,
+    queryFn: async (): Promise<TecnicoMultas[]> => {
+      const { data, error } = await supabase.rpc('multas_tecnicos')
+      if (error) throw error
+      return data
+    },
+  })
+}
+
+/** Técnico da agenda pelo nome (o da agenda é o nome curto, ex.: "Lantierre"). */
+export function tecnicoPeloNome<T extends { nome: string }>(nome: string, tecnicos: T[]): T | null {
+  const alvo = semAcento(nome)
+  return alvo ? (tecnicos.find((t) => semAcento(t.nome) === alvo) ?? null) : null
+}
+
+/**
+ * Usuário do app que recebe o aviso da multa: o já avisado, o escolhido junto com o
+ * motorista, o ligado ao técnico da agenda ou, por último, o de nome parecido.
+ */
+export function usuarioDoMotorista<U extends { id: string; nome: string }>(
+  m: Pick<Multa, 'avisado_para' | 'motorista_usuario' | 'motorista' | 'tecnicos_provaveis'>,
+  tecnicos: Pick<TecnicoMultas, 'nome' | 'usuario_id'>[],
+  usuarios: U[],
+): U | null {
+  const porId = (id: string | null) => (id ? (usuarios.find((u) => u.id === id) ?? null) : null)
+  const nomes = motoristaSuposto(m)
+    .nome.split(',')
+    .map((n) => n.trim())
+    .filter(Boolean)
+  return (
+    porId(m.avisado_para) ??
+    porId(m.motorista_usuario) ??
+    nomes.map((n) => porId(tecnicoPeloNome(n, tecnicos)?.usuario_id ?? null)).find(Boolean) ??
+    sugerirUsuario(nomes.join(', '), usuarios)
+  )
 }
 
 /**

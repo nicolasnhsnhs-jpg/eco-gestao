@@ -235,8 +235,8 @@ describe('quadro', () => {
 describe('cadastro de técnicos e veículos', () => {
   const base = { criado_em: '', criado_por: null, atualizado_em: '', atualizado_por: null }
   const tecnicos: Tecnico[] = [
-    { ...base, numero: 2, nome: 'Wendel', cnh: 'AB', ativo: true },
-    { ...base, numero: 11, nome: 'Robson', cnh: 'AB', ativo: false },
+    { ...base, numero: 2, nome: 'Wendel', cnh: 'AB', ativo: true, usuario_id: null },
+    { ...base, numero: 11, nome: 'Robson', cnh: 'AB', ativo: false, usuario_id: null },
   ]
   const veiculos: Veiculo[] = [
     { ...base, codigo: 'S3', placa: 'IWP 1170', tem_sem_parar: false, ativo: true },

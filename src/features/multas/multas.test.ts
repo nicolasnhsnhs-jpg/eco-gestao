@@ -22,6 +22,8 @@ import {
   renavamValido,
   situacaoDoPrazo,
   sugerirUsuario,
+  tecnicoPeloNome,
+  usuarioDoMotorista,
   textoDaMulta,
   type Multa,
 } from './api'
@@ -298,5 +300,54 @@ describe('filtro por operador', () => {
         { valor: null, pontuacao: null, situacao: 'A Vencer', saiu_em: null },
       ]),
     ).toEqual({ quantidade: 3, valor: 325.39, abertas: 2, valorAberto: 130.16, pontos: 9 })
+  })
+})
+
+describe('técnico da agenda ligado ao usuário do app', () => {
+  const tecnicos = [
+    { numero: 6, nome: 'Lemos', usuario_id: 'u-deivid-lemos' },
+    { numero: 9, nome: 'Lantierre', usuario_id: null },
+    { numero: 14, nome: 'Fábio', usuario_id: null },
+  ]
+  const usuarios = [
+    { id: 'u-deivid-lemos', nome: 'Deivid Edson Da Silva Lemos' },
+    { id: 'u-lantierre', nome: 'Lantierre Rios Carvalho' },
+    { id: 'u-ana', nome: 'Ana Souza' },
+  ]
+  const m = (o: Partial<Record<string, string | null>>) => ({
+    avisado_para: null,
+    motorista_usuario: null,
+    motorista: '',
+    tecnicos_provaveis: '',
+    ...o,
+  })
+  it('acha o técnico pelo nome curto, sem acento', () => {
+    expect(tecnicoPeloNome('fabio', tecnicos)?.numero).toBe(14)
+    expect(tecnicoPeloNome('', tecnicos)).toBeNull()
+  })
+  it('a ligação guardada vale mais que o nome (Lemos = Deivid Lemos)', () => {
+    expect(usuarioDoMotorista(m({ tecnicos_provaveis: 'Lemos' }), tecnicos, usuarios)?.id).toBe(
+      'u-deivid-lemos',
+    )
+  })
+  it('sem ligação: nome parecido; escolhido e já avisado vêm antes', () => {
+    expect(usuarioDoMotorista(m({ tecnicos_provaveis: 'Lantierre' }), tecnicos, usuarios)?.id).toBe(
+      'u-lantierre',
+    )
+    expect(
+      usuarioDoMotorista(
+        m({ motorista: 'Lantierre', motorista_usuario: 'u-ana' }),
+        tecnicos,
+        usuarios,
+      )?.id,
+    ).toBe('u-ana')
+    expect(
+      usuarioDoMotorista(
+        m({ avisado_para: 'u-lantierre', motorista_usuario: 'u-ana' }),
+        tecnicos,
+        usuarios,
+      )?.id,
+    ).toBe('u-lantierre')
+    expect(usuarioDoMotorista(m({ tecnicos_provaveis: 'Mattos' }), tecnicos, usuarios)).toBeNull()
   })
 })

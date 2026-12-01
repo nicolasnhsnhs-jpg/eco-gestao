@@ -254,6 +254,7 @@ export type Database = {
           criado_por: string | null
           nome: string
           numero: number
+          usuario_id: string | null
         }
         Insert: {
           ativo?: boolean
@@ -264,6 +265,7 @@ export type Database = {
           criado_por?: string | null
           nome: string
           numero: number
+          usuario_id?: string | null
         }
         Update: {
           ativo?: boolean
@@ -274,6 +276,7 @@ export type Database = {
           criado_por?: string | null
           nome?: string
           numero?: number
+          usuario_id?: string | null
         }
         Relationships: [
           {
@@ -3405,6 +3408,7 @@ export type Database = {
           limite_condutor: string | null
           local: string
           motorista: string
+          motorista_usuario: string | null
           observacao: string
           pontuacao: number | null
           saiu_em: string | null
@@ -3434,6 +3438,7 @@ export type Database = {
           limite_condutor?: string | null
           local?: string
           motorista?: string
+          motorista_usuario?: string | null
           observacao?: string
           pontuacao?: number | null
           saiu_em?: string | null
@@ -3463,6 +3468,7 @@ export type Database = {
           limite_condutor?: string | null
           local?: string
           motorista?: string
+          motorista_usuario?: string | null
           observacao?: string
           pontuacao?: number | null
           saiu_em?: string | null
@@ -7707,6 +7713,19 @@ export type Database = {
       multas_avisar_motorista: {
         Args: { p_multa: string; p_usuario: string }
         Returns: undefined
+      }
+      multas_ligar_tecnico: {
+        Args: { p_numero: number; p_usuario: string }
+        Returns: undefined
+      }
+      multas_tecnicos: {
+        Args: never
+        Returns: {
+          ativo: boolean
+          nome: string
+          numero: number
+          usuario_id: string
+        }[]
       }
       multas_segredo_confere: { Args: { p_segredo: string }; Returns: boolean }
       os_corrigir_descricao: {

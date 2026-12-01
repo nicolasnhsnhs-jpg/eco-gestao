@@ -24,6 +24,9 @@ import {
   renavamValido,
   situacaoDoPrazo,
   sugerirUsuario,
+  tecnicoPeloNome,
+  usuarioDoMotorista,
+  useTecnicosMultas,
   custoDaConsulta,
   PRECO_CONSULTA,
   useAnotarMulta,
@@ -637,56 +640,153 @@ function BarraSelecao({
 
 function EditarMotorista({ m, fechar }: { m: Multa; fechar: () => void }) {
   const salvar = useSalvarMotorista()
+  const tecnicos = useTecnicosMultas()
+  const usuarios = useUsuariosParaAvisar()
+  const listaTecnicos = useMemo(
+    () => (tecnicos.data ?? []).filter((t) => t.ativo || semAcentoIgual(t.nome, m.motorista)),
+    [tecnicos.data, m.motorista],
+  )
+  const listaUsuarios = useMemo(() => usuariosOrdenados(usuarios.data), [usuarios.data])
+
+  // Escolha: '' = o da agenda do dia; 't:9' = técnico Nº 9; 'outro' = nome escrito.
+  const inicial = (() => {
+    if (!m.motorista) return m.tecnicos_provaveis ? '' : 'outro'
+    const t = tecnicoPeloNome(m.motorista, tecnicos.data ?? [])
+    return t ? `t:${t.numero}` : 'outro'
+  })()
+  const [escolhaFeita, setEscolha] = useState<string | null>(null)
+  const escolha = escolhaFeita ?? (tecnicos.isSuccess ? inicial : '')
   const [nome, setNome] = useState(m.motorista || '')
+  const tecnico = escolha.startsWith('t:')
+    ? (listaTecnicos.find((t) => `t:${t.numero}` === escolha) ?? null)
+    : null
+  const nomeFinal = escolha === '' ? '' : tecnico ? tecnico.nome : nome.trim()
+
+  const sugerido =
+    (escolha === '' || escolhaFeita === null) && m.motorista_usuario
+      ? m.motorista_usuario
+      : (tecnico?.usuario_id ??
+        (escolha === ''
+          ? usuarioDoMotorista(
+              { ...m, motorista: '', avisado_para: null, motorista_usuario: null },
+              tecnicos.data ?? [],
+              listaUsuarios,
+            )?.id
+          : sugerirUsuario(nomeFinal, listaUsuarios)?.id) ??
+        '')
+  const [usuarioEscolhido, setUsuario] = useState<string | null>(null)
+  const usuario = usuarioEscolhido ?? sugerido
+  const tecnicoDaAgenda =
+    escolha === ''
+      ? tecnicoPeloNome(m.tecnicos_provaveis.split(',')[0] ?? '', tecnicos.data ?? [])
+      : null
+  const ligar = tecnico ?? tecnicoDaAgenda
+  const vaiLigar = !!(ligar && usuario && ligar.usuario_id !== usuario)
+
   return (
     <Modal aberto aoFechar={fechar} titulo="Motorista suposto">
       <form
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault()
-          salvar.mutate({ id: m.id, motorista: nome }, { onSuccess: fechar })
+          salvar.mutate(
+            { id: m.id, motorista: nomeFinal, usuario: usuario || null, tecnico: ligar },
+            { onSuccess: fechar },
+          )
         }}
       >
         <p className="text-sm text-texto-suave">
           {m.veiculo?.sigla ? `${m.veiculo.sigla} · ` : ''}
           {m.veiculo?.placa} · {formatarData(m.data_infracao)} {m.hora} · {m.descricao}
         </p>
-        <p className="text-sm">
-          {m.tecnicos_provaveis ? (
-            <>
-              Na agenda desse dia, com este veículo: <strong>{m.tecnicos_provaveis}</strong>.
-              Escreva outro nome se quem dirigia foi outra pessoa.
-            </>
-          ) : (
-            'Ninguém estava na agenda com este veículo nesse dia. Escreva quem provavelmente dirigia.'
-          )}
-        </p>
+        <Campo rotulo="Motorista" htmlFor="motorista-tecnico">
+          <Select
+            id="motorista-tecnico"
+            value={escolha}
+            onChange={(e) => {
+              setEscolha(e.target.value)
+              setUsuario(null)
+            }}
+          >
+            {m.tecnicos_provaveis && (
+              <option value="">O da agenda do dia ({m.tecnicos_provaveis})</option>
+            )}
+            {listaTecnicos.map((t) => (
+              <option key={t.numero} value={`t:${t.numero}`}>
+                Técnico nº {t.numero} · {t.nome}
+                {t.ativo ? '' : ' (inativo)'}
+              </option>
+            ))}
+            <option value="outro">Outra pessoa (escrever o nome)</option>
+          </Select>
+        </Campo>
+        {escolha === 'outro' && (
+          <Campo rotulo="Nome de quem dirigia" htmlFor="motorista">
+            <Input
+              id="motorista"
+              value={nome}
+              maxLength={120}
+              onChange={(e) => setNome(e.target.value)}
+              placeholder="Nome do motorista"
+              required
+            />
+          </Campo>
+        )}
         <Campo
-          rotulo="Motorista"
-          htmlFor="motorista"
+          rotulo="Usuário no app (recebe o aviso da multa)"
+          htmlFor="motorista-usuario"
           dica={
-            m.tecnicos_provaveis ? 'Deixe vazio para voltar a usar o da agenda do dia.' : undefined
+            vaiLigar && ligar
+              ? `Fica guardado: o técnico nº ${ligar.numero} · ${ligar.nome} passa a ser este usuário nas próximas multas.`
+              : undefined
           }
         >
-          <Input
-            id="motorista"
-            value={nome}
-            maxLength={120}
-            onChange={(e) => setNome(e.target.value)}
-            placeholder={m.tecnicos_provaveis || 'Nome do motorista'}
-          />
+          <Select
+            id="motorista-usuario"
+            value={usuario}
+            onChange={(e) => setUsuario(e.target.value)}
+          >
+            <option value="">Sem usuário no app</option>
+            {listaUsuarios.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.nome}
+                {u.papel !== 'operador' ? ` (${PAPEIS[u.papel] ?? u.papel})` : ''}
+              </option>
+            ))}
+          </Select>
         </Campo>
+        {(tecnicos.isError || usuarios.isError) && (
+          <Aviso tipo="erro">{mensagemDeErro(tecnicos.error ?? usuarios.error)}</Aviso>
+        )}
         {salvar.isError && <Aviso tipo="erro">{mensagemDeErro(salvar.error)}</Aviso>}
         <div className="flex justify-end gap-2">
           <Button variante="secundario" onClick={fechar}>
             Cancelar
           </Button>
-          <Button type="submit" disabled={salvar.isPending}>
+          <Button
+            type="submit"
+            disabled={salvar.isPending || (escolha === 'outro' && !nome.trim())}
+          >
             {salvar.isPending ? 'Salvando…' : 'Salvar'}
           </Button>
         </div>
       </form>
     </Modal>
+  )
+}
+
+const semAcentoIgual = (a: string, b: string) =>
+  !!a &&
+  !!b &&
+  a.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim() ===
+    b.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
+
+/** Operadores primeiro, depois os outros, em ordem alfabética. */
+function usuariosOrdenados<U extends { nome: string; papel: string }>(lista: U[] | undefined): U[] {
+  return [...(lista ?? [])].sort(
+    (a, b) =>
+      Number(b.papel === 'operador') - Number(a.papel === 'operador') ||
+      a.nome.localeCompare(b.nome, 'pt-BR'),
   )
 }
 
@@ -755,16 +855,10 @@ function AvisarMotorista({ m, fechar }: { m: Multa; fechar: () => void }) {
   const usuarios = useUsuariosParaAvisar()
   const avisar = useAvisarMotorista()
   const motorista = motoristaSuposto(m)
-  const lista = useMemo(
-    () =>
-      [...(usuarios.data ?? [])].sort(
-        (a, b) =>
-          Number(b.papel === 'operador') - Number(a.papel === 'operador') ||
-          a.nome.localeCompare(b.nome),
-      ),
-    [usuarios.data],
-  )
-  const sugerido = m.avisado_para ?? sugerirUsuario(motorista.nome, lista)?.id ?? ''
+  const tecnicos = useTecnicosMultas()
+  const lista = useMemo(() => usuariosOrdenados(usuarios.data), [usuarios.data])
+  const achado = usuarioDoMotorista(m, tecnicos.data ?? [], lista)
+  const sugerido = achado?.id ?? ''
   const [escolhido, setEscolhido] = useState<string | null>(null)
   const usuario = escolhido ?? sugerido
 
@@ -789,9 +883,10 @@ function AvisarMotorista({ m, fechar }: { m: Multa; fechar: () => void }) {
               Motorista suposto
               {motorista.origem === 'agenda' ? ' (agenda do dia)' : ''}:{' '}
               <strong>{motorista.nome}</strong>.
-              {!sugerirUsuario(motorista.nome, lista) &&
+              {!achado &&
                 usuarios.isSuccess &&
-                ' Não achei um usuário com esse nome. Escolha na lista.'}
+                tecnicos.isSuccess &&
+                ' Não achei o usuário do app dele. Escolha na lista (fica guardado em "Trocar motorista").'}
             </>
           )}
         </p>
