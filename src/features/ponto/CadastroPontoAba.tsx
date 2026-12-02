@@ -1,4 +1,4 @@
-import { Crosshair, Pencil, ScanFace, Smartphone, Trash2 } from 'lucide-react'
+import { Crosshair, MapPin, Pencil, ScanFace, Search, Smartphone, Trash2 } from 'lucide-react'
 import { useRef, useState } from 'react'
 
 import { Aviso } from '@/components/ui/Aviso'
@@ -31,6 +31,7 @@ import {
   type LocalPonto,
 } from './api'
 import { Camera, type CameraRef } from './Camera'
+import { buscarEndereco, lerCoordenadas, type ResultadoEndereco } from './enderecoLocal'
 import { TermoRosto } from './PontoPage'
 import { hhmm, minutosDe } from './regras'
 
@@ -472,7 +473,44 @@ function EditarLocal({
   })
   const [pegando, setPegando] = useState(false)
   const [aviso, setAviso] = useState<string | null>(null)
+  const [endereco, setEndereco] = useState('')
+  const [buscando, setBuscando] = useState(false)
+  const [achados, setAchados] = useState<ResultadoEndereco[] | null>(null)
   const mudar = (p: Partial<typeof l>) => setL((v) => ({ ...v, ...p }))
+  const lat = Number(l.latitude.replace(',', '.'))
+  const lon = Number(l.longitude.replace(',', '.'))
+  const temPosicao = l.latitude.trim() !== '' && l.longitude.trim() !== '' && !isNaN(lat + lon)
+
+  async function buscar() {
+    if (endereco.trim().length < 5) return
+    // Coordenadas ou link do Google Maps colados no campo: usa direto.
+    const colado = lerCoordenadas(endereco)
+    if (colado) {
+      mudar({ latitude: colado.latitude.toFixed(6), longitude: colado.longitude.toFixed(6) })
+      setAchados(null)
+      return setAviso('Coordenadas preenchidas. Confira em "Ver no mapa".')
+    }
+    setBuscando(true)
+    setAviso(null)
+    try {
+      const lista = await buscarEndereco(endereco)
+      setAchados(lista)
+      if (lista.length === 0)
+        setAviso(
+          'Não achei esse endereço. Tente só rua, número e cidade, ou cole as coordenadas do Google Maps.',
+        )
+    } catch (e) {
+      setAviso(mensagemDeErro(e))
+    } finally {
+      setBuscando(false)
+    }
+  }
+
+  function escolher(r: ResultadoEndereco) {
+    mudar({ latitude: r.latitude.toFixed(6), longitude: r.longitude.toFixed(6) })
+    setAchados(null)
+    setAviso('Local escolhido. Confira em "Ver no mapa" se o ponto caiu em cima da empresa.')
+  }
 
   return (
     <Modal aberto aoFechar={aoFechar} titulo={inicial.id ? 'Editar local' : 'Novo local'}>
@@ -497,6 +535,46 @@ function EditarLocal({
         <Campo rotulo="Nome" obrigatorio>
           <Input value={l.nome} onChange={(e) => mudar({ nome: e.target.value })} required />
         </Campo>
+        <Campo
+          rotulo="Endereço da empresa"
+          dica="Rua, número e cidade. Ou cole as coordenadas do Google Maps (botão direito no prédio → clicar nos números) ou o link."
+        >
+          <div className="flex gap-2">
+            <Input
+              value={endereco}
+              onChange={(e) => setEndereco(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  void buscar()
+                }
+              }}
+              placeholder="Rua Exemplo, 100, Canoas RS"
+            />
+            <Button
+              variante="secundario"
+              disabled={buscando || endereco.trim().length < 5}
+              onClick={() => void buscar()}
+            >
+              <Search className="size-4" aria-hidden /> {buscando ? 'Buscando…' : 'Buscar'}
+            </Button>
+          </div>
+        </Campo>
+        {achados && achados.length > 0 && (
+          <ul className="flex flex-col gap-1 rounded-xl border border-borda p-1">
+            {achados.map((r) => (
+              <li key={`${r.latitude},${r.longitude}`}>
+                <button
+                  type="button"
+                  onClick={() => escolher(r)}
+                  className="w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-lima-claro"
+                >
+                  {r.nome}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         <Button
           variante="secundario"
           disabled={pegando}
@@ -506,6 +584,7 @@ function EditarLocal({
             setPegando(false)
             if (!p) return setAviso('Não consegui pegar a localização. Permita o GPS no navegador.')
             mudar({ latitude: p.latitude.toFixed(6), longitude: p.longitude.toFixed(6) })
+            setAchados(null)
             setAviso(
               `Localização pega com precisão de ${p.precisao} m. Faça isto dentro da empresa.`,
             )
@@ -531,6 +610,16 @@ function EditarLocal({
             />
           </Campo>
         </div>
+        {temPosicao && (
+          <a
+            href={`https://www.google.com/maps?q=${lat},${lon}`}
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center gap-1 text-sm font-semibold text-verde-escuro underline"
+          >
+            <MapPin className="size-4" aria-hidden /> Ver no mapa
+          </a>
+        )}
         <Campo rotulo="Raio (metros)" dica="Entre 100 e 150 m cobre o pátio e a margem do GPS.">
           <Input
             type="number"
