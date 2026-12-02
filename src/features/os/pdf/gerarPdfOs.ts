@@ -101,8 +101,25 @@ function documento(valor: string | null | undefined) {
 }
 
 /** Converte qualquer imagem (inclusive WebP) em JPEG, que o PDF aceita. */
+async function abrirImagem(blob: Blob): Promise<CanvasImageSource & { width: number; height: number }> {
+  try {
+    return await createImageBitmap(blob)
+  } catch {
+    // Alguns navegadores abrem pelo <img> o que o createImageBitmap recusa.
+    const url = URL.createObjectURL(blob)
+    try {
+      const img = new Image()
+      img.src = url
+      await img.decode()
+      return img
+    } finally {
+      URL.revokeObjectURL(url)
+    }
+  }
+}
+
 async function paraJpeg(blob: Blob, larguraMaxima = 1200) {
-  const bitmap = await createImageBitmap(blob)
+  const bitmap = await abrirImagem(blob)
   const escala = Math.min(1, larguraMaxima / bitmap.width)
   const canvas = document.createElement('canvas')
   canvas.width = Math.round(bitmap.width * escala)
@@ -127,7 +144,13 @@ async function baixarImagens(arquivos: Arquivo[]) {
   for (const [i, link] of data.entries()) {
     if (!link.signedUrl) continue
     const resposta = await fetch(link.signedUrl)
-    if (resposta.ok) imagens.set(arquivos[i].id, await paraJpeg(await resposta.blob()))
+    if (!resposta.ok) continue
+    try {
+      imagens.set(arquivos[i].id, await paraJpeg(await resposta.blob()))
+    } catch (erro) {
+      // Foto que o navegador não abre (ex.: HEIC do iPhone no Chrome) fica de fora em vez de travar o PDF.
+      console.warn('Imagem ignorada no PDF da OS:', arquivos[i].nome_original ?? arquivos[i].id, erro)
+    }
   }
   return imagens
 }
