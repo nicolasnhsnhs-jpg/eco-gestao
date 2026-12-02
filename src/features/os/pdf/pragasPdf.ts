@@ -445,6 +445,14 @@ export function totalCapturas(armadilhas: PontoOs[]) {
   }))
 }
 
+/** Teve captura: alguma quantidade lançada ou o refil foi trocado (refil só é trocado com insetos). */
+function temCaptura(a: PontoOs) {
+  return (
+    a.refil === 'T' ||
+    Object.values((a.capturas ?? {}) as Record<string, number>).some((n) => Number(n) > 0)
+  )
+}
+
 /** Pizza e tabela do geral de insetos capturados nas armadilhas luminosas. */
 function pizzaInsetos(w: EscritorPdf, fonte: PDFFont, todas: PontoOs[]) {
   // A que não estava no local não entra na conta.
@@ -455,13 +463,20 @@ function pizzaInsetos(w: EscritorPdf, fonte: PDFFont, todas: PontoOs[]) {
     cor: CORES_INSETOS[codigo],
   }))
   const total = fatias.reduce((soma, f) => soma + f.n, 0)
+  // Refil trocado = houve captura, mesmo que o técnico tenha deixado a quantidade em 0.
+  const comCaptura = armadilhas.filter((a) => temCaptura(a)).length
   if (total === 0) {
-    w.campo('Capturas', `Nenhum inseto capturado nas ${armadilhas.length} armadilhas.`)
+    const n = armadilhas.length
+    w.campo(
+      'Capturas',
+      comCaptura === 0
+        ? `Nenhum inseto capturado nas ${n} armadilhas.`
+        : comCaptura === n
+          ? `Houve captura de insetos ${n === 1 ? 'na armadilha' : `nas ${n} armadilhas`} (refil trocado).`
+          : `Houve captura de insetos em ${comCaptura} de ${n} armadilhas (refil trocado).`,
+    )
     return
   }
-  const comCaptura = armadilhas.filter((a) =>
-    Object.values((a.capturas ?? {}) as Record<string, number>).some((n) => n > 0),
-  ).length
   desenharPizza(
     w,
     fonte,
@@ -544,7 +559,7 @@ export function escreverPragas(
             `Situação ${a.situacao_armadilha ?? '—'}`,
             `Lâmpadas trocadas: ${a.lampadas_trocadas == null ? '—' : a.lampadas_trocadas ? 'sim' : 'não'}`,
             `Última troca de lâmpada: ${a.ultima_troca_lampada ? formatarData(a.ultima_troca_lampada) : '—'}`,
-            `Capturas: ${capturas || 'nenhuma'}`,
+            `Capturas: ${capturas || (a.refil === 'T' ? 'houve captura (refil trocado)' : 'nenhuma')}`,
             ...(a.observacao_fixa?.trim() ? [`Obs.: ${a.observacao_fixa.trim()}`] : []),
           ],
         }
