@@ -21,6 +21,7 @@ import {
   useMeuPonto,
   usePedirAjuste,
   usePessoasDoPonto,
+  usePontoAtivo,
   useQuantasHoje,
   ultimaBatidaHoje,
   type Marcacao,
@@ -40,20 +41,45 @@ const hora = (momento: string) =>
 export function PontoPage() {
   const perfil = usePerfil()
   const eu = useMeuPonto()
+  const ativo = usePontoAtivo()
 
   // Já começa a baixar o reconhecimento do rosto enquanto a pessoa se ajeita.
   useEffect(() => {
     void carregarRosto().catch(() => {})
   }, [])
 
-  if (eu.isPending) return <Carregando />
+  if (eu.isPending || ativo.isPending) return <Carregando />
   if (eu.isError) return <Aviso tipo="erro">{mensagemDeErro(eu.error)}</Aviso>
+  if (ativo.isError) return <Aviso tipo="erro">{mensagemDeErro(ativo.error)}</Aviso>
 
   const gestao = gerePonto(perfil) && (
     <Link to="/ponto/gestao" className="text-sm font-semibold text-verde-escuro underline">
       Gestão do ponto
     </Link>
   )
+
+  // Ainda não está valendo: o funcionário não bate; a gestão entra para cadastrar e ativar.
+  if (!ativo.data) {
+    if (!gerePonto(perfil)) {
+      return (
+        <>
+          <PageHeader titulo="Ponto" />
+          <Card className="py-10 text-center text-texto-suave">
+            O controle de ponto ainda não começou a valer.
+          </Card>
+        </>
+      )
+    }
+    return (
+      <>
+        <PageHeader titulo="Ponto" acoes={gestao} />
+        <Aviso tipo="info">
+          O ponto está desativado: ninguém consegue bater ainda. Quando começar a valer, ative em
+          Gestão do ponto.
+        </Aviso>
+      </>
+    )
+  }
 
   if (eu.data.aparelho) return <ModoAparelho />
 

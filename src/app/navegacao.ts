@@ -47,10 +47,12 @@ export type ItemMenu = {
   crm?: boolean
   /** Só aparece na unidade com a aba Multas, para o Administrador e o ADM principal. */
   multas?: boolean
+  /** Some quando o ponto ainda não está valendo (opção ponto === false). */
+  ponto?: boolean
 }
 
 /** O que, além do perfil, muda o menu de uma pessoa. */
-export type OpcoesMenu = { crm?: boolean; multas?: boolean }
+export type OpcoesMenu = { crm?: boolean; multas?: boolean; ponto?: boolean }
 
 type NomeGrupo = 'administrativo' | 'propostas'
 
@@ -212,6 +214,7 @@ export const MENU: readonly ItemMenu[] = [
     caminho: '/ponto',
     icone: Fingerprint,
     papeis: TODOS,
+    ponto: true,
   },
   { rotulo: 'Minhas comissões', caminho: '/comissoes', icone: HandCoins, papeis: ['vendedor'] },
   { rotulo: 'Avisos', caminho: '/avisos', icone: Bell, papeis: TODOS, barraInferior: TODOS },
@@ -222,7 +225,10 @@ export const MENU: readonly ItemMenu[] = [
 export function menuDoPapel(papel: Papel, opcoes: OpcoesMenu = {}): ItemMenu[] {
   return MENU.filter(
     (item) =>
-      item.papeis.includes(papel) && (!item.crm || opcoes.crm) && (!item.multas || opcoes.multas),
+      item.papeis.includes(papel) &&
+      (!item.crm || opcoes.crm) &&
+      (!item.multas || opcoes.multas) &&
+      (!item.ponto || opcoes.ponto !== false),
   )
 }
 

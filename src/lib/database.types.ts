@@ -8234,6 +8234,7 @@ export type Database = {
         Args: { permissao: string; qual: string; valores: Json }
         Returns: undefined
       }
+      ponto_ativo: { Args: never; Returns: boolean }
       ponto_apagar_rosto: { Args: { p_perfil: string }; Returns: undefined }
       ponto_bater: {
         Args: {
@@ -8297,6 +8298,7 @@ export type Database = {
           tem_rosto: boolean
         }[]
       }
+      ponto_definir_ativo: { Args: { p_ativo: boolean }; Returns: boolean }
       ponto_quantas_hoje: { Args: { p_perfil?: string }; Returns: number }
       ponto_rostos_situacao: {
         Args: Record<PropertyKey, never>

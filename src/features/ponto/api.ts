@@ -22,6 +22,32 @@ export type PessoaPonto = { id: string; nome: string; papel: string; ativo: bool
 const CHAVE = ['ponto'] as const
 
 // ---------------------------------------------------------------------------
+// Ponto valendo ou não (a gestão ativa quando começar a valer)
+// ---------------------------------------------------------------------------
+export function usePontoAtivo() {
+  return useQuery({
+    queryKey: [...CHAVE, 'ativo'],
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('ponto_ativo')
+      if (error) throw error
+      return !!data
+    },
+  })
+}
+
+export function useDefinirPontoAtivo() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (ativo: boolean) => {
+      const { error } = await supabase.rpc('ponto_definir_ativo', { p_ativo: ativo })
+      if (error) throw error
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: [...CHAVE, 'ativo'] }),
+  })
+}
+
+// ---------------------------------------------------------------------------
 // Localização
 // ---------------------------------------------------------------------------
 export type Posicao = { latitude: number; longitude: number; precisao: number }

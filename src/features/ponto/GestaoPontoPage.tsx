@@ -1,4 +1,4 @@
-import { Check, FileDown, Image as IconeFoto, Plus, TriangleAlert, X } from 'lucide-react'
+import { Check, FileDown, Image as IconeFoto, Plus, Power, TriangleAlert, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 
@@ -21,10 +21,12 @@ import {
   useConferencias,
   useConferir,
   useDecidirAjuste,
+  useDefinirPontoAtivo,
   useFeriados,
   useFuncionariosPonto,
   usePedirAjuste,
   usePessoasAtivas,
+  usePontoAtivo,
   useUrlFoto,
   type Marcacao,
 } from './api'
@@ -78,6 +80,7 @@ export function GestaoPontoPage() {
           </Link>
         }
       />
+      <AtivarPonto />
       <nav className="mb-6 flex gap-1 overflow-x-auto rounded-xl border border-borda bg-white p-1">
         {ABAS.map((a) => (
           <button
@@ -103,6 +106,73 @@ export function GestaoPontoPage() {
       {aba === 'pedidos' && <PedidosAba />}
       {aba === 'cadastro' && <CadastroPontoAba />}
     </>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Ativar / desativar a operação do ponto
+// ---------------------------------------------------------------------------
+function AtivarPonto() {
+  const ativo = usePontoAtivo()
+  const definir = useDefinirPontoAtivo()
+  const [confirmar, setConfirmar] = useState(false)
+
+  if (ativo.isPending) return null
+  if (ativo.isError) return <Aviso tipo="erro">{mensagemDeErro(ativo.error)}</Aviso>
+  const valendo = ativo.data
+
+  return (
+    <Card
+      className={cn(
+        'mb-6 flex flex-wrap items-center gap-3',
+        valendo ? 'border-verde bg-lima-claro' : 'border-yellow-500 bg-yellow-50',
+      )}
+    >
+      <Power
+        className={cn('size-6 shrink-0', valendo ? 'text-verde-escuro' : 'text-yellow-700')}
+        aria-hidden
+      />
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold">
+          {valendo ? 'Ponto ativado: está valendo' : 'Ponto desativado: ainda não está valendo'}
+        </p>
+        <p className="text-sm text-texto-suave">
+          {valendo
+            ? 'Os funcionários veem o menu Ponto, recebem o aviso de bater e as batidas contam.'
+            : 'Ninguém consegue bater e o menu Ponto não aparece para os funcionários. Dá para deixar o cadastro, os horários e o local prontos.'}
+        </p>
+        {definir.isError && <Aviso tipo="erro">{mensagemDeErro(definir.error)}</Aviso>}
+      </div>
+      <Button
+        variante={valendo ? 'secundario' : 'primario'}
+        disabled={definir.isPending}
+        onClick={() => setConfirmar(true)}
+      >
+        {valendo ? 'Desativar o ponto' : 'Ativar operação do ponto'}
+      </Button>
+      <Modal
+        aberto={confirmar}
+        titulo={valendo ? 'Desativar o ponto?' : 'Ativar a operação do ponto?'}
+        aoFechar={() => setConfirmar(false)}
+      >
+        <p className="mb-4">
+          {valendo
+            ? 'Os funcionários deixam de conseguir bater o ponto e o menu Ponto some para eles. As batidas já feitas continuam guardadas.'
+            : 'A partir de agora o ponto passa a valer: os funcionários veem o menu Ponto, recebem o aviso "Hora de bater o ponto" e cada batida fica gravada para sempre (não pode ser apagada).'}
+        </p>
+        <div className="flex justify-end gap-2">
+          <Button variante="secundario" onClick={() => setConfirmar(false)}>
+            Cancelar
+          </Button>
+          <Button
+            disabled={definir.isPending}
+            onClick={() => definir.mutate(!valendo, { onSuccess: () => setConfirmar(false) })}
+          >
+            {valendo ? 'Desativar' : 'Ativar'}
+          </Button>
+        </div>
+      </Modal>
+    </Card>
   )
 }
 

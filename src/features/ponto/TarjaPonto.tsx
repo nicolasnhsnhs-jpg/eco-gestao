@@ -4,7 +4,7 @@ import { Link, useLocation } from 'react-router'
 
 import { hojeISO } from '@/lib/datas'
 
-import { useFeriados, useMeuPonto, useQuantasHoje } from './api'
+import { useFeriados, useMeuPonto, usePontoAtivo, useQuantasHoje } from './api'
 import { avisoDeBatida, minutosLocais } from './regras'
 
 /**
@@ -14,7 +14,8 @@ import { avisoDeBatida, minutosLocais } from './regras'
 export function TarjaPonto() {
   const { pathname } = useLocation()
   const eu = useMeuPonto()
-  const cadastrado = !!eu.data?.cadastro?.ativo && !eu.data.aparelho
+  const ativo = usePontoAtivo().data === true
+  const cadastrado = ativo && !!eu.data?.cadastro?.ativo && !eu.data.aparelho
   const quantas = useQuantasHoje(cadastrado ? null : '')
   const hoje = hojeISO()
   const feriados = useFeriados(hoje, hoje)

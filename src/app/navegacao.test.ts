@@ -83,6 +83,10 @@ describe('menuDoPapel', () => {
   it('operador tem as OS dele (no início), a agenda do dia (só olha) e os avisos', () => {
     expect(caminhos('operador')).toEqual(['/', '/agenda-do-dia', '/pendencias', '/ponto', '/avisos'])
   })
+
+  it('o menu Ponto some enquanto o ponto não está valendo', () => {
+    expect(menuDoPapel('operador', { ponto: false }).map((i) => i.caminho)).not.toContain('/ponto')
+  })
 })
 
 describe('entradasDoPapel', () => {
