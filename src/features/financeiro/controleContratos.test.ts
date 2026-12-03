@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   boletoDaLinha,
+  controleParaExcel,
   formatarDocumento,
   impostosDaNota,
   linhasDoControle,
@@ -177,5 +178,87 @@ describe('linhasDoControle', () => {
       [],
     )
     expect(l).toMatchObject({ nfe: 'Rascunho', pendente: true })
+  })
+})
+
+describe('líquido previsto do contrato ainda sem nota', () => {
+  const regra = {
+    contrato_id: 'k1',
+    desde: '2027-01-01',
+    iss_retido: false,
+    aliquota_iss: null,
+    aliquota_csll: 1,
+    aliquota_irrf: 0,
+    aliquota_inss: 0,
+  }
+  const dezembro = nota({})
+
+  it('janeiro/2027: a regra da planilha (4,65% vira 1% de CSLL)', () => {
+    const [l] = linhasDoControle([contrato({})], [], [], [], {
+      regras: [regra],
+      anteriores: [dezembro],
+      competencia: '2027-01-01',
+    })
+    expect(l.liquido).toBe(524.7)
+    expect(l.impostos).toBe('(1%)')
+    expect(l.previsto).toBe(true)
+    expect(l.nfe).toBe('')
+  })
+
+  it('fevereiro: copia a nota de janeiro com o valor do contrato', () => {
+    const janeiro = nota({
+      tp_ret_piscofins: 8,
+      valor_pis: 3.45,
+      valor_cofins: 15.9,
+      valor_csll: 5.3,
+    })
+    const [l] = linhasDoControle([contrato({ valor_mensal: 600 })], [], [], [], {
+      regras: [regra],
+      anteriores: [janeiro],
+      competencia: '2027-02-01',
+    })
+    expect(l.liquido).toBe(594)
+  })
+
+  it('INSS, ISS e IR pela regra', () => {
+    const [l] = linhasDoControle([contrato({ valor_mensal: 760 })], [], [], [], {
+      regras: [{ ...regra, aliquota_inss: 11, iss_retido: true, aliquota_iss: 5 }],
+      anteriores: [],
+      competencia: '2027-01-01',
+    })
+    expect(l.liquido).toBe(630.8)
+  })
+
+  it('sem regra nem nota anterior: sem líquido', () => {
+    const [l] = linhasDoControle([contrato({})], [], [], [], {
+      regras: [],
+      anteriores: [],
+      competencia: '2027-01-01',
+    })
+    expect(l.liquido).toBeNull()
+    expect(l.previsto).toBe(false)
+  })
+
+  it('Excel com as colunas da planilha e o total', () => {
+    const linhas = linhasDoControle([contrato({})], [], [], [], {
+      regras: [regra],
+      anteriores: [],
+      competencia: '2027-01-01',
+    })
+    const x = controleParaExcel('2027-01', linhas)
+    expect(x.linhas[0].map((c) => (c as { valor: string }).valor)).toEqual([
+      'N°',
+      'CNPJ',
+      'Cliente',
+      'N° Boleto',
+      'N° Nfe',
+      'Serviços',
+      'Vcto',
+      'Valor Bruto',
+      'Líquido Nfe',
+      'MÊS REFERÊNCIA: JANEIRO/2027',
+    ])
+    expect(x.linhas[1][2]).toBe('AÇÃO SOCIAL SANTA ISABEL (1%)')
+    expect(x.linhas[1][8]).toEqual({ tipo: 'reais', valor: 524.7 })
   })
 })

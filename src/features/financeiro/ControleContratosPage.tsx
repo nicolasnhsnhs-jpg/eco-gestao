@@ -1,4 +1,4 @@
-import { FileDown, Pencil } from 'lucide-react'
+import { FileDown, FileSpreadsheet, Pencil } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 
@@ -12,9 +12,15 @@ import { hojeISO, mesDe } from '@/lib/datas'
 import { formatarReais } from '@/lib/dinheiro'
 import { mensagemDeErro } from '@/lib/erros'
 import { cn } from '@/lib/utils'
+import { gerarXlsx, TIPO_XLSX } from '@/lib/xlsx'
 
 import { AlternarPlanilha } from './AlternarPlanilha'
-import { nomeDoMes, totaisDoControle, type LinhaControle } from './controleContratos'
+import {
+  controleParaExcel,
+  nomeDoMes,
+  totaisDoControle,
+  type LinhaControle,
+} from './controleContratos'
 import { useAnotarControle, useControleContratos } from './controleContratosApi'
 import { formatarValorPlanilha as v } from './planilhaFaturamento'
 
@@ -81,6 +87,17 @@ export function ControleContratosPage() {
     }
   }
 
+  /** Excel nas colunas da planilha do financeiro (o que está na tela: filtro e busca). */
+  function baixarExcel() {
+    const bytes = gerarXlsx(controleParaExcel(mes, linhas))
+    const link = URL.createObjectURL(new Blob([bytes as BlobPart], { type: TIPO_XLSX }))
+    const a = document.createElement('a')
+    a.href = link
+    a.download = `Controle de contratos - ${nomeDoMes(mes).replace('/', '-')}.xlsx`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(link), 60_000)
+  }
+
   function conferir(l: LinhaControle, conferido: boolean) {
     if (!l.contratoId) return
     setErro(null)
@@ -95,14 +112,24 @@ export function ControleContratosPage() {
       <AlternarPlanilha />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Controle de contratos</h1>
-        <Button
-          variante="secundario"
-          onClick={salvarPdf}
-          disabled={gerando || !controle.isSuccess || linhas.length === 0}
-        >
-          <FileDown className="size-4" aria-hidden />
-          {gerando ? 'Gerando PDF…' : 'Salvar PDF'}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variante="secundario"
+            onClick={baixarExcel}
+            disabled={!controle.isSuccess || linhas.length === 0}
+          >
+            <FileSpreadsheet className="size-4" aria-hidden />
+            Baixar Excel
+          </Button>
+          <Button
+            variante="secundario"
+            onClick={salvarPdf}
+            disabled={gerando || !controle.isSuccess || linhas.length === 0}
+          >
+            <FileDown className="size-4" aria-hidden />
+            {gerando ? 'Gerando PDF…' : 'Salvar PDF'}
+          </Button>
+        </div>
       </div>
 
       <Card className="mb-4 flex flex-wrap items-end gap-3 p-4">
@@ -160,9 +187,7 @@ export function ControleContratosPage() {
             <Card className="p-4">
               <p className="text-sm font-semibold text-texto-suave">Valor bruto</p>
               <p className="text-2xl font-bold">{formatarReais(t.bruto)}</p>
-              <p className="text-sm text-texto-suave">
-                Líquido das notas: {formatarReais(t.liquido)}
-              </p>
+              <p className="text-sm text-texto-suave">Líquido: {formatarReais(t.liquido)}</p>
             </Card>
           </div>
 
@@ -227,7 +252,7 @@ export function ControleContratosPage() {
                           >
                             {l.nfe || '—'}
                           </Link>
-                        ) : (
+                        ) : l.previsto ? null : (
                           <span className="font-semibold text-alerta">Sem nota</span>
                         )}
                       </td>

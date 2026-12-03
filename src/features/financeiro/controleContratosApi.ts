@@ -9,6 +9,7 @@ import {
   type ContratoDoControle,
   type LinhaControle,
   type NotaDoControle,
+  type RegraRetencao,
 } from './controleContratos'
 
 const CLIENTE = 'cliente:clientes(id, nome, nome_fantasia, cpf_cnpj)'
@@ -36,16 +37,9 @@ export function useControleContratos(mes: string) {
     placeholderData: keepPreviousData,
     queryFn: async (): Promise<LinhaControle[]> => {
       const competencia = `${mes}-01`
-      const [contratos, notas, anotacoes, doMes] = await Promise.all([
-        todas<ContratoDoControle>((de, ate) =>
-          supabase
-            .from('contratos')
-            .select(
-              `id, descricao, valor_mensal, status, dia_vencimento, dia_util_cobranca, forma_pagamento, ${CLIENTE}`,
-            )
-            .order('id')
-            .range(de, ate),
-        ),
+      const [ano, m] = mes.split('-').map(Number)
+      const anterior = m === 1 ? `${ano - 1}-12-01` : `${ano}-${String(m - 1).padStart(2, '0')}-01`
+      const notasDoMes = (comp: string) =>
         todas<NotaDoControle>((de, ate) =>
           supabase
             .from('notas_fiscais')
@@ -56,11 +50,22 @@ export function useControleContratos(mes: string) {
                lancamento:lancamentos(antecipacao:antecipacoes(instituicao, desfeita))`,
             )
             .eq('tipo', 'contrato')
-            .eq('competencia', competencia)
+            .eq('competencia', comp)
             .neq('status', 'cancelada')
             .order('id')
             .range(de, ate),
+        )
+      const [contratos, notas, anotacoes, doMes, anteriores, regras] = await Promise.all([
+        todas<ContratoDoControle>((de, ate) =>
+          supabase
+            .from('contratos')
+            .select(
+              `id, descricao, valor_mensal, status, dia_vencimento, dia_util_cobranca, forma_pagamento, ${CLIENTE}`,
+            )
+            .order('id')
+            .range(de, ate),
         ),
+        notasDoMes(competencia),
         todas<AnotacaoContrato>((de, ate) =>
           supabase
             .from('controle_contratos')
@@ -76,8 +81,23 @@ export function useControleContratos(mes: string) {
             .order('contrato_id')
             .range(de, ate),
         ),
+        notasDoMes(anterior),
+        todas<RegraRetencao>((de, ate) =>
+          supabase
+            .from('retencoes_contrato')
+            .select(
+              'contrato_id, desde, iss_retido, aliquota_iss, aliquota_csll, aliquota_irrf, aliquota_inss',
+            )
+            .lte('desde', competencia)
+            .order('contrato_id')
+            .range(de, ate),
+        ),
       ])
-      return linhasDoControle(contratos, notas, anotacoes, doMes)
+      return linhasDoControle(contratos, notas, anotacoes, doMes, {
+        regras,
+        anteriores,
+        competencia,
+      })
     },
   })
 }

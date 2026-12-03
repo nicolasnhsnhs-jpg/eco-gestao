@@ -1,3 +1,5 @@
+import type { Celula, PlanilhaXlsx } from '@/lib/xlsx'
+
 import { retencoes } from './notas'
 import { siglasDoServico } from './planilhaFaturamento'
 
@@ -53,6 +55,30 @@ export type NotaDoControle = {
   lancamento: { antecipacao: { instituicao: string; desfeita: boolean } | null } | null
 }
 
+/** Retenções do contrato a partir de um mês (tabela retencoes_contrato, reforma de 2027). */
+export type RegraRetencao = {
+  contrato_id: string
+  desde: string
+  iss_retido: boolean
+  aliquota_iss: number | null
+  aliquota_csll: number
+  aliquota_irrf: number
+  aliquota_inss: number
+}
+
+/**
+ * Para o contrato que ainda não tem nota no mês: a regra de retenção dele e a nota do
+ * mês anterior, para mostrar o líquido previsto (como o financeiro preenche a planilha
+ * do mês seguinte antes de emitir).
+ */
+export type Previsao = {
+  regras: readonly RegraRetencao[]
+  /** Notas emitidas do mês anterior. */
+  anteriores: readonly NotaDoControle[]
+  /** Competência do mês ("2027-01-01"). */
+  competencia: string
+}
+
 export type AnotacaoContrato = { contrato_id: string; observacoes: string; aditivos: string }
 export type AnotacaoMes = { contrato_id: string; anotacao: string; conferido: boolean }
 
@@ -70,6 +96,8 @@ export type LinhaControle = {
   nfe: string
   /** Sem nota emitida no mês (rascunho ou nenhuma). */
   pendente: boolean
+  /** Sem nota ainda: o líquido é o previsto pela regra/nota anterior. */
+  previsto: boolean
   servicos: string
   vencimento: string
   bruto: number
@@ -119,6 +147,72 @@ export function liquidoDaNota(n: NotaDoControle): number {
   return Math.round((Number(n.valor_servico) - total) * 100) / 100
 }
 
+const porAliquota = (base: number, aliquota: number | null | undefined) =>
+  aliquota ? Math.round(base * Number(aliquota)) / 100 : null
+
+/**
+ * A nota que o contrato teria no mês, para prever retenções e líquido: pela regra de
+ * retenção (quando começa a valer depois da nota anterior) ou pela nota do mês
+ * anterior, refeita com o valor do contrato. Sem nenhuma das duas: null.
+ */
+export function notaPrevista(
+  k: ContratoDoControle,
+  previsao: Previsao | undefined,
+): NotaDoControle | null {
+  if (!previsao) return null
+  const bruto = Number(k.valor_mensal)
+  const anterior = previsao.anteriores.find((n) => n.contrato_id === k.id && n.status === 'emitida')
+  const regra = previsao.regras.find(
+    (r) => r.contrato_id === k.id && r.desde <= previsao.competencia,
+  )
+  const base = {
+    id: k.id,
+    numero: null,
+    status: 'rascunho' as const,
+    contrato_id: k.id,
+    descricao: k.descricao,
+    valor_servico: bruto,
+    vencimento: null,
+    forma_pagamento: k.forma_pagamento,
+    boleto_nosso_numero: null,
+    cliente: k.cliente,
+    lancamento: null,
+  }
+  // A regra vale quando a nota anterior é de antes dela (o mês da virada).
+  const anteriorEDeAntes = !anterior || previsao.competencia <= (regra?.desde ?? '')
+  if (regra && anteriorEDeAntes) {
+    const csll = Number(regra.aliquota_csll)
+    return {
+      ...base,
+      iss_retido: regra.iss_retido,
+      aliquota_iss: regra.aliquota_iss,
+      pis_cofins_retidos: csll > 0,
+      tp_ret_piscofins: csll > 0 ? 8 : 2,
+      valor_pis: null,
+      valor_cofins: null,
+      valor_csll: porAliquota(bruto, csll),
+      valor_irrf: porAliquota(bruto, regra.aliquota_irrf),
+      valor_inss: porAliquota(bruto, regra.aliquota_inss),
+    }
+  }
+  if (!anterior) return null
+  const antes = Number(anterior.valor_servico)
+  const escala = (x: number | null) =>
+    x == null || !(antes > 0) ? x : Math.round((Number(x) * bruto * 100) / antes) / 100
+  return {
+    ...base,
+    iss_retido: anterior.iss_retido,
+    aliquota_iss: anterior.aliquota_iss,
+    pis_cofins_retidos: anterior.pis_cofins_retidos,
+    tp_ret_piscofins: anterior.tp_ret_piscofins,
+    valor_pis: escala(anterior.valor_pis),
+    valor_cofins: escala(anterior.valor_cofins),
+    valor_csll: escala(anterior.valor_csll),
+    valor_irrf: escala(anterior.valor_irrf),
+    valor_inss: escala(anterior.valor_inss),
+  }
+}
+
 /** Coluna "N° Boleto": o nosso número, ou como se cobra quando não é boleto. */
 export function boletoDaLinha(
   forma: string | null,
@@ -154,6 +248,7 @@ export function linhasDoControle(
   notas: readonly NotaDoControle[],
   anotacoes: readonly AnotacaoContrato[],
   doMes: readonly AnotacaoMes[],
+  previsao?: Previsao,
 ): LinhaControle[] {
   const porContrato = new Map(contratos.map((k) => [k.id, k]))
   const anotacao = new Map(anotacoes.map((a) => [a.contrato_id, a]))
@@ -190,6 +285,7 @@ export function linhasDoControle(
       boleto: boletoDaLinha(n.forma_pagamento, n.boleto_nosso_numero, antecipacao),
       nfe: n.status === 'emitida' ? (n.numero ?? '') : 'Rascunho',
       pendente: n.status !== 'emitida',
+      previsto: false,
       servicos: siglasDoServico(n.descricao),
       vencimento: vencimentoDaLinha(n.vencimento, k),
       bruto: Number(n.valor_servico),
@@ -200,6 +296,7 @@ export function linhasDoControle(
 
   for (const k of contratos) {
     if (k.status !== 'ativo' || comNota.has(k.id)) continue
+    const prevista = notaPrevista(k, previsao)
     linhas.push({
       chave: k.id,
       contratoId: k.id,
@@ -207,14 +304,15 @@ export function linhasDoControle(
       cnpj: formatarDocumento(k.cliente?.cpf_cnpj),
       cliente: k.cliente?.nome ?? '',
       nomeFantasia: fantasia(k.cliente),
-      impostos: '',
+      impostos: prevista ? impostosDaNota(prevista) : '',
       boleto: boletoDaLinha(k.forma_pagamento, null, null),
       nfe: '',
       pendente: true,
+      previsto: !!prevista,
       servicos: siglasDoServico(k.descricao),
       vencimento: vencimentoDaLinha(null, k),
       bruto: Number(k.valor_mensal),
-      liquido: null,
+      liquido: prevista ? liquidoDaNota(prevista) : null,
       ...extras(k.id),
     })
   }
@@ -275,4 +373,57 @@ const MESES = [
 /** "2026-12" → "DEZEMBRO/2026" */
 export function nomeDoMes(mes: string): string {
   return `${MESES[Number(mes.slice(5, 7)) - 1]}/${mes.slice(0, 4)}`
+}
+
+/**
+ * O Excel do controle, nas colunas da planilha do financeiro: N°, CNPJ, Cliente (com as
+ * retenções ao lado), N° Boleto, N° Nfe, Serviços, Vcto, Valor Bruto, Líquido Nfe e
+ * "MÊS REFERÊNCIA" com as observações.
+ */
+export function controleParaExcel(mes: string, linhas: readonly LinhaControle[]): PlanilhaXlsx {
+  const reais = (valor: number | null): Celula => (valor == null ? null : { tipo: 'reais', valor })
+  const numero = (s: string): Celula => (/^\d+$/.test(s) ? Number(s) : s)
+  const t = totaisDoControle(linhas)
+  return {
+    aba: nomeDoMes(mes).replace('/', '-'),
+    larguras: [6, 20, 50, 14, 10, 16, 8, 14, 14, 60],
+    linhas: [
+      [
+        'N°',
+        'CNPJ',
+        'Cliente',
+        'N° Boleto',
+        'N° Nfe',
+        'Serviços',
+        'Vcto',
+        'Valor Bruto',
+        'Líquido Nfe',
+        `MÊS REFERÊNCIA: ${nomeDoMes(mes)}`,
+      ].map((valor): Celula => ({ tipo: 'cabecalho', valor })),
+      ...linhas.map((l, i): Celula[] => [
+        i + 1,
+        l.cnpj,
+        [l.cliente, l.impostos].filter(Boolean).join(' '),
+        numero(l.boleto),
+        l.nfe === 'Rascunho' ? '' : numero(l.nfe),
+        l.servicos,
+        numero(l.vencimento),
+        reais(l.bruto),
+        reais(l.liquido),
+        textoObservacoes(l),
+      ]),
+      [
+        '',
+        '',
+        `${linhas.length} contrato(s)`,
+        '',
+        '',
+        '',
+        'Total',
+        reais(t.bruto),
+        reais(t.liquido),
+        '',
+      ],
+    ],
+  }
 }
