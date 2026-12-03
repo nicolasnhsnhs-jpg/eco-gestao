@@ -1,10 +1,70 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 
+import type { Json } from '@/lib/database.types'
 import { supabase } from '@/lib/supabase'
 
 import { fichaDaOs } from '../os/api'
 
-import type { OsParaRelatorio } from './montarRelatorio'
+import type { OsParaRelatorio, RelatorioMensal } from './montarRelatorio'
+
+// -----------------------------------------------------------------------------
+// Relatórios já emitidos (gravados ao ver ou baixar o PDF)
+// -----------------------------------------------------------------------------
+
+export function useRelatoriosEmitidos(limite = 15) {
+  return useQuery({
+    queryKey: ['relatorios', 'emitidos', limite],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('relatorios_emitidos')
+        .select(
+          'id, cliente_id, cliente_nome, mes, periodo_de, periodo_ate, titulo, os_ids, dados, criado_em, atualizado_em, autor:perfis!relatorios_emitidos_atualizado_por_fkey(nome)',
+        )
+        .order('atualizado_em', { ascending: false })
+        .limit(limite)
+      if (error) throw error
+      return data.map((r) => ({ ...r, dados: r.dados as unknown as RelatorioMensal }))
+    },
+  })
+}
+
+export type RelatorioEmitido = NonNullable<ReturnType<typeof useRelatoriosEmitidos>['data']>[number]
+
+/** Grava o relatório (novo ou o mesmo reaberto) e devolve o id. */
+export function useSalvarRelatorio() {
+  const queryClient = useQueryClient()
+  return async (r: {
+    id: string | null
+    clienteId: string | null
+    mes: string
+    de: string
+    ate: string
+    osIds: string[]
+    relatorio: RelatorioMensal
+  }) => {
+    const linha = {
+      cliente_id: r.clienteId,
+      cliente_nome: r.relatorio.cliente,
+      mes: r.mes,
+      periodo_de: r.de || null,
+      periodo_ate: r.ate || null,
+      titulo: r.relatorio.titulo,
+      os_ids: r.osIds,
+      dados: r.relatorio as unknown as Json,
+    }
+    const { data, error } = r.id
+      ? await supabase
+          .from('relatorios_emitidos')
+          .update(linha)
+          .eq('id', r.id)
+          .select('id')
+          .single()
+      : await supabase.from('relatorios_emitidos').insert(linha).select('id').single()
+    if (error) throw error
+    void queryClient.invalidateQueries({ queryKey: ['relatorios', 'emitidos'] })
+    return data.id
+  }
+}
 
 /*
  * Relatório mensal: as OS feitas de um cliente num período e, das escolhidas,

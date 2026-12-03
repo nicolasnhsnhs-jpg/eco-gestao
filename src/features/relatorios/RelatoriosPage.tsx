@@ -1,5 +1,5 @@
-import { FileDown, FileText, RotateCcw } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { FileDown, FileText, History, PencilLine, RotateCcw } from 'lucide-react'
+import { useMemo, useRef, useState } from 'react'
 
 import { PageHeader } from '@/components/PageHeader'
 import { Aviso } from '@/components/ui/Aviso'
@@ -7,13 +7,20 @@ import { Button } from '@/components/ui/Button'
 import { Campo, Input, Select, Textarea } from '@/components/ui/Campo'
 import { Card } from '@/components/ui/Card'
 import { Carregando } from '@/components/ui/Carregando'
-import { formatarData, hojeISO } from '@/lib/datas'
+import { formatarData, formatarDataHora, formatarMes, hojeISO } from '@/lib/datas'
 import { mensagemDeErro } from '@/lib/erros'
 import { UNIDADE } from '@/lib/unidade'
 
 import { ClienteSeletor, type ClienteEscolhido } from '../clientes/ClienteSeletor'
 
-import { buscarOsParaRelatorio, useOsDoPeriodo, type OsDoPeriodo } from './api'
+import {
+  buscarOsParaRelatorio,
+  useOsDoPeriodo,
+  useRelatoriosEmitidos,
+  useSalvarRelatorio,
+  type OsDoPeriodo,
+  type RelatorioEmitido,
+} from './api'
 import { montarRelatorio, type RelatorioMensal } from './montarRelatorio'
 
 /** Formulários que contam como controle de pragas (já vêm marcados). */
@@ -33,6 +40,26 @@ function mesPassado() {
   return d.toISOString().slice(0, 7)
 }
 
+const nomeDoArquivo = (r: RelatorioMensal, mes: string) =>
+  `${r.cliente || 'Relatório'} - ${mes}.pdf`.replace(/[\\/:*?"<>|]/g, '-')
+
+/** Gera o PDF e abre numa aba (já aberta antes, por causa do bloqueio de pop-up) ou baixa. */
+async function abrirPdf(relatorio: RelatorioMensal, arquivo: string, aba: Window | null) {
+  const [{ gerarPdfRelatorio }, { baixarAssinatura }] = await Promise.all([
+    import('./gerarPdfRelatorio'),
+    import('../certificados/api'),
+  ])
+  const assinatura = await baixarAssinatura('responsavel').catch(() => null)
+  const blob = await gerarPdfRelatorio(relatorio, assinatura)
+  const link = URL.createObjectURL(blob)
+  if (!aba) {
+    const a = document.createElement('a')
+    a.href = link
+    a.download = arquivo
+    a.click()
+  } else aba.location.href = link
+}
+
 /**
  * /relatorios: relatório técnico mensal para o cliente. Escolhe o cliente (nome ou
  * CNPJ), o período e as OS; o sistema escreve cada visita a partir do que o técnico
@@ -50,6 +77,10 @@ export function RelatoriosPage() {
   const [montando, setMontando] = useState(false)
   const [gerando, setGerando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
+  // Relatório já gravado que está aberto na tela (gerar o PDF de novo atualiza o mesmo).
+  const [emitidoId, setEmitidoId] = useState<string | null>(null)
+  const conferir = useRef<HTMLDivElement>(null)
+  const salvar = useSalvarRelatorio()
 
   const lista = useOsDoPeriodo(cliente?.id ?? null, periodo.de, periodo.ate)
   const todas = useMemo(() => lista.data ?? [], [lista.data])
@@ -81,6 +112,35 @@ export function RelatoriosPage() {
     setMarcadas(null)
     setRelatorio(null)
     setErro(null)
+    setEmitidoId(null)
+  }
+
+  /** Reabre um relatório emitido para corrigir: volta cliente, período, OS e o texto. */
+  function reabrir(r: RelatorioEmitido) {
+    setCliente(r.cliente_id ? { id: r.cliente_id, nome: r.cliente_nome } : null)
+    setTipo('')
+    setUnidade('')
+    setMes(r.mes)
+    setPeriodo({
+      de: r.periodo_de ?? limitesDoMes(r.mes).de,
+      ate: r.periodo_ate ?? limitesDoMes(r.mes).ate,
+    })
+    setMarcadas(new Set(r.os_ids))
+    setRelatorio(r.dados)
+    setEmitidoId(r.id)
+    setErro(null)
+    requestAnimationFrame(() => conferir.current?.scrollIntoView({ behavior: 'smooth' }))
+  }
+
+  async function verEmitido(r: RelatorioEmitido) {
+    setErro(null)
+    const aba = window.open('', '_blank')
+    try {
+      await abrirPdf(r.dados, nomeDoArquivo(r.dados, r.mes), aba)
+    } catch (e) {
+      aba?.close()
+      setErro(mensagemDeErro(e))
+    }
   }
 
   function mudarMes(valor: string) {
@@ -127,26 +187,27 @@ export function RelatoriosPage() {
     // A aba abre antes de gerar (senão o navegador bloqueia como pop-up).
     const aba = baixar ? null : window.open('', '_blank')
     try {
-      const [{ gerarPdfRelatorio }, { baixarAssinatura }] = await Promise.all([
-        import('./gerarPdfRelatorio'),
-        import('../certificados/api'),
-      ])
-      const assinatura = await baixarAssinatura('responsavel').catch(() => null)
-      const blob = await gerarPdfRelatorio(relatorio, assinatura)
-      const link = URL.createObjectURL(blob)
-      if (baixar) {
-        const a = document.createElement('a')
-        a.href = link
-        a.download = `${relatorio.cliente || 'Relatório'} - ${mes}.pdf`.replace(
-          /[\\/:*?"<>|]/g,
-          '-',
-        )
-        a.click()
-      } else if (aba) aba.location.href = link
-      else window.location.href = link
+      await abrirPdf(relatorio, nomeDoArquivo(relatorio, mes), aba)
     } catch (e) {
       aba?.close()
       setErro(mensagemDeErro(e))
+      setGerando(false)
+      return
+    }
+    // Fica gravado em "Últimos relatórios emitidos" (o mesmo, se foi reaberto).
+    try {
+      const id = await salvar({
+        id: emitidoId,
+        clienteId: cliente?.id ?? null,
+        mes,
+        de: periodo.de,
+        ate: periodo.ate,
+        osIds: relatorio.visitas.map((v) => v.osId),
+        relatorio,
+      })
+      setEmitidoId(id)
+    } catch (e) {
+      setErro(`O PDF foi gerado, mas o relatório não ficou gravado: ${mensagemDeErro(e)}`)
     } finally {
       setGerando(false)
     }
@@ -169,6 +230,8 @@ export function RelatoriosPage() {
         titulo="Relatórios"
         descricao="Relatório técnico mensal: escolha o cliente, o mês e as OS, confira o texto e gere o PDF."
       />
+
+      <UltimosEmitidos aoVer={(r) => void verEmitido(r)} aoAbrir={reabrir} />
 
       {UNIDADE.relatorio.assinatura.length === 0 && (
         <div className="mb-4">
@@ -327,10 +390,18 @@ export function RelatoriosPage() {
         </div>
       )}
 
+      <div ref={conferir} className="scroll-mt-4" />
       {relatorio && (
         <Card className="mb-4 flex flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-bold text-verde-escuro">3. Conferir e gerar o PDF</h2>
+            <h2 className="font-bold text-verde-escuro">
+              3. Conferir e gerar o PDF
+              {emitidoId && (
+                <span className="ml-2 text-sm font-normal text-texto-suave">
+                  (já emitido: gerar o PDF de novo atualiza o mesmo relatório)
+                </span>
+              )}
+            </h2>
             <Button variante="fantasma" onClick={() => void montar()} disabled={montando}>
               <RotateCcw className="size-4" aria-hidden /> Escrever de novo a partir das OS
             </Button>
@@ -472,5 +543,60 @@ export function RelatoriosPage() {
         </Card>
       )}
     </>
+  )
+}
+
+/** Os últimos relatórios gerados, para ver o PDF de novo ou reabrir e corrigir. */
+function UltimosEmitidos({
+  aoVer,
+  aoAbrir,
+}: {
+  aoVer: (r: RelatorioEmitido) => void
+  aoAbrir: (r: RelatorioEmitido) => void
+}) {
+  const lista = useRelatoriosEmitidos()
+  return (
+    <Card className="mb-4 flex flex-col gap-3">
+      <h2 className="flex items-center gap-2 font-bold text-verde-escuro">
+        <History className="size-5" aria-hidden /> Últimos relatórios emitidos
+      </h2>
+      {lista.isPending && <Carregando />}
+      {lista.isError && <Aviso tipo="erro">{mensagemDeErro(lista.error)}</Aviso>}
+      {lista.isSuccess && lista.data.length === 0 && (
+        <p className="text-sm text-texto-suave">
+          Nenhum relatório emitido ainda. Ao ver ou baixar o PDF, o relatório aparece aqui.
+        </p>
+      )}
+      {lista.isSuccess && lista.data.length > 0 && (
+        <ul className="flex flex-col divide-y divide-borda">
+          {lista.data.map((r) => (
+            <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+              <span className="min-w-0">
+                <span className="block font-semibold text-verde-escuro">
+                  {r.cliente_nome || 'Sem cliente'} · {formatarMes(`${r.mes}-01`)}
+                </span>
+                <span className="block text-sm text-texto-suave">
+                  {[
+                    r.os_ids.length === 1 ? '1 OS' : `${r.os_ids.length} OS`,
+                    `emitido em ${formatarDataHora(r.atualizado_em)}`,
+                    r.autor?.nome,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
+              </span>
+              <span className="flex gap-2">
+                <Button variante="fantasma" onClick={() => aoVer(r)}>
+                  <FileText className="size-4" aria-hidden /> Ver PDF
+                </Button>
+                <Button variante="fantasma" onClick={() => aoAbrir(r)}>
+                  <PencilLine className="size-4" aria-hidden /> Abrir
+                </Button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
   )
 }
