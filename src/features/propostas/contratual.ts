@@ -105,8 +105,14 @@ const TEXTOS: Partial<Record<ChaveModelo, (u: DadosUnidade) => string>> = {
       '{escopo}',
       'O plano prevê a emissão de certificado após a realização do serviço, de acordo com as recomendações da **NBR 14518** (sistemas de ventilação e exaustão para cozinhas profissionais).',
     ]),
+  exaustor: () =>
+    linhas([
+      '{escopo}',
+      'O plano prevê a emissão de certificado após a realização do serviço, de acordo com as recomendações da **NBR 14518** (sistemas de ventilação e exaustão para cozinhas profissionais).',
+    ]),
   succao: () => linhas(RESIDUOS),
   caixa_gordura: () => linhas(RESIDUOS),
+  hidrojateamento: () => linhas(RESIDUOS),
   hidrojato: () => linhas(RESIDUOS),
 }
 
@@ -116,14 +122,16 @@ const ESPECIALIZADOS: ChaveModelo[] = [
   'analise_agua',
   'bebedouro',
   'coifa',
+  'exaustor',
   'forro',
   'succao',
   'caixa_gordura',
+  'hidrojateamento',
   'hidrojato',
   'desentupimento',
 ]
 const PRAGAS: ChaveModelo[] = ['pragas', 'insetos', 'roedores', 'alados', 'cupins']
-const RESIDUOS_MODELOS: ChaveModelo[] = ['succao', 'caixa_gordura', 'hidrojato']
+const RESIDUOS_MODELOS: ChaveModelo[] = ['succao', 'caixa_gordura', 'hidrojateamento', 'hidrojato']
 
 const ehDe = (lista: ChaveModelo[], modelo: string | null | undefined) =>
   !!modelo && (lista as string[]).includes(modelo)

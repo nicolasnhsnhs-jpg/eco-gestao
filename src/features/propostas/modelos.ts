@@ -232,6 +232,21 @@ export const MODELOS = {
     recursos: recursosCoifa('1 etapa entre 1h30 e 3 horas'),
     periodicidade: 6,
   },
+  exaustor: {
+    // Serviço próprio: antes era lançado como limpeza de coifa.
+    nome: 'Limpeza de exaustores',
+    tipo: 'Limpeza de exaustores',
+    assunto: 'de limpeza de exaustores',
+    titulo: 'Serviço de limpeza de exaustores',
+    descricao: 'Limpeza e higienização técnica de exaustores',
+    escopo:
+      '**Limpeza, higienização e desengorduramento dos exaustores, de acordo com a NBR 14518 da ABNT.**\n' +
+      '- 01 exaustor ..., incluindo hélice/rotor, carcaça e duto até o alcance das ferramentas de limpeza.',
+    metodologia:
+      '**Limpeza técnica dos exaustores:** remoção da gordura acumulada com detergente específico desengordurante, raspagem manual com espátulas, escovas e jato de baixa pressão, repetindo o processo até que o objetivo seja atingido.',
+    recursos: recursosCoifa('1 etapa entre 1h30 e 3 horas'),
+    periodicidade: 6,
+  },
   forro: {
     nome: 'Limpeza de forro',
     tipo: null,
@@ -276,6 +291,19 @@ export const MODELOS = {
       '- Limpeza e sucção de ... caixa(s) de gordura, com transporte e destinação dos resíduos.',
     metodologia: '',
     recursos: recursosSuccao('02 horas / 02 operadores técnicos'),
+  },
+  hidrojateamento: {
+    // Hidrojateamento com caminhão: não é o desentupimento simples.
+    nome: 'Hidrojateamento',
+    tipo: 'Hidrojateamento',
+    assunto: '',
+    titulo: 'Serviço de hidrojateamento',
+    descricao: 'Hidrojateamento de tubulação',
+    escopo:
+      '- Hidrojateamento da tubulação de ..., aproximadamente ... metros, com caminhão hidrojato de alta pressão, removendo gordura, resíduos e incrustações.',
+    metodologia:
+      '**Hidrojateamento:** limpeza da tubulação por jato de água em alta pressão, com mangueira e bico próprios que avançam pela rede removendo gordura, resíduos e incrustações; os resíduos são succionados pelo caminhão de auto vácuo e levados para destinação.',
+    recursos: recursosSuccao('02 operadores / caminhão de auto vácuo e hidrojato'),
   },
   hidrojato: {
     nome: 'Diária de caminhão / hidrojato',
