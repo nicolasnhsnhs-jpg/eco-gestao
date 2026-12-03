@@ -350,6 +350,7 @@ function JanelaAnotacao({
   aoFechar: () => void
 }) {
   const anotar = useAnotarControle()
+  const [servicos, setServicos] = useState(linha.servicos)
   const [aditivos, setAditivos] = useState(linha.aditivos)
   const [observacoes, setObservacoes] = useState(linha.observacoes)
   const [anotacao, setAnotacao] = useState(linha.anotacao)
@@ -359,7 +360,7 @@ function JanelaAnotacao({
     e.preventDefault()
     setErro(null)
     anotar.mutate(
-      { contratoId: linha.contratoId!, mes, aditivos, observacoes, anotacao },
+      { contratoId: linha.contratoId!, mes, servicos, aditivos, observacoes, anotacao },
       { onSuccess: aoFechar, onError: (err) => setErro(mensagemDeErro(err)) },
     )
   }
@@ -367,13 +368,23 @@ function JanelaAnotacao({
   return (
     <Modal aberto aoFechar={aoFechar} titulo={linha.cliente}>
       <form onSubmit={salvar} className="flex flex-col gap-4">
+        <Campo
+          rotulo="Serviços"
+          dica="Siglas como na planilha (ex.: CI CR LR LB). Vale para todos os meses."
+        >
+          <Input
+            maxLength={100}
+            value={servicos}
+            onChange={(e) => setServicos(e.target.value)}
+            data-autofocus
+          />
+        </Campo>
         <Campo rotulo="Aditivos" dica="Ex.: R$ 780,00 Aditivo. Vale para todos os meses.">
           <Textarea
             rows={2}
             maxLength={1000}
             value={aditivos}
             onChange={(e) => setAditivos(e.target.value)}
-            data-autofocus
           />
         </Campo>
         <Campo

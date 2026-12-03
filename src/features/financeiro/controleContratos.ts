@@ -79,7 +79,13 @@ export type Previsao = {
   competencia: string
 }
 
-export type AnotacaoContrato = { contrato_id: string; observacoes: string; aditivos: string }
+export type AnotacaoContrato = {
+  contrato_id: string
+  observacoes: string
+  aditivos: string
+  /** Siglas escritas pelo financeiro; vazio = tiradas da descrição. */
+  servicos?: string
+}
 export type AnotacaoMes = { contrato_id: string; anotacao: string; conferido: boolean }
 
 export type LinhaControle = {
@@ -256,6 +262,8 @@ export function linhasDoControle(
   const validas = notas.filter((n) => n.status !== 'cancelada')
   const comNota = new Set(validas.map((n) => n.contrato_id).filter(Boolean))
 
+  const servicosDe = (contratoId: string | null, descricao: string) =>
+    (contratoId && anotacao.get(contratoId)?.servicos?.trim()) || siglasDoServico(descricao)
   const extras = (contratoId: string | null) => ({
     observacoes: (contratoId && anotacao.get(contratoId)?.observacoes) || '',
     aditivos: (contratoId && anotacao.get(contratoId)?.aditivos) || '',
@@ -286,7 +294,7 @@ export function linhasDoControle(
       nfe: n.status === 'emitida' ? (n.numero ?? '') : 'Rascunho',
       pendente: n.status !== 'emitida',
       previsto: false,
-      servicos: siglasDoServico(n.descricao),
+      servicos: servicosDe(n.contrato_id, n.descricao),
       vencimento: vencimentoDaLinha(n.vencimento, k),
       bruto: Number(n.valor_servico),
       liquido: liquidoDaNota(n),
@@ -309,7 +317,7 @@ export function linhasDoControle(
       nfe: '',
       pendente: true,
       previsto: !!prevista,
-      servicos: siglasDoServico(k.descricao),
+      servicos: servicosDe(k.id, k.descricao),
       vencimento: vencimentoDaLinha(null, k),
       bruto: Number(k.valor_mensal),
       liquido: prevista ? liquidoDaNota(prevista) : null,

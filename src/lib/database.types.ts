@@ -2078,6 +2078,7 @@ export type Database = {
           criado_em: string
           criado_por: string | null
           observacoes: string
+          servicos: string
         }
         ComputedFields: never
         Insert: {
@@ -2088,6 +2089,7 @@ export type Database = {
           criado_em?: string
           criado_por?: string | null
           observacoes?: string
+          servicos?: string
         }
         Update: {
           aditivos?: string
@@ -2097,6 +2099,7 @@ export type Database = {
           criado_em?: string
           criado_por?: string | null
           observacoes?: string
+          servicos?: string
         }
         Relationships: [
           {
