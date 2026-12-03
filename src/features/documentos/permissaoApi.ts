@@ -59,7 +59,10 @@ export type Permissao = NonNullable<ReturnType<typeof usePermissao>['data']>
 export const participantesDaPermissao = (a: Pick<Permissao, 'participantes'>) =>
   [...a.participantes].sort((x, y) => x.ordem - y.ordem)
 
-/** PET/PT em que o técnico ainda precisa assinar (Pendências do celular). */
+/**
+ * Pendências do celular: PET/PT que o técnico ainda precisa assinar e, na PET, as que
+ * ele já assinou mas seguem abertas (medições de gás e encerrar).
+ */
 export function useMinhasPermissoesPendentes(perfilId: string | undefined) {
   return useQuery({
     queryKey: ['permissoes', 'pendentes', perfilId],
@@ -68,14 +71,17 @@ export function useMinhasPermissoesPendentes(perfilId: string | undefined) {
       const { data, error } = await supabase
         .from('permissao_participantes')
         .select(
-          'permissao:permissoes_trabalho!inner(id, tipo, numero, ano, cliente_nome, local, data, status)',
+          'assinada_em, permissao:permissoes_trabalho!inner(id, tipo, numero, ano, cliente_nome, local, data, status)',
         )
         .eq('perfil_id', perfilId!)
-        .is('assinada_em', null)
-        .neq('permissao.status', 'cancelada')
+        .eq('permissao.status', 'pendente')
       if (error) throw error
       return data
-        .flatMap((l) => (l.permissao ? [l.permissao] : []))
+        .flatMap((l) =>
+          l.permissao && (!l.assinada_em || l.permissao.tipo === 'pet')
+            ? [{ ...l.permissao, assinei: !!l.assinada_em }]
+            : [],
+        )
         .sort((a, b) => a.data.localeCompare(b.data))
     },
   })
@@ -191,6 +197,18 @@ export function usePreencherPermissao(id: string) {
         permissao: id,
         dados: dados as unknown as Json,
       })
+      if (error) throw error
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['permissoes'] }),
+  })
+}
+
+/** PET: depois das medições, o técnico encerra (todos assinados + teste inicial). */
+export function useEncerrarPermissao(id: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async () => {
+      const { error } = await supabase.rpc('encerrar_permissao', { permissao: id })
       if (error) throw error
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['permissoes'] }),

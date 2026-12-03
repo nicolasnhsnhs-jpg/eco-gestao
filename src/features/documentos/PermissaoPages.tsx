@@ -62,6 +62,8 @@ export function situacaoPermissao(a: Pick<Permissao, 'status' | 'participantes' 
   const feitas = a.participantes.filter((p) => p.assinada_em).length
   if (feitas === 0 && !preenchimento(a.dados))
     return { texto: 'Aguardando o técnico preencher', cor: 'alerta' as const }
+  if (feitas === a.participantes.length)
+    return { texto: 'Assinada · medições em andamento', cor: 'alerta' as const }
   return {
     texto: `Aguardando assinaturas (${feitas}/${a.participantes.length})`,
     cor: 'alerta' as const,
@@ -370,7 +372,10 @@ export function PermissaoPage() {
             {tipo === 'pet'
               ? 'procedimentos, equipamentos e medições de gás'
               : 'tipo de serviço, riscos, ações e EPIs'}
-            ), e assina. Quando todos assinarem, a {tipo.toUpperCase()} fica concluída.
+            ) e assina.{' '}
+            {tipo === 'pet'
+              ? 'Na PET a assinatura vem antes das medições de gás: depois de medir, o técnico encerra e ela fica concluída.'
+              : 'Quando todos assinarem, a PT fica concluída.'}
           </Aviso>
         )}
         {a.status === 'cancelada' && (

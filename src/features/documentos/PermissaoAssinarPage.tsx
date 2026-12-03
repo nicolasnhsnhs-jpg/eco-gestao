@@ -16,6 +16,7 @@ import { EMERGENCIA } from './aprModelos'
 import {
   participantesDaPermissao,
   useAssinarPermissao,
+  useEncerrarPermissao,
   usePermissao,
   usePreencherPermissao,
   useRegistrarMedicao,
@@ -44,8 +45,9 @@ import { EditorPet, EditorPt, ResumoPermissao } from './PermissaoPages'
 const agora = () => new Date().toTimeString().slice(0, 5)
 
 /**
- * /pendencias/permissao/:id: o técnico preenche a PET/PT (checklist, riscos, EPIs…),
- * lança os gases (PET) e assina. O escritório só lança a permissão.
+ * /pendencias/permissao/:id: o técnico preenche a PET/PT (checklist, riscos, EPIs…) e
+ * assina. Na PET a assinatura vem antes das medições: assina, sobe no reservatório,
+ * lança os gases e encerra. O escritório só lança a permissão.
  */
 export function AssinarPermissaoPage() {
   const { id } = useParams()
@@ -67,19 +69,23 @@ export function AssinarPermissaoPage() {
   const eu = a.participantes.find((p) => p.perfil_id === perfil.id)
   const medicoes = lerMedicoes(a.medicoes)
   const aberta = a.status !== 'cancelada'
-  const faltaMedir = tipo === 'pet' && !medicaoCompleta(medicoes.inicial)
+  const encerrada = a.status === 'concluida'
   const alguemAssinou = a.participantes.some((p) => p.assinada_em)
   const preenchido = preenchimento(a.dados)
   // Antigas (o escritório marcou e alguém já assinou) seguem como estão.
   const faltaPreencherTudo = !preenchido && !alguemAssinou
   const podePreencher = aberta && !!eu && !alguemAssinou
-  const foraLimite = tipo === 'pet' ? foraDoLimite(medicoes.apos ?? medicoes.inicial) : []
+  const todosAssinaram = a.participantes.every((p) => p.assinada_em)
+  // Medições: depois da minha assinatura (ou já lançadas por alguém).
+  const verMedicoes =
+    tipo === 'pet' && (!!eu?.assinada_em || !!medicoes.inicial || !!medicoes.apos || !eu)
 
   async function confirmar(imagem: Blob) {
     setErro(null)
     try {
       await assinar.mutateAsync(imagem)
-      navigate('/pendencias')
+      // PET: fica na tela para as medições; PT: pronto.
+      if (tipo === 'pt') navigate('/pendencias')
     } catch (e) {
       setErro(mensagemDeErro(e))
     }
@@ -104,25 +110,6 @@ export function AssinarPermissaoPage() {
 
         <Preenchimento a={a} podeEditar={podePreencher} />
 
-        {tipo === 'pet' && (
-          <>
-            <FormMedicao
-              permissaoId={a.id}
-              qual="inicial"
-              titulo="2) Teste inicial da atmosfera"
-              valor={medicoes.inicial}
-              aberta={aberta}
-            />
-            <FormMedicao
-              permissaoId={a.id}
-              qual="apos"
-              titulo="6) Teste após ventilação e isolamento"
-              valor={medicoes.apos}
-              aberta={aberta}
-            />
-          </>
-        )}
-
         <div className="rounded-xl bg-amber-50 p-3 text-sm">
           <p className="font-bold text-alerta">Emergência: {EMERGENCIA.join(' · ')}</p>
         </div>
@@ -143,22 +130,20 @@ export function AssinarPermissaoPage() {
           ) : eu.assinada_em ? (
             <Aviso tipo="sucesso">
               Você assinou em {new Date(eu.assinada_em).toLocaleString('pt-BR')}.
+              {tipo === 'pet' && !encerrada && ' Agora faça as medições de gás abaixo.'}
             </Aviso>
           ) : faltaPreencherTudo ? (
             <Aviso tipo="info">
               Preencha a {tipo.toUpperCase()} acima e toque em &quot;Gravar preenchimento&quot; para
               assinar.
             </Aviso>
-          ) : faltaMedir ? (
-            <Aviso tipo="info">
-              Lance o teste inicial da atmosfera (horário, oxigênio e inflamáveis) para assinar.
-            </Aviso>
           ) : (
             <>
-              {foraLimite.length > 0 && (
-                <Aviso tipo="erro">
-                  {foraLimite.join(' · ')}. Não entre no espaço confinado: ventile e meça de novo.
-                </Aviso>
+              {tipo === 'pet' && (
+                <p className="text-sm text-texto-suave">
+                  Assine antes de começar as medições. Depois de assinar, as medições de gás
+                  aparecem aqui embaixo.
+                </p>
               )}
               <label className="flex items-start gap-3 rounded-xl border border-borda p-3">
                 <input
@@ -178,8 +163,97 @@ export function AssinarPermissaoPage() {
             </>
           )}
         </Card>
+
+        {verMedicoes && (
+          <>
+            <FormMedicao
+              permissaoId={a.id}
+              qual="inicial"
+              titulo="2) Teste inicial da atmosfera"
+              valor={medicoes.inicial}
+              aberta={aberta && !encerrada && !!eu}
+            />
+            <FormMedicao
+              permissaoId={a.id}
+              qual="apos"
+              titulo="6) Teste após ventilação e isolamento"
+              valor={medicoes.apos}
+              aberta={aberta && !encerrada && !!eu}
+            />
+            {aberta && eu?.assinada_em && (
+              <Encerrar a={a} todosAssinaram={todosAssinaram} encerrada={encerrada} />
+            )}
+          </>
+        )}
       </div>
     </>
+  )
+}
+
+/** PET: depois das medições, encerra (fica concluída e as medições não mudam mais). */
+function Encerrar({
+  a,
+  todosAssinaram,
+  encerrada,
+}: {
+  a: Permissao
+  todosAssinaram: boolean
+  encerrada: boolean
+}) {
+  const navigate = useNavigate()
+  const encerrar = useEncerrarPermissao(a.id)
+  const [erro, setErro] = useState<string | null>(null)
+  const medicoes = lerMedicoes(a.medicoes)
+  const fora = foraDoLimite(medicoes.apos ?? medicoes.inicial)
+
+  if (encerrada)
+    return (
+      <Aviso tipo="sucesso">
+        PET encerrada
+        {a.concluida_em && ` em ${new Date(a.concluida_em).toLocaleString('pt-BR')}`}.
+      </Aviso>
+    )
+
+  async function confirmar() {
+    setErro(null)
+    try {
+      await encerrar.mutateAsync()
+      navigate('/pendencias')
+    } catch (e) {
+      setErro(mensagemDeErro(e))
+    }
+  }
+
+  return (
+    <Card className="flex flex-col gap-3">
+      <h2 className="font-bold">Encerrar a PET</h2>
+      {!medicaoCompleta(medicoes.inicial) ? (
+        <p className="text-sm text-texto-suave">
+          Lance o teste inicial da atmosfera (horário, oxigênio e inflamáveis) para encerrar.
+        </p>
+      ) : !todosAssinaram ? (
+        <p className="text-sm text-texto-suave">Falta alguém da equipe assinar para encerrar.</p>
+      ) : (
+        <>
+          <p className="text-sm text-texto-suave">
+            Encerre quando terminar as medições. Depois de encerrada, nada mais muda.
+          </p>
+          {fora.length > 0 && (
+            <Aviso tipo="erro">
+              {fora.join(' · ')}. Não entre no espaço confinado: ventile e meça de novo.
+            </Aviso>
+          )}
+          {erro && <Aviso tipo="erro">{erro}</Aviso>}
+          <Button
+            className="self-start"
+            onClick={() => void confirmar()}
+            disabled={encerrar.isPending}
+          >
+            {encerrar.isPending ? 'Encerrando…' : 'Encerrar PET'}
+          </Button>
+        </>
+      )}
+    </Card>
   )
 }
 

@@ -8460,6 +8460,7 @@ export type Database = {
           tentativas: number
         }[]
       }
+      encerrar_permissao: { Args: { permissao: string }; Returns: undefined }
       enviar_proposta_financeiro: {
         Args: {
           p_data?: string
