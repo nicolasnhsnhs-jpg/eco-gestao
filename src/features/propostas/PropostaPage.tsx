@@ -25,6 +25,7 @@ import {
   type PropostaCompleta,
   type SituacaoProposta,
 } from './api'
+import { EnviarAoFinanceiro } from './EnviarAoFinanceiro'
 import { JanelaExecucao } from './JanelaExecucao'
 import { descreverPrazos, nomeFrequencia, prazosDe, textoPagamento } from './modelos'
 import { valoresDoContrato } from './pdf/dadosPdf'
@@ -281,6 +282,8 @@ function Detalhe({ p }: { p: PropostaCompleta }) {
           </dl>
         </Card>
       </div>
+
+      {p.status === 'aprovada' && <EnviarAoFinanceiro propostaId={p.id!} />}
 
       {p.status === 'aprovada' && <ServicosDaProposta p={p} />}
 

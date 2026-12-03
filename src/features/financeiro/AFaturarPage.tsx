@@ -13,6 +13,13 @@ import { mensagemDeErro } from '@/lib/erros'
 
 import { PedidoCompraAnexado } from '../arquivos/PedidoCompraAnexado'
 import {
+  NOME_SITUACAO_ENVIO,
+  useMarcarPropostaFaturada,
+  usePropostasAFaturar,
+  type PropostaAFaturar,
+  type SituacaoEnvio,
+} from '../propostas/financeiroApi'
+import {
   fichaDaOs,
   useInformarPedidoCompra,
   useMarcarOsFaturada,
@@ -26,18 +33,38 @@ import {
  */
 export function AFaturarPage() {
   const lista = useOsAFaturar()
+  const propostas = usePropostasAFaturar()
+  const vazio =
+    lista.isSuccess && lista.data.length === 0 && propostas.isSuccess && propostas.data.length === 0
   return (
     <>
       <div className="mb-4">
         <h1 className="text-2xl font-bold">Serviços a faturar</h1>
         <p className="text-texto-suave">
-          OS conferidas pelo escritório, com o OK para o financeiro. As mais antigas primeiro.
+          OS conferidas pelo escritório, com o OK para o financeiro, e propostas enviadas direto ao
+          financeiro. As mais antigas primeiro.
         </p>
       </div>
       {lista.isError && <Aviso tipo="erro">{mensagemDeErro(lista.error)}</Aviso>}
-      {lista.isPending && <Carregando />}
-      {lista.isSuccess && lista.data.length === 0 && (
+      {propostas.isError && <Aviso tipo="erro">{mensagemDeErro(propostas.error)}</Aviso>}
+      {(lista.isPending || propostas.isPending) && <Carregando />}
+      {vazio && (
         <Card className="py-10 text-center text-texto-suave">Nenhum serviço a faturar.</Card>
+      )}
+      {!!propostas.data?.length && (
+        <section className="mb-6">
+          <h2 className="mb-2 text-lg font-bold">Propostas enviadas ao financeiro</h2>
+          <ul className="flex flex-col gap-2">
+            {propostas.data.map((item) => (
+              <li key={item.proposta_id}>
+                <CartaoPropostaAFaturar item={item} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {!!lista.data?.length && !!propostas.data?.length && (
+        <h2 className="mb-2 text-lg font-bold">Ordens de serviço</h2>
       )}
       <ul className="flex flex-col gap-2">
         {lista.data?.map((item) => (
@@ -47,6 +74,99 @@ export function AFaturarPage() {
         ))}
       </ul>
     </>
+  )
+}
+
+/**
+ * Proposta enviada pelo escritório sem OS própria: o serviço foi feito numa OS de
+ * outra proposta, ou é para faturar antes de realizar.
+ */
+function CartaoPropostaAFaturar({ item }: { item: PropostaAFaturar }) {
+  const marcar = useMarcarPropostaFaturada()
+  const [confirmando, setConfirmando] = useState(false)
+  const p = item.proposta
+  const nome = p.cliente?.nome_fantasia || p.cliente?.nome || ''
+  const itens = [...p.itens].sort((a, b) => a.ordem - b.ordem)
+  const antes = item.situacao === 'faturar_antes'
+
+  return (
+    <Card className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <span
+          className={
+            antes
+              ? 'rounded-lg bg-alerta/15 px-2 py-0.5 text-sm font-bold'
+              : 'rounded-lg bg-lima-claro px-2 py-0.5 text-sm font-bold text-verde-escuro'
+          }
+        >
+          {NOME_SITUACAO_ENVIO[item.situacao as SituacaoEnvio]}
+          {item.data_servico && ` em ${formatarData(item.data_servico)}`}
+        </span>
+        <span className="ml-auto text-sm text-texto-suave">Proposta nº {p.numero}</span>
+      </div>
+      <p className="font-semibold">{nome}</p>
+      {p.vendedor?.nome && <p className="text-sm text-texto-suave">Vendedor: {p.vendedor.nome}</p>}
+      {p.aguardando_pedido_compra ? (
+        <p className="rounded-xl border-2 border-alerta bg-alerta/10 p-3 text-lg font-bold">
+          Aguardando pedido de compra: não emitir a nota ainda
+        </p>
+      ) : (
+        p.tem_pedido_compra && (
+          <div className="rounded-xl border-2 border-alerta bg-alerta/10 p-3 text-lg font-bold">
+            Emitir com pedido de compra nº {p.pedido_compra}
+            <PedidoCompraAnexado clienteId={p.cliente_id} propostaId={p.id} />
+          </div>
+        )
+      )}
+      <div className="flex flex-col gap-1 rounded-xl border-2 border-verde/40 bg-lima-claro p-3">
+        <div className="flex flex-wrap items-baseline gap-2">
+          <span className="font-semibold text-verde-escuro">Proposta nº {p.numero}</span>
+          <span className="ml-auto text-lg font-bold">{formatarReais(p.valor_total)}</span>
+        </div>
+        {itens.map((i) => (
+          <p key={i.id} className="text-sm">
+            {i.descricao.replace(/\*\*/g, '')}
+            {i.quantidade !== 1 && ` · ${i.quantidade} × ${formatarReais(i.valor_unitario)}`}
+            {' = '}
+            <strong>{formatarReais(i.quantidade * i.valor_unitario)}</strong>
+          </p>
+        ))}
+      </div>
+      {item.observacoes && (
+        <p className="text-sm whitespace-pre-line">
+          <strong>Obs. do escritório:</strong> {item.observacoes}
+        </p>
+      )}
+      <p className="text-xs text-texto-suave">
+        Enviada ao financeiro em {formatarDataHora(item.enviada_em)}
+        {item.quem?.nome && ` por ${item.quem.nome}`}
+      </p>
+      {marcar.isError && <Aviso tipo="erro">{mensagemDeErro(marcar.error)}</Aviso>}
+      <div className="flex flex-wrap gap-2">
+        <Link to={`/financeiro/notas/nova?tipo=avulsa&proposta=${p.id}`}>
+          <Button>
+            <FileText className="size-4" aria-hidden /> Emitir nota
+          </Button>
+        </Link>
+        <Link to={`/propostas/${p.id}`}>
+          <Button variante="secundario">Ver proposta</Button>
+        </Link>
+        {confirmando ? (
+          <>
+            <Button disabled={marcar.isPending} onClick={() => marcar.mutate(p.id)}>
+              {marcar.isPending ? 'Marcando…' : 'Confirmar: já faturada'}
+            </Button>
+            <Button variante="fantasma" onClick={() => setConfirmando(false)}>
+              Voltar
+            </Button>
+          </>
+        ) : (
+          <Button variante="fantasma" onClick={() => setConfirmando(true)}>
+            Já faturada (tirar da lista)
+          </Button>
+        )}
+      </div>
+    </Card>
   )
 }
 

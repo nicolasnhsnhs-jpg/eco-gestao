@@ -110,3 +110,38 @@ export function descricaoDaOs(os: OsParaNota) {
   if (os.pedidoCompra?.trim()) partes.push(`Pedido de compra nº ${os.pedidoCompra.trim()}.`)
   return partes.join(' ')
 }
+
+/** Proposta enviada direto ao financeiro (sem OS própria), no formato da nota. */
+export type PropostaEnviadaParaNota = {
+  proposta: PropostaDaOs
+  /** Data em que o serviço foi realizado; null = faturar antes de realizar. */
+  dataServico: string | null
+  pedidoCompra: string | null
+}
+
+/**
+ * Descrição da nota da proposta enviada ao financeiro: todos os serviços da proposta,
+ * a data (quando já foi realizado), a proposta e o pedido de compra.
+ */
+export function descricaoDaPropostaEnviada(d: PropostaEnviadaParaNota) {
+  const servicos = [...d.proposta.itens]
+    .sort((a, b) => a.ordem - b.ordem)
+    .map((i) =>
+      i.descricao
+        .replace(/\*\*/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .replace(/[.;]+$/, ''),
+    )
+    .filter(Boolean)
+  const partes: string[] = []
+  if (servicos.length) partes.push(`${servicos.join('; ')}.`)
+  const numero = d.proposta.numero ? ` nº ${d.proposta.numero}` : ''
+  partes.push(
+    d.dataServico
+      ? `Serviço realizado em ${formatarData(d.dataServico)}, conforme proposta${numero}.`
+      : `Conforme proposta${numero}.`,
+  )
+  if (d.pedidoCompra?.trim()) partes.push(`Pedido de compra nº ${d.pedidoCompra.trim()}.`)
+  return partes.join(' ')
+}

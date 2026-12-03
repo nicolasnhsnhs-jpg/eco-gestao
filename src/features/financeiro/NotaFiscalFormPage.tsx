@@ -21,6 +21,13 @@ import { ClienteSeletor, type ClienteEscolhido } from '../clientes/ClienteSeleto
 import { useContratos } from '../contratos/api'
 import { textoPagamento, descreverPrazos, prazosDe } from '../propostas/modelos'
 import { fichaDaOs, useFaturarOs, useOsParaNota, type OsParaNotaCompleta } from '../os/api'
+import {
+  NOME_SITUACAO_ENVIO,
+  useFaturarProposta,
+  usePropostaParaNota,
+  type PropostaParaNota,
+  type SituacaoEnvio,
+} from '../propostas/financeiroApi'
 import { BoletoNota } from './BoletoNota'
 import { CampoCodigoNfse } from './CampoCodigoNfse'
 import { AvisoSubstituicao, CancelamentoNota } from './CancelamentoNota'
@@ -41,6 +48,7 @@ import {
 } from './notas'
 import {
   descricaoDaOs,
+  descricaoDaPropostaEnviada,
   formaDaProposta,
   itensDaOs,
   valorDaOs,
@@ -238,6 +246,10 @@ function Formulario({ nota }: { nota?: NotaFiscalCompleta }) {
   const osId = editando ? null : p.get('os')
   const osNota = useOsParaNota(osId)
   const faturarOs = useFaturarOs(osId ?? '')
+  // Nota de proposta enviada direto ao financeiro (A faturar > Emitir nota): mesma ideia.
+  const propostaId = editando || osId ? null : p.get('proposta')
+  const propNota = usePropostaParaNota(propostaId)
+  const faturarProposta = useFaturarProposta(propostaId ?? '')
 
   const form = useForm<Dados>({
     resolver: zodResolver(esquema),
@@ -293,6 +305,21 @@ function Formulario({ nota }: { nota?: NotaFiscalCompleta }) {
     form.setValue('vencimento', vencimentoDaProposta(dados.proposta))
     form.setValue('forma_pagamento', formaDaProposta(dados.proposta?.condicao_pagamento))
   }, [osNota.data, form])
+
+  const preenchidoDaProposta = useRef(false)
+  useEffect(() => {
+    const d = propNota.data
+    if (!d || preenchidoDaProposta.current) return
+    preenchidoDaProposta.current = true
+    const prop = d.proposta
+    form.setValue('tipo', 'avulsa')
+    form.setValue('cliente_id', prop.cliente_id)
+    form.setValue('cliente_nome', prop.cliente?.nome || prop.cliente?.nome_fantasia || '')
+    form.setValue('valor_servico', valorParaCampo(Number(prop.valor_total)))
+    form.setValue('descricao', descricaoDaPropostaEnviada(paraNotaDaProposta(d)))
+    form.setValue('vencimento', vencimentoDaProposta(prop))
+    form.setValue('forma_pagamento', formaDaProposta(prop.condicao_pagamento))
+  }, [propNota.data, form])
 
   function aoEscolherCliente(c: ClienteEscolhido | null) {
     form.setValue('cliente_id', c?.id ?? '', { shouldValidate: !!c })
@@ -370,6 +397,18 @@ function Formulario({ nota }: { nota?: NotaFiscalCompleta }) {
         erroOs = mensagemDeErro(e)
       }
     }
+    if (propostaId && propNota.data && !propNota.data.faturada_em) {
+      try {
+        const lancamento = await faturarProposta.mutateAsync({
+          valor: lerValor(d.valor_servico)!,
+          vencimento: d.vencimento || vencimentoDaProposta(null),
+          numeroNf: d.numero,
+        })
+        await ligarNotaAoLancamento(id, lancamento)
+      } catch (e) {
+        erroOs = `${mensagemDeErro(e)} (proposta)`
+      }
+    }
     navegar(`/financeiro/notas/${id}`, { replace: true, state: erroOs ? { erroOs } : null })
   }
 
@@ -419,6 +458,21 @@ function Formulario({ nota }: { nota?: NotaFiscalCompleta }) {
         </Aviso>
       )}
       {osId && osNota.isError && <Aviso tipo="erro">{mensagemDeErro(osNota.error)}</Aviso>}
+      {propostaId && propNota.isError && (
+        <Aviso tipo="erro">{mensagemDeErro(propNota.error)}</Aviso>
+      )}
+      {propNota.data?.faturada_em && (
+        <Aviso tipo="erro">
+          Esta proposta já foi faturada. Confira em Notas fiscais se a nota dela já existe antes de
+          registrar outra.
+        </Aviso>
+      )}
+      {propNota.data?.proposta.aguardando_pedido_compra && (
+        <Aviso tipo="erro">
+          Aguardando o pedido de compra: esta nota sai com o número do pedido, que o cliente ainda
+          não mandou. Não emita antes de ele chegar.
+        </Aviso>
+      )}
       {osNota.data?.conferencia?.lancamento_id && (
         <Aviso tipo="erro">
           Esta OS já foi faturada. Confira em Notas fiscais se a nota dela já existe antes de
@@ -447,12 +501,23 @@ function Formulario({ nota }: { nota?: NotaFiscalCompleta }) {
 
       <div
         className={
-          osId ? 'grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start' : 'contents'
+          osId || propostaId
+            ? 'grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start'
+            : 'contents'
         }
       >
         {osId && (
           <aside className="lg:sticky lg:top-4 lg:order-2">
             {osNota.isPending ? <Carregando /> : osNota.data && <PropostaAoLado os={osNota.data} />}
+          </aside>
+        )}
+        {propostaId && (
+          <aside className="lg:sticky lg:top-4 lg:order-2">
+            {propNota.isPending ? (
+              <Carregando />
+            ) : (
+              propNota.data && <PropostaEnviadaAoLado d={propNota.data} />
+            )}
           </aside>
         )}
         <form
@@ -1284,6 +1349,115 @@ function CampoPercentual({
     <Campo rotulo={rotulo} htmlFor={nome} erro={form.formState.errors[nome]?.message}>
       <Input id={nome} inputMode="decimal" placeholder="0,00" {...form.register(nome)} />
     </Campo>
+  )
+}
+
+/** A proposta enviada ao financeiro no formato das contas da nota (notaDaOs.ts). */
+function paraNotaDaProposta(d: PropostaParaNota) {
+  const p = d.proposta
+  return {
+    proposta: p,
+    dataServico: d.situacao === 'realizado' ? d.data_servico : null,
+    pedidoCompra: p.tem_pedido_compra && !p.aguardando_pedido_compra ? p.pedido_compra : null,
+  }
+}
+
+/** Ao lado da nota da proposta enviada: o financeiro confere o que o sistema puxou. */
+function PropostaEnviadaAoLado({ d }: { d: PropostaParaNota }) {
+  const p = d.proposta
+  const itens = [...p.itens].sort((a, b) => a.ordem - b.ordem)
+  const linha = 'flex justify-between gap-3'
+  return (
+    <Card className="flex flex-col gap-3 border-2 border-verde/40 bg-lima-claro/40 text-sm">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-titulo text-base font-bold text-verde-escuro">
+          Proposta nº {p.numero ?? '—'}
+        </h2>
+        <a
+          href={`/propostas/${p.id}`}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1 font-semibold text-verde underline"
+        >
+          Ver proposta <ExternalLink className="size-3.5" aria-hidden />
+        </a>
+      </div>
+      <p className="font-semibold">
+        {NOME_SITUACAO_ENVIO[d.situacao as SituacaoEnvio]}
+        {d.data_servico && ` em ${formatarData(d.data_servico)}`}
+      </p>
+      <dl className="flex flex-col gap-1">
+        <div className={linha}>
+          <dt className="text-texto-suave">Cliente</dt>
+          <dd className="text-right font-semibold">
+            {p.cliente?.nome || p.cliente?.nome_fantasia}
+          </dd>
+        </div>
+        {p.cliente?.cpf_cnpj && (
+          <div className={linha}>
+            <dt className="text-texto-suave">CPF/CNPJ</dt>
+            <dd className="text-right">{p.cliente.cpf_cnpj}</dd>
+          </div>
+        )}
+      </dl>
+      <ul className="flex flex-col gap-1.5 border-t border-borda pt-2">
+        {itens.map((i) => (
+          <li key={i.id} className="font-semibold">
+            <span className="block">{i.descricao.replace(/\*\*/g, '')}</span>
+            <span className="block text-right">
+              {i.quantidade !== 1 && `${i.quantidade} × ${formatarReais(i.valor_unitario)} = `}
+              {formatarReais(i.quantidade * i.valor_unitario)}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <dl className="flex flex-col gap-1 border-t border-borda pt-2">
+        <div className={`${linha} text-base font-bold`}>
+          <dt>Total da proposta</dt>
+          <dd>{formatarReais(p.valor_total)}</dd>
+        </div>
+        <div className={linha}>
+          <dt className="text-texto-suave">Prazo</dt>
+          <dd className="text-right">
+            {p.prazo_pagamento_dias != null
+              ? `${descreverPrazos(prazosDe(p))} após o serviço`
+              : 'Sem prazo (10 dias)'}
+          </dd>
+        </div>
+        <div className={linha}>
+          <dt className="text-texto-suave">Pagamento</dt>
+          <dd className="text-right">
+            {textoPagamento(null, p.condicao_pagamento, {
+              parcelas: p.cartao_parcelas,
+              juros: p.cartao_juros,
+            }).replace(/\*\*/g, '')}
+          </dd>
+        </div>
+      </dl>
+      {p.observacoes && (
+        <p className="border-t border-borda pt-2">
+          <strong>Obs. da proposta:</strong> {p.observacoes}
+        </p>
+      )}
+      <div className="flex flex-col gap-1 border-t border-borda pt-2">
+        <p>
+          <strong>Pedido de compra:</strong>{' '}
+          {p.aguardando_pedido_compra
+            ? 'aguardando (não emitir ainda)'
+            : p.tem_pedido_compra
+              ? `nº ${p.pedido_compra}`
+              : p.tem_pedido_compra === false
+                ? 'não tem'
+                : 'não informado'}
+        </p>
+        {p.tem_pedido_compra && <PedidoCompraAnexado clienteId={p.cliente_id} propostaId={p.id} />}
+        {d.observacoes && (
+          <p className="whitespace-pre-line">
+            <strong>Obs. do escritório:</strong> {d.observacoes}
+          </p>
+        )}
+      </div>
+    </Card>
   )
 }
 

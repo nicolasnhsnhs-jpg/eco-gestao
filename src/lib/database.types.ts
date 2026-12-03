@@ -6214,6 +6214,78 @@ export type Database = {
           },
         ]
       }
+      proposta_financeiro: {
+        Row: {
+          data_servico: string | null
+          enviada_em: string
+          enviada_por: string | null
+          faturada_em: string | null
+          lancamento_id: string | null
+          observacoes: string | null
+          proposta_id: string
+          situacao: string
+          valor_faturado: number | null
+        }
+        Insert: {
+          data_servico?: string | null
+          enviada_em?: string
+          enviada_por?: string | null
+          faturada_em?: string | null
+          lancamento_id?: string | null
+          observacoes?: string | null
+          proposta_id: string
+          situacao: string
+          valor_faturado?: number | null
+        }
+        Update: {
+          data_servico?: string | null
+          enviada_em?: string
+          enviada_por?: string | null
+          faturada_em?: string | null
+          lancamento_id?: string | null
+          observacoes?: string | null
+          proposta_id?: string
+          situacao?: string
+          valor_faturado?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'proposta_financeiro_enviada_por_fkey'
+            columns: ['enviada_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'proposta_financeiro_lancamento_id_fkey'
+            columns: ['lancamento_id']
+            isOneToOne: false
+            referencedRelation: 'lancamentos'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'proposta_financeiro_lancamento_id_fkey'
+            columns: ['lancamento_id']
+            isOneToOne: false
+            referencedRelation: 'v_lancamentos'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'proposta_financeiro_proposta_id_fkey'
+            columns: ['proposta_id']
+            isOneToOne: true
+            referencedRelation: 'propostas'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'proposta_financeiro_proposta_id_fkey'
+            columns: ['proposta_id']
+            isOneToOne: true
+            referencedRelation: 'v_propostas'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       propostas: {
         Row: {
           acrescimo_fora_horario: number | null
@@ -8124,12 +8196,30 @@ export type Database = {
           tentativas: number
         }[]
       }
+      enviar_proposta_financeiro: {
+        Args: {
+          p_data?: string
+          p_observacoes?: string
+          p_proposta: string
+          p_situacao: string
+        }
+        Returns: undefined
+      }
       faturar_os: {
         Args: {
           numero_nf?: string
           os: string
           valor: number
           vencimento: string
+        }
+        Returns: string
+      }
+      faturar_proposta: {
+        Args: {
+          p_numero_nf?: string
+          p_proposta: string
+          p_valor: number
+          p_vencimento: string
         }
         Returns: string
       }
@@ -8181,6 +8271,10 @@ export type Database = {
           servicos: string
           vendedor: string
         }[]
+      }
+      marcar_proposta_faturada: {
+        Args: { p_proposta: string }
+        Returns: undefined
       }
       multas_avisar_motorista: {
         Args: { p_multa: string; p_usuario: string }
@@ -8337,6 +8431,10 @@ export type Database = {
           resultado: number
           saldo_acumulado: number
         }[]
+      }
+      retirar_proposta_financeiro: {
+        Args: { p_proposta: string }
+        Returns: undefined
       }
       salvar_itens_proposta: {
         Args: { itens: Json; proposta: string }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   descricaoDaOs,
+  descricaoDaPropostaEnviada,
   formaDaProposta,
   valorDaOs,
   vencimentoDaProposta,
@@ -85,5 +86,22 @@ describe('nota a partir da OS', () => {
     expect(formaDaProposta('cartão de crédito')).toBe('cartao')
     expect(formaDaProposta('depósito em conta')).toBe('transferencia')
     expect(formaDaProposta(null)).toBe('boleto')
+  })
+})
+
+describe('nota da proposta enviada ao financeiro', () => {
+  it('serviço realizado: todos os itens, a data e a proposta', () => {
+    expect(
+      descricaoDaPropostaEnviada({ proposta, dataServico: '2026-12-02', pedidoCompra: null }),
+    ).toBe(
+      "Desinsetização; Limpeza de caixa d'água. Serviço realizado em 02/12/2026, conforme proposta nº 2026/045.",
+    )
+  })
+  it('faturar antes: sem data, com o pedido de compra', () => {
+    expect(
+      descricaoDaPropostaEnviada({ proposta, dataServico: null, pedidoCompra: ' 4500 ' }),
+    ).toBe(
+      "Desinsetização; Limpeza de caixa d'água. Conforme proposta nº 2026/045. Pedido de compra nº 4500.",
+    )
   })
 })
