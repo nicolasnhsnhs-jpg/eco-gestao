@@ -64,7 +64,7 @@ export function PendenciasPage() {
               <HardHat className="size-7 shrink-0 text-alerta" aria-hidden />
               <span className="min-w-0 flex-1">
                 <span className="block font-bold text-verde-escuro">
-                  {a.tipo === 'pet' ? 'Medir os gases e assinar' : 'Assinar'} {nomePermissao(a)}
+                  Preencher e assinar {nomePermissao(a)}
                 </span>
                 <span className="block text-sm text-texto-suave">
                   {TITULO_TIPO[a.tipo as TipoPermissao]} · {a.cliente_nome}

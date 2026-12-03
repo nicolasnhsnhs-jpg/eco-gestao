@@ -41,9 +41,8 @@ import {
   NOME_AREA,
   nomePermissao,
   nomeResposta,
-  PET_PADRAO,
+  preenchimento,
   PROCEDIMENTOS_PET,
-  PT_PADRAO,
   RESPOSTAS,
   RISCOS_PT,
   SERVICOS_PT,
@@ -57,10 +56,12 @@ import {
   type TipoPermissao,
 } from './permissaoModelos'
 
-export function situacaoPermissao(a: Pick<Permissao, 'status' | 'participantes'>) {
+export function situacaoPermissao(a: Pick<Permissao, 'status' | 'participantes' | 'dados'>) {
   if (a.status === 'cancelada') return { texto: 'Cancelada', cor: 'cinza' as const }
   if (a.status === 'concluida') return { texto: 'Concluída', cor: 'verde' as const }
   const feitas = a.participantes.filter((p) => p.assinada_em).length
+  if (feitas === 0 && !preenchimento(a.dados))
+    return { texto: 'Aguardando o técnico preencher', cor: 'alerta' as const }
   return {
     texto: `Aguardando assinaturas (${feitas}/${a.participantes.length})`,
     cor: 'alerta' as const,
@@ -113,7 +114,7 @@ export function PermissoesPage() {
     <>
       <PageHeader
         titulo="PET e PT"
-        descricao="Permissão de Entrada e Trabalho (espaço confinado) e Permissão para Trabalho. Os técnicos assinam no celular, em Pendências; na PET, também lançam as medições de gás."
+        descricao="Permissão de Entrada e Trabalho (espaço confinado) e Permissão para Trabalho. O escritório lança; o técnico preenche no celular, em Pendências (checklist, riscos, EPIs e, na PET, as medições de gás) e assina."
         acoes={
           <>
             <Link to="/documentos/permissoes/nova/pet">
@@ -338,6 +339,7 @@ export function PermissaoPage() {
   const a = permissao.data
   const s = situacaoPermissao(a)
   const tipo = a.tipo as TipoPermissao
+  const preenchido = preenchimento(a.dados)
 
   return (
     <>
@@ -364,9 +366,11 @@ export function PermissaoPage() {
         {pdf.erro && <Aviso tipo="erro">{pdf.erro}</Aviso>}
         {a.status === 'pendente' && (
           <Aviso tipo="info">
-            Os técnicos assinam no celular, em <strong>Pendências</strong>
-            {tipo === 'pet' && ', depois de lançar as medições de gás'}. Quando todos assinarem, a{' '}
-            {tipo.toUpperCase()} fica concluída.
+            O técnico preenche no celular, em <strong>Pendências</strong> (
+            {tipo === 'pet'
+              ? 'procedimentos, equipamentos e medições de gás'
+              : 'tipo de serviço, riscos, ações e EPIs'}
+            ), e assina. Quando todos assinarem, a {tipo.toUpperCase()} fica concluída.
           </Aviso>
         )}
         {a.status === 'cancelada' && (
@@ -391,6 +395,19 @@ export function PermissaoPage() {
         </Card>
 
         <Card>
+          {preenchido ? (
+            <p className="mb-3 text-sm text-texto-suave">
+              Preenchida por <strong>{preenchido.por || 'técnico'}</strong> em{' '}
+              {new Date(preenchido.em).toLocaleString('pt-BR')}
+            </p>
+          ) : (
+            a.status !== 'cancelada' &&
+            !a.participantes.some((x) => x.assinada_em) && (
+              <p className="mb-3 text-sm font-semibold text-alerta">
+                O técnico ainda não preencheu esta {tipo.toUpperCase()}.
+              </p>
+            )
+          )}
           <ResumoPermissao a={a} />
           {a.observacoes && (
             <p className="mt-3 text-sm whitespace-pre-line">
@@ -521,12 +538,6 @@ function Formulario({ tipo, permissao }: { tipo: TipoPermissao; permissao: Permi
   const [horaInicio, setHoraInicio] = useState(p?.hora_inicio?.slice(0, 5) ?? '')
   const [dataTermino, setDataTermino] = useState(p?.data_termino ?? '')
   const [horaTermino, setHoraTermino] = useState(p?.hora_termino?.slice(0, 5) ?? '')
-  const [pet, setPet] = useState<DadosPet>(() =>
-    p && tipo === 'pet' ? lerDadosPet(p.dados) : structuredClone(PET_PADRAO),
-  )
-  const [pt, setPt] = useState<DadosPt>(() =>
-    p && tipo === 'pt' ? lerDadosPt(p.dados) : structuredClone(PT_PADRAO),
-  )
   const [observacoes, setObservacoes] = useState(p?.observacoes ?? '')
   const [tecnicos, setTecnicos] = useState<string[]>(() =>
     p ? participantesDaPermissao(p).map((x) => x.perfil_id) : [],
@@ -569,8 +580,6 @@ function Formulario({ tipo, permissao }: { tipo: TipoPermissao; permissao: Permi
     if (!cliente) return setErro('Escolha o cliente.')
     if (enderecos.length > 1 && !enderecoId && !p) return setErro('Escolha a unidade do cliente.')
     if (descricao.trim().length < 3) return setErro('Escreva o trabalho a ser realizado.')
-    if (tipo === 'pt' && pt.tipos_servico.length === 0)
-      return setErro('Marque o tipo de serviço (quente, frio, confinado ou altura).')
     if (tecnicos.length === 0) return setErro('Escolha os trabalhadores autorizados.')
     const comuns = {
       local,
@@ -580,7 +589,6 @@ function Formulario({ tipo, permissao }: { tipo: TipoPermissao; permissao: Permi
       horaInicio,
       dataTermino,
       horaTermino,
-      dados: tipo === 'pet' ? pet : pt,
       observacoes,
       tecnicos,
     }
@@ -625,7 +633,7 @@ function Formulario({ tipo, permissao }: { tipo: TipoPermissao; permissao: Permi
     <form onSubmit={(e) => void salvar(e)} className="flex flex-col gap-4">
       <PageHeader
         titulo={p ? `Editar ${nomePermissao(p)}` : `Nova ${sigla}`}
-        descricao={`${TITULO_TIPO[tipo]}. Os técnicos escolhidos recebem em Pendências, no celular, para ${tipo === 'pet' ? 'lançar as medições de gás e ' : ''}assinar.`}
+        descricao={`${TITULO_TIPO[tipo]}. O escritório só lança: os técnicos escolhidos recebem em Pendências, no celular, preenchem ${tipo === 'pet' ? 'os procedimentos, os equipamentos e as medições de gás' : 'o tipo de serviço, os riscos, as ações e os EPIs'} e assinam.`}
       />
 
       <Card className="flex flex-col gap-4">
@@ -653,7 +661,7 @@ function Formulario({ tipo, permissao }: { tipo: TipoPermissao; permissao: Permi
             </Select>
           </Campo>
         )}
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4">
           <Campo
             rotulo={tipo === 'pet' ? 'Local do espaço confinado' : 'Local do serviço'}
             htmlFor="pt-local"
@@ -661,23 +669,6 @@ function Formulario({ tipo, permissao }: { tipo: TipoPermissao; permissao: Permi
           >
             <Input id="pt-local" value={local} onChange={(e) => setLocal(e.target.value)} />
           </Campo>
-          {tipo === 'pet' ? (
-            <Campo rotulo="Espaço confinado nº" htmlFor="pt-espaco">
-              <Input
-                id="pt-espaco"
-                value={pet.espaco_numero}
-                onChange={(e) => setPet({ ...pet, espaco_numero: e.target.value })}
-              />
-            </Campo>
-          ) : (
-            <Campo rotulo="Solicitante" htmlFor="pt-solicitante" dica="Quem pediu, no cliente">
-              <Input
-                id="pt-solicitante"
-                value={pt.solicitante}
-                onChange={(e) => setPt({ ...pt, solicitante: e.target.value })}
-              />
-            </Campo>
-          )}
         </div>
         <Campo rotulo="Endereço" htmlFor="pt-endereco">
           <Input
@@ -731,11 +722,12 @@ function Formulario({ tipo, permissao }: { tipo: TipoPermissao; permissao: Permi
         </Campo>
       </Card>
 
-      {tipo === 'pet' ? (
-        <EditorPet d={pet} aoMudar={setPet} />
-      ) : (
-        <EditorPt d={pt} aoMudar={setPt} />
-      )}
+      <Aviso tipo="info">
+        {tipo === 'pet'
+          ? 'Equipe, procedimentos antes da entrada, equipamentos e medições de gás'
+          : 'Solicitante, responsável pela liberação, tipo de serviço, equipamentos, riscos, ações preventivas e EPIs'}{' '}
+        quem preenche é o técnico, no local, pelo celular.
+      </Aviso>
 
       <Card className="flex flex-col gap-3">
         <h2 className="font-titulo text-lg font-bold text-verde-escuro">
@@ -833,12 +825,19 @@ function EscolhaResposta({
   )
 }
 
-function EditorPet({ d, aoMudar }: { d: DadosPet; aoMudar: (d: DadosPet) => void }) {
+export function EditorPet({ d, aoMudar }: { d: DadosPet; aoMudar: (d: DadosPet) => void }) {
   return (
     <>
       <Card className="flex flex-col gap-4">
         <h2 className="font-titulo text-lg font-bold text-verde-escuro">Equipe</h2>
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Campo rotulo="Espaço confinado nº" htmlFor="pet-espaco">
+            <Input
+              id="pet-espaco"
+              value={d.espaco_numero}
+              onChange={(e) => aoMudar({ ...d, espaco_numero: e.target.value })}
+            />
+          </Campo>
           <Campo rotulo="Supervisor de entrada" htmlFor="pet-supervisor">
             <Input
               id="pet-supervisor"
@@ -867,7 +866,7 @@ function EditorPet({ d, aoMudar }: { d: DadosPet; aoMudar: (d: DadosPet) => void
           Procedimentos antes da entrada
         </h2>
         <p className="text-sm text-texto-suave">
-          Os testes de gás (itens 2 e 6) o técnico lança no celular, no local.
+          Responda cada item (Sim, Não ou N/A). Os testes de gás (itens 2 e 6) vão mais abaixo.
         </p>
         {PROCEDIMENTOS_PET.map((p) => (
           <div
@@ -958,11 +957,18 @@ function Marcar({
   )
 }
 
-function EditorPt({ d, aoMudar }: { d: DadosPt; aoMudar: (d: DadosPt) => void }) {
+export function EditorPt({ d, aoMudar }: { d: DadosPt; aoMudar: (d: DadosPt) => void }) {
   return (
     <Card className="flex flex-col gap-5">
       <h2 className="font-titulo text-lg font-bold text-verde-escuro">Serviço e riscos</h2>
       <div className="grid gap-4 sm:grid-cols-2">
+        <Campo rotulo="Solicitante" htmlFor="pt-solicitante" dica="Quem pediu, no cliente">
+          <Input
+            id="pt-solicitante"
+            value={d.solicitante}
+            onChange={(e) => aoMudar({ ...d, solicitante: e.target.value })}
+          />
+        </Campo>
         <Campo
           rotulo="Responsável pela liberação"
           htmlFor="pt-liberacao"
@@ -1045,7 +1051,7 @@ function EditorPt({ d, aoMudar }: { d: DadosPt; aoMudar: (d: DadosPt) => void })
         aoMudar={(v) => aoMudar({ ...d, acoes: v })}
       />
       <Marcar
-        titulo="Equipamentos de proteção obrigatórios"
+        titulo="Equipamentos de proteção obrigatórios *"
         opcoes={EPIS_PT}
         marcados={d.epis}
         aoMudar={(v) => aoMudar({ ...d, epis: v })}

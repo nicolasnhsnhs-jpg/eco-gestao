@@ -6,9 +6,10 @@ import { supabase } from '@/lib/supabase'
 import type { DadosPet, DadosPt, Medicao, TipoPermissao } from './permissaoModelos'
 
 /*
- * PET e PT (migration 20270209120000_permissoes_trabalho.sql). Mesmo caminho da APR:
- * o escritório emite, os técnicos assinam em Pendências; na PET, o técnico também
- * grava as medições de gás.
+ * PET e PT (migrations 20270209120000_permissoes_trabalho.sql e
+ * 20270301120000_permissao_tecnico_preenche.sql). O escritório só lança (cliente, local,
+ * datas, trabalho, quem assina); o técnico preenche o modelo no celular ("dados", pela
+ * função permissao_preencher), na PET também as medições de gás, e assina em Pendências.
  */
 
 const CAMPOS = `*, participantes:permissao_participantes(perfil_id, nome, funcao, ordem, assinatura_caminho, assinada_em)`
@@ -93,7 +94,6 @@ export type DadosPermissao = {
   horaInicio: string
   dataTermino: string
   horaTermino: string
-  dados: DadosPet | DadosPt
   observacoes: string
   tecnicos: string[]
 }
@@ -108,7 +108,6 @@ const comuns = (
   hora_inicio: d.horaInicio || null,
   data_termino: d.dataTermino || null,
   hora_termino: d.horaTermino || null,
-  dados: d.dados as unknown as Json,
   observacoes: d.observacoes.trim() || null,
 })
 
@@ -127,6 +126,8 @@ export function useEmitirPermissao() {
           endereco_id: d.enderecoId,
           cliente_nome: d.clienteNome,
           cliente_documento: d.clienteDocumento,
+          // Vazio: quem preenche é o técnico (o banco também força).
+          dados: {},
           ...comuns(d),
         })
         .select('id')
@@ -175,6 +176,21 @@ export function useCancelarPermissao(id: string) {
   return useMutation({
     mutationFn: async (motivo: string) => {
       const { error } = await supabase.rpc('cancelar_permissao', { permissao: id, motivo })
+      if (error) throw error
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['permissoes'] }),
+  })
+}
+
+/** O técnico preenche o modelo da PET/PT (enquanto ninguém assinou). */
+export function usePreencherPermissao(id: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (dados: DadosPet | DadosPt) => {
+      const { error } = await supabase.rpc('permissao_preencher', {
+        permissao: id,
+        dados: dados as unknown as Json,
+      })
       if (error) throw error
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['permissoes'] }),

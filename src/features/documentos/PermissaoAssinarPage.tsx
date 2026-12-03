@@ -17,25 +17,36 @@ import {
   participantesDaPermissao,
   useAssinarPermissao,
   usePermissao,
+  usePreencherPermissao,
   useRegistrarMedicao,
+  type Permissao,
 } from './permissaoApi'
 import {
   CAMPOS_MEDICAO,
   DECLARACAO_PET,
   DECLARACAO_PT,
+  faltaPreencher,
   foraDoLimite,
+  lerDadosPet,
+  lerDadosPt,
   lerMedicoes,
   medicaoCompleta,
   nomePermissao,
+  preenchimento,
   TITULO_TIPO,
+  type DadosPet,
+  type DadosPt,
   type Medicao,
   type TipoPermissao,
 } from './permissaoModelos'
-import { ResumoPermissao } from './PermissaoPages'
+import { EditorPet, EditorPt, ResumoPermissao } from './PermissaoPages'
 
 const agora = () => new Date().toTimeString().slice(0, 5)
 
-/** /pendencias/permissao/:id: o técnico lê a PET/PT, lança os gases (PET) e assina. */
+/**
+ * /pendencias/permissao/:id: o técnico preenche a PET/PT (checklist, riscos, EPIs…),
+ * lança os gases (PET) e assina. O escritório só lança a permissão.
+ */
 export function AssinarPermissaoPage() {
   const { id } = useParams()
   const perfil = usePerfil()
@@ -57,6 +68,11 @@ export function AssinarPermissaoPage() {
   const medicoes = lerMedicoes(a.medicoes)
   const aberta = a.status !== 'cancelada'
   const faltaMedir = tipo === 'pet' && !medicaoCompleta(medicoes.inicial)
+  const alguemAssinou = a.participantes.some((p) => p.assinada_em)
+  const preenchido = preenchimento(a.dados)
+  // Antigas (o escritório marcou e alguém já assinou) seguem como estão.
+  const faltaPreencherTudo = !preenchido && !alguemAssinou
+  const podePreencher = aberta && !!eu && !alguemAssinou
   const foraLimite = tipo === 'pet' ? foraDoLimite(medicoes.apos ?? medicoes.inicial) : []
 
   async function confirmar(imagem: Blob) {
@@ -79,15 +95,14 @@ export function AssinarPermissaoPage() {
         <Card>
           {a.descricao && <p className="font-semibold">{a.descricao}</p>}
           {a.endereco_texto && <p className="mt-1 text-sm text-texto-suave">{a.endereco_texto}</p>}
-          <div className="mt-3">
-            <ResumoPermissao a={a} />
-          </div>
           {a.observacoes && (
             <p className="mt-3 text-sm whitespace-pre-line">
-              <strong>Observações:</strong> {a.observacoes}
+              <strong>Observações do escritório:</strong> {a.observacoes}
             </p>
           )}
         </Card>
+
+        <Preenchimento a={a} podeEditar={podePreencher} />
 
         {tipo === 'pet' && (
           <>
@@ -129,6 +144,11 @@ export function AssinarPermissaoPage() {
             <Aviso tipo="sucesso">
               Você assinou em {new Date(eu.assinada_em).toLocaleString('pt-BR')}.
             </Aviso>
+          ) : faltaPreencherTudo ? (
+            <Aviso tipo="info">
+              Preencha a {tipo.toUpperCase()} acima e toque em &quot;Gravar preenchimento&quot; para
+              assinar.
+            </Aviso>
           ) : faltaMedir ? (
             <Aviso tipo="info">
               Lance o teste inicial da atmosfera (horário, oxigênio e inflamáveis) para assinar.
@@ -160,6 +180,75 @@ export function AssinarPermissaoPage() {
         </Card>
       </div>
     </>
+  )
+}
+
+/** O técnico marca cada item do modelo. Depois de gravar, mostra o resumo com "Corrigir". */
+function Preenchimento({ a, podeEditar }: { a: Permissao; podeEditar: boolean }) {
+  const tipo = a.tipo as TipoPermissao
+  const preenchido = preenchimento(a.dados)
+  const preencher = usePreencherPermissao(a.id)
+  const [editando, setEditando] = useState(!preenchido && podeEditar)
+  const [pet, setPet] = useState<DadosPet>(() => lerDadosPet(a.dados))
+  const [pt, setPt] = useState<DadosPt>(() => lerDadosPt(a.dados))
+  const [erro, setErro] = useState<string | null>(null)
+
+  async function gravar() {
+    setErro(null)
+    const dados = tipo === 'pet' ? pet : pt
+    const falta = faltaPreencher(tipo, dados)
+    if (falta) return setErro(falta)
+    try {
+      await preencher.mutateAsync(dados)
+      setEditando(false)
+    } catch (e) {
+      setErro(mensagemDeErro(e))
+    }
+  }
+
+  if (editando && podeEditar)
+    return (
+      <>
+        <Aviso tipo="info">
+          Preencha você mesmo, no local: marque cada item conforme o serviço de hoje.
+        </Aviso>
+        {tipo === 'pet' ? (
+          <EditorPet d={pet} aoMudar={setPet} />
+        ) : (
+          <EditorPt d={pt} aoMudar={setPt} />
+        )}
+        {erro && <Aviso tipo="erro">{erro}</Aviso>}
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={() => void gravar()} disabled={preencher.isPending}>
+            {preencher.isPending ? 'Gravando…' : 'Gravar preenchimento'}
+          </Button>
+          {preenchido && (
+            <Button variante="fantasma" onClick={() => setEditando(false)}>
+              Voltar
+            </Button>
+          )}
+        </div>
+      </>
+    )
+
+  return (
+    <Card className="flex flex-col gap-3">
+      <h2 className="font-bold">Preenchimento</h2>
+      {preenchido ? (
+        <p className="text-sm text-texto-suave">
+          Preenchida por {preenchido.por || 'técnico'} em{' '}
+          {new Date(preenchido.em).toLocaleString('pt-BR')}
+        </p>
+      ) : (
+        !podeEditar && <p className="text-sm text-texto-suave">Ainda não preenchida.</p>
+      )}
+      <ResumoPermissao a={a} />
+      {podeEditar && (
+        <Button variante="secundario" className="self-start" onClick={() => setEditando(true)}>
+          {preenchido ? 'Corrigir' : 'Preencher'}
+        </Button>
+      )}
+    </Card>
   )
 }
 

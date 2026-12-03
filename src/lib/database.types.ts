@@ -6780,6 +6780,74 @@ export type Database = {
           },
         ]
       }
+      retencoes_contrato: {
+        Row: {
+          aliquota_csll: number
+          aliquota_inss: number
+          aliquota_irrf: number
+          aliquota_iss: number | null
+          atualizado_em: string
+          atualizado_por: string | null
+          contrato_id: string
+          criado_em: string
+          criado_por: string | null
+          desde: string
+          iss_retido: boolean
+          observacao: string
+        }
+        ComputedFields: never
+        Insert: {
+          aliquota_csll?: number
+          aliquota_inss?: number
+          aliquota_irrf?: number
+          aliquota_iss?: number | null
+          atualizado_em?: string
+          atualizado_por?: string | null
+          contrato_id: string
+          criado_em?: string
+          criado_por?: string | null
+          desde: string
+          iss_retido?: boolean
+          observacao?: string
+        }
+        Update: {
+          aliquota_csll?: number
+          aliquota_inss?: number
+          aliquota_irrf?: number
+          aliquota_iss?: number | null
+          atualizado_em?: string
+          atualizado_por?: string | null
+          contrato_id?: string
+          criado_em?: string
+          criado_por?: string | null
+          desde?: string
+          iss_retido?: boolean
+          observacao?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'retencoes_contrato_atualizado_por_fkey'
+            columns: ['atualizado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'retencoes_contrato_contrato_id_fkey'
+            columns: ['contrato_id']
+            isOneToOne: true
+            referencedRelation: 'contratos'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'retencoes_contrato_criado_por_fkey'
+            columns: ['criado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       servicos: {
         Row: {
           atualizado_em: string
@@ -8521,6 +8589,10 @@ export type Database = {
       pendencias_os: { Args: { os: string }; Returns: string[] }
       permissao_definir_tecnicos: {
         Args: { permissao: string; tecnicos: string[] }
+        Returns: undefined
+      }
+      permissao_preencher: {
+        Args: { dados: Json; permissao: string }
         Returns: undefined
       }
       permissao_registrar_medicao: {

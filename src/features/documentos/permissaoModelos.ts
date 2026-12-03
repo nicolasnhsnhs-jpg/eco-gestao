@@ -93,38 +93,20 @@ export type DadosPet = {
   equipamentos: string
   procedimentos: Record<string, Resposta>
   itens: Record<string, Resposta>
+  /** Gravados pelo banco quando o técnico preenche. */
+  preenchido_por?: string
+  preenchido_em?: string
 }
 
+/** Vazio: quem responde cada item é o técnico, no local. */
 export const PET_PADRAO: DadosPet = {
   espaco_numero: '',
   supervisor: '',
   vigia: '',
   equipe_resgate: '',
   equipamentos: '',
-  procedimentos: {
-    isolamento: 's',
-    bloqueios: 's',
-    purga: 'na',
-    ventilacao: 's',
-    iluminacao: 's',
-    comunicacao: 's',
-    resgate: 's',
-    mov_vertical: 's',
-    treinamento: 's',
-  },
-  itens: {
-    monitor_gases: 's',
-    lanternas: 's',
-    roupa: 's',
-    extintores: 'na',
-    capacetes: 's',
-    respiratorio: 'na',
-    cinto_trabalhadores: 's',
-    cinto_resgate: 's',
-    escada: 's',
-    mov_vertical_equip: 'na',
-    comunicacao_eletronica: 'na',
-  },
+  procedimentos: {},
+  itens: {},
 }
 
 /** Medições de gás (o técnico preenche; o supervisor é quem gravou). */
@@ -296,6 +278,8 @@ export type DadosPt = {
   riscos: string[]
   acoes: string[]
   epis: string[]
+  preenchido_por?: string
+  preenchido_em?: string
 }
 
 export const PT_PADRAO: DadosPt = {
@@ -304,10 +288,10 @@ export const PT_PADRAO: DadosPt = {
   area: '',
   tipos_servico: [],
   servicos: [],
-  equipamentos: ['Ferramentas manuais'],
+  equipamentos: [],
   riscos: [],
-  acoes: ['Isolar área/local', 'Informar chefia da área'],
-  epis: ['Calçado de segurança', 'Óculos de proteção', 'Luvas – couro/PVC'],
+  acoes: [],
+  epis: [],
 }
 
 export const NOME_AREA: Record<DadosPt['area'], string> = {
@@ -334,7 +318,34 @@ export function lerDadosPt(j: unknown): DadosPt {
     riscos: lista(o.riscos),
     acoes: lista(o.acoes),
     epis: lista(o.epis),
+    ...(typeof o.preenchido_por === 'string' && { preenchido_por: o.preenchido_por }),
+    ...(typeof o.preenchido_em === 'string' && { preenchido_em: o.preenchido_em }),
   }
+}
+
+/** Quem preenche a PET/PT é o técnico, no celular (o escritório só lança). */
+export function preenchimento(dados: unknown): { por: string; em: string } | null {
+  const o = (dados && typeof dados === 'object' ? dados : {}) as Record<string, unknown>
+  return typeof o.preenchido_em === 'string'
+    ? { por: typeof o.preenchido_por === 'string' ? o.preenchido_por : '', em: o.preenchido_em }
+    : null
+}
+
+/** O que falta o técnico preencher (vazio = pode gravar). */
+export function faltaPreencher(tipo: TipoPermissao, d: DadosPet | DadosPt): string | null {
+  if (tipo === 'pet') {
+    const p = d as DadosPet
+    if (PROCEDIMENTOS_PET.some((x) => !p.procedimentos[x.chave]))
+      return 'Responda todos os procedimentos antes da entrada (Sim, Não ou N/A).'
+    if (EQUIPAMENTOS_PET.some((x) => !p.itens[x.chave]))
+      return 'Responda todos os equipamentos de segurança do item 13 (Sim, Não ou N/A).'
+    return null
+  }
+  const t = d as DadosPt
+  if (t.tipos_servico.length === 0)
+    return 'Marque o tipo de serviço (quente, frio, confinado ou altura).'
+  if (t.epis.length === 0) return 'Marque os EPIs obrigatórios.'
+  return null
 }
 
 /** "3 e 4" / "1, 2 e 4": tipos de serviço marcados. */
