@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   boletoDaLinha,
   controleParaExcel,
+  organizarControle,
   formatarDocumento,
   impostosDaNota,
   linhasDoControle,
@@ -260,5 +261,39 @@ describe('líquido previsto do contrato ainda sem nota', () => {
     ])
     expect(x.linhas[1][2]).toBe('AÇÃO SOCIAL SANTA ISABEL (1%)')
     expect(x.linhas[1][8]).toEqual({ tipo: 'reais', valor: 524.7 })
+  })
+})
+
+describe('nome fantasia e ordem do controle', () => {
+  const contratos = [
+    contrato({ id: 'a', valor_mensal: 500, cliente: cliente('atrio', 'ATRIO HOTEIS S.A.') }),
+    contrato({ id: 'b', valor_mensal: 900, cliente: cliente('atrio', 'ATRIO HOTEIS S.A.') }),
+    contrato({
+      id: 'c',
+      valor_mensal: 300,
+      dia_vencimento: 10,
+      cliente: cliente('z', 'ZETA LTDA'),
+    }),
+  ]
+  const anotacoes = [
+    { contrato_id: 'a', observacoes: '', aditivos: '', nome_fantasia: 'IBIS Styles' },
+    { contrato_id: 'b', observacoes: '', aditivos: '', nome_fantasia: 'IBIS Aeroporto' },
+  ]
+  const linhas = linhasDoControle(contratos, [], anotacoes, [])
+
+  it('o nome da planilha vale para cada contrato do mesmo cliente', () => {
+    expect(linhas.map((l) => l.nomeFantasia)).toEqual(['IBIS Styles', 'IBIS Aeroporto', null])
+  })
+
+  it('pelo nome fantasia, de A a Z; sem nome fantasia fica a razão social', () => {
+    const o = organizarControle(linhas, 'fantasia', 'az')
+    expect(o.map((l) => l.cliente)).toEqual(['IBIS Aeroporto', 'IBIS Styles', 'ZETA LTDA'])
+    expect(o[0].nomeFantasia).toBe('ATRIO HOTEIS S.A.')
+  })
+
+  it('pela razão social, de Z a A, por vencimento e por valor', () => {
+    expect(organizarControle(linhas, 'razao', 'za')[0].cliente).toBe('ZETA LTDA')
+    expect(organizarControle(linhas, 'fantasia', 'vencimento').at(-1)!.cliente).toBe('ZETA LTDA')
+    expect(organizarControle(linhas, 'fantasia', 'valor')[0].cliente).toBe('IBIS Aeroporto')
   })
 })

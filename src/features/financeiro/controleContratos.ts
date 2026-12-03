@@ -85,6 +85,8 @@ export type AnotacaoContrato = {
   aditivos: string
   /** Siglas escritas pelo financeiro; vazio = tiradas da descrição. */
   servicos?: string
+  /** Nome fantasia como na planilha do financeiro; vazio = o do cadastro do cliente. */
+  nome_fantasia?: string
 }
 export type AnotacaoMes = { contrato_id: string; anotacao: string; conferido: boolean }
 
@@ -275,6 +277,12 @@ export function linhasDoControle(
       ? c.nome_fantasia
       : null
 
+  // O nome que o financeiro usa (anotado no controle) vale mais que o do cadastro.
+  const fantasiaDe = (
+    contratoId: string | null,
+    c: { nome: string; nome_fantasia: string | null } | null,
+  ) => (contratoId && anotacao.get(contratoId)?.nome_fantasia?.trim()) || fantasia(c)
+
   const linhas: LinhaControle[] = validas.map((n) => {
     const k = n.contrato_id ? (porContrato.get(n.contrato_id) ?? null) : null
     const cliente = n.cliente ?? k?.cliente ?? null
@@ -288,7 +296,7 @@ export function linhasDoControle(
       notaId: n.id,
       cnpj: formatarDocumento(cliente?.cpf_cnpj),
       cliente: cliente?.nome ?? '',
-      nomeFantasia: fantasia(cliente),
+      nomeFantasia: fantasiaDe(n.contrato_id, cliente),
       impostos: impostosDaNota(n),
       boleto: boletoDaLinha(n.forma_pagamento, n.boleto_nosso_numero, antecipacao),
       nfe: n.status === 'emitida' ? (n.numero ?? '') : 'Rascunho',
@@ -311,7 +319,7 @@ export function linhasDoControle(
       notaId: null,
       cnpj: formatarDocumento(k.cliente?.cpf_cnpj),
       cliente: k.cliente?.nome ?? '',
-      nomeFantasia: fantasia(k.cliente),
+      nomeFantasia: fantasiaDe(k.id, k.cliente),
       impostos: prevista ? impostosDaNota(prevista) : '',
       boleto: boletoDaLinha(k.forma_pagamento, null, null),
       nfe: '',
@@ -434,4 +442,43 @@ export function controleParaExcel(mes: string, linhas: readonly LinhaControle[])
       ],
     ],
   }
+}
+
+export type NomeExibido = 'fantasia' | 'razao'
+export type OrdemControle = 'az' | 'za' | 'vencimento' | 'valor' | 'nfe'
+
+export const ORDENS_CONTROLE: { valor: OrdemControle; rotulo: string }[] = [
+  { valor: 'az', rotulo: 'Nome de A a Z' },
+  { valor: 'za', rotulo: 'Nome de Z a A' },
+  { valor: 'vencimento', rotulo: 'Dia do vencimento' },
+  { valor: 'valor', rotulo: 'Maior valor bruto' },
+  { valor: 'nfe', rotulo: 'Número da nota' },
+]
+
+/**
+ * As linhas como o financeiro escolheu ver: com o nome fantasia (ou a razão social) em
+ * "cliente" e o outro nome embaixo, na ordem escolhida. Sem nome fantasia, fica a razão.
+ */
+export function organizarControle(
+  linhas: readonly LinhaControle[],
+  nome: NomeExibido,
+  ordem: OrdemControle,
+): LinhaControle[] {
+  const comNome = linhas.map((l) =>
+    nome === 'fantasia' && l.nomeFantasia
+      ? { ...l, cliente: l.nomeFantasia, nomeFantasia: l.cliente }
+      : l,
+  )
+  const porNome = (a: LinhaControle, b: LinhaControle) =>
+    semAcento(a.cliente).localeCompare(semAcento(b.cliente), 'pt-BR', { numeric: true })
+  const dia = (l: LinhaControle) => parseInt(l.vencimento, 10) || 99
+  const nota = (l: LinhaControle) => (/^\d+$/.test(l.nfe) ? Number(l.nfe) : Infinity)
+  const comparar: Record<OrdemControle, (a: LinhaControle, b: LinhaControle) => number> = {
+    az: porNome,
+    za: (a, b) => porNome(b, a),
+    vencimento: (a, b) => dia(a) - dia(b) || porNome(a, b),
+    valor: (a, b) => b.bruto - a.bruto || porNome(a, b),
+    nfe: (a, b) => nota(a) - nota(b) || porNome(a, b),
+  }
+  return comNome.sort(comparar[ordem])
 }

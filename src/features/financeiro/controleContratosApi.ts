@@ -69,7 +69,7 @@ export function useControleContratos(mes: string) {
         todas<AnotacaoContrato>((de, ate) =>
           supabase
             .from('controle_contratos')
-            .select('contrato_id, observacoes, aditivos, servicos')
+            .select('contrato_id, observacoes, aditivos, servicos, nome_fantasia')
             .order('contrato_id')
             .range(de, ate),
         ),
@@ -108,6 +108,7 @@ export type DadosAnotacao = {
   observacoes?: string
   aditivos?: string
   servicos?: string
+  nomeFantasia?: string
   anotacao?: string
   conferido?: boolean
 }
@@ -117,13 +118,19 @@ export function useAnotarControle() {
   const cliente = useQueryClient()
   return useMutation({
     mutationFn: async (d: DadosAnotacao) => {
-      if (d.observacoes !== undefined || d.aditivos !== undefined || d.servicos !== undefined) {
+      if (
+        d.observacoes !== undefined ||
+        d.aditivos !== undefined ||
+        d.servicos !== undefined ||
+        d.nomeFantasia !== undefined
+      ) {
         const { error } = await supabase.from('controle_contratos').upsert(
           {
             contrato_id: d.contratoId,
             ...(d.observacoes !== undefined && { observacoes: d.observacoes.trim() }),
             ...(d.aditivos !== undefined && { aditivos: d.aditivos.trim() }),
             ...(d.servicos !== undefined && { servicos: d.servicos.trim() }),
+            ...(d.nomeFantasia !== undefined && { nome_fantasia: d.nomeFantasia.trim() }),
           },
           { onConflict: 'contrato_id' },
         )

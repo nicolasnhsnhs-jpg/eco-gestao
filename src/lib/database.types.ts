@@ -2123,6 +2123,7 @@ export type Database = {
           contrato_id: string
           criado_em: string
           criado_por: string | null
+          nome_fantasia: string
           observacoes: string
           servicos: string
         }
@@ -2134,6 +2135,7 @@ export type Database = {
           contrato_id: string
           criado_em?: string
           criado_por?: string | null
+          nome_fantasia?: string
           observacoes?: string
           servicos?: string
         }
@@ -2144,6 +2146,7 @@ export type Database = {
           contrato_id?: string
           criado_em?: string
           criado_por?: string | null
+          nome_fantasia?: string
           observacoes?: string
           servicos?: string
         }

@@ -1,4 +1,4 @@
-import { FileDown, FileSpreadsheet, Pencil } from 'lucide-react'
+import { FileDown, FileSpreadsheet, Pencil, SlidersHorizontal } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 
@@ -18,8 +18,12 @@ import { AlternarPlanilha } from './AlternarPlanilha'
 import {
   controleParaExcel,
   nomeDoMes,
+  ORDENS_CONTROLE,
+  organizarControle,
   totaisDoControle,
   type LinhaControle,
+  type NomeExibido,
+  type OrdemControle,
 } from './controleContratos'
 import { useAnotarControle, useControleContratos } from './controleContratosApi'
 import { formatarValorPlanilha as v } from './planilhaFaturamento'
@@ -38,14 +42,17 @@ export function ControleContratosPage() {
   const [parametros, setParametros] = useSearchParams()
   const mes = parametros.get('mes') || mesDe(hojeISO())
   const mostrar = (parametros.get('mostrar') as Mostrar | null) ?? 'todos'
+  const nome: NomeExibido = parametros.get('nome') === 'razao' ? 'razao' : 'fantasia'
+  const ordem = (parametros.get('ordem') as OrdemControle | null) ?? 'az'
   const [busca, setBusca] = useState('')
+  const [filtrando, setFiltrando] = useState(false)
 
   const controle = useControleContratos(mes)
   const anotar = useAnotarControle()
   const todas = controle.data ?? []
   const t = totaisDoControle(todas)
   const termo = semAcento(busca.trim())
-  const linhas = todas.filter(
+  const filtradas = todas.filter(
     (l) =>
       (mostrar === 'todos' ||
         (mostrar === 'pendentes' && l.pendente) ||
@@ -53,6 +60,8 @@ export function ControleContratosPage() {
       (!termo ||
         semAcento(`${l.cliente} ${l.nomeFantasia ?? ''} ${l.cnpj} ${l.nfe}`).includes(termo)),
   )
+  // Nome fantasia (ou razão social) na frente e a ordem escolhida em "Filtrar".
+  const linhas = organizarControle(filtradas, nome, ordem)
 
   const [editando, setEditando] = useState<LinhaControle | null>(null)
   const [gerando, setGerando] = useState(false)
@@ -114,6 +123,14 @@ export function ControleContratosPage() {
         <h1 className="text-2xl font-bold">Controle de contratos</h1>
         <div className="flex flex-wrap gap-2">
           <Button
+            variante={filtrando ? 'primario' : 'secundario'}
+            onClick={() => setFiltrando((f) => !f)}
+            aria-expanded={filtrando}
+          >
+            <SlidersHorizontal className="size-4" aria-hidden />
+            Filtrar
+          </Button>
+          <Button
             variante="secundario"
             onClick={baixarExcel}
             disabled={!controle.isSuccess || linhas.length === 0}
@@ -131,6 +148,34 @@ export function ControleContratosPage() {
           </Button>
         </div>
       </div>
+
+      {filtrando && (
+        <Card className="mb-4 flex flex-wrap items-end gap-3 p-4">
+          <label className="flex flex-col gap-1 text-sm font-semibold">
+            Mostrar o cliente pelo
+            <Select
+              value={nome}
+              onChange={(e) => mudar({ nome: e.target.value === 'razao' ? 'razao' : '' })}
+            >
+              <option value="fantasia">Nome fantasia</option>
+              <option value="razao">Razão social</option>
+            </Select>
+          </label>
+          <label className="flex flex-col gap-1 text-sm font-semibold">
+            Ordenar por
+            <Select
+              value={ordem}
+              onChange={(e) => mudar({ ordem: e.target.value === 'az' ? '' : e.target.value })}
+            >
+              {ORDENS_CONTROLE.map((o) => (
+                <option key={o.valor} value={o.valor}>
+                  {o.rotulo}
+                </option>
+              ))}
+            </Select>
+          </label>
+        </Card>
+      )}
 
       <Card className="mb-4 flex flex-wrap items-end gap-3 p-4">
         <label className="flex flex-col gap-1 text-sm font-semibold">
@@ -207,7 +252,9 @@ export function ControleContratosPage() {
                   <tr className="bg-lima-claro text-verde-escuro [&>th]:border-b [&>th]:border-borda [&>th]:px-2 [&>th]:py-2 [&>th]:font-bold">
                     <th className="text-right">N°</th>
                     <th className="text-left">CNPJ</th>
-                    <th className="text-left">Cliente (razão social)</th>
+                    <th className="text-left">
+                      Cliente ({nome === 'razao' ? 'razão social' : 'nome fantasia'})
+                    </th>
                     <th className="text-left">N° Boleto</th>
                     <th className="text-right">N° NFe</th>
                     <th className="text-left">Serviços</th>
@@ -266,7 +313,7 @@ export function ControleContratosPage() {
                         {l.contratoId ? (
                           <button
                             type="button"
-                            onClick={() => setEditando(l)}
+                            onClick={() => setEditando(todas.find((x) => x.chave === l.chave) ?? l)}
                             className="group flex w-full items-start gap-1.5 rounded-lg text-left hover:text-verde-escuro"
                             aria-label={`Anotar em ${l.cliente}`}
                           >
@@ -350,6 +397,7 @@ function JanelaAnotacao({
   aoFechar: () => void
 }) {
   const anotar = useAnotarControle()
+  const [nomeFantasia, setNomeFantasia] = useState(linha.nomeFantasia ?? '')
   const [servicos, setServicos] = useState(linha.servicos)
   const [aditivos, setAditivos] = useState(linha.aditivos)
   const [observacoes, setObservacoes] = useState(linha.observacoes)
@@ -360,7 +408,15 @@ function JanelaAnotacao({
     e.preventDefault()
     setErro(null)
     anotar.mutate(
-      { contratoId: linha.contratoId!, mes, servicos, aditivos, observacoes, anotacao },
+      {
+        contratoId: linha.contratoId!,
+        mes,
+        nomeFantasia,
+        servicos,
+        aditivos,
+        observacoes,
+        anotacao,
+      },
       { onSuccess: aoFechar, onError: (err) => setErro(mensagemDeErro(err)) },
     )
   }
@@ -369,15 +425,21 @@ function JanelaAnotacao({
     <Modal aberto aoFechar={aoFechar} titulo={linha.cliente}>
       <form onSubmit={salvar} className="flex flex-col gap-4">
         <Campo
+          rotulo="Nome fantasia"
+          dica="Como o financeiro conhece o cliente (ex.: IBIS Aeroporto). Vale para todos os meses."
+        >
+          <Input
+            maxLength={200}
+            value={nomeFantasia}
+            onChange={(e) => setNomeFantasia(e.target.value)}
+            data-autofocus
+          />
+        </Campo>
+        <Campo
           rotulo="Serviços"
           dica="Siglas como na planilha (ex.: CI CR LR LB). Vale para todos os meses."
         >
-          <Input
-            maxLength={100}
-            value={servicos}
-            onChange={(e) => setServicos(e.target.value)}
-            data-autofocus
-          />
+          <Input maxLength={100} value={servicos} onChange={(e) => setServicos(e.target.value)} />
         </Campo>
         <Campo rotulo="Aditivos" dica="Ex.: R$ 780,00 Aditivo. Vale para todos os meses.">
           <Textarea
