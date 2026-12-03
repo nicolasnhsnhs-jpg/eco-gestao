@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 
 import { PageHeader } from '@/components/PageHeader'
+import { BotaoCompartilhar } from '@/features/compartilhar/BotaoCompartilhar'
 import { Aviso } from '@/components/ui/Aviso'
 import { Button } from '@/components/ui/Button'
 import { Campo, Input, Select, Textarea } from '@/components/ui/Campo'
@@ -350,6 +351,9 @@ export function PermissaoPage() {
         descricao={`${a.cliente_nome}${a.local ? ` · ${a.local}` : ''} · ${formatarData(a.data)}`}
         acoes={
           <>
+            {a.status !== 'cancelada' && (
+              <BotaoCompartilhar tipo="permissao" alvoId={a.id} titulo={nomePermissao(a)} />
+            )}
             {a.status !== 'cancelada' && (
               <Link to={`/documentos/permissoes/${a.id}/editar`}>
                 <Button variante="secundario">

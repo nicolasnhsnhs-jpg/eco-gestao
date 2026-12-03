@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 
 import { PageHeader } from '@/components/PageHeader'
+import { BotaoCompartilhar } from '@/features/compartilhar/BotaoCompartilhar'
 import { Assinatura } from '@/components/ui/Assinatura'
 import { Aviso } from '@/components/ui/Aviso'
 import { Button } from '@/components/ui/Button'
@@ -96,6 +97,9 @@ export function AssinarPermissaoPage() {
       <PageHeader
         titulo={nomePermissao(a)}
         descricao={`${TITULO_TIPO[tipo]} · ${a.cliente_nome}${a.local ? ` · ${a.local}` : ''} · ${formatarData(a.data)}`}
+        acoes={
+          aberta && <BotaoCompartilhar tipo="permissao" alvoId={a.id} titulo={nomePermissao(a)} />
+        }
       />
       <div className="flex flex-col gap-4">
         <Card>

@@ -1681,6 +1681,52 @@ export type Database = {
           },
         ]
       }
+      compartilhamentos: {
+        Row: {
+          alvo_id: string
+          codigo: string
+          criado_em: string
+          criado_por: string | null
+          desativado_em: string | null
+          desativado_por: string | null
+          tipo: string
+        }
+        ComputedFields: never
+        Insert: {
+          alvo_id: string
+          codigo: string
+          criado_em?: string
+          criado_por?: string | null
+          desativado_em?: string | null
+          desativado_por?: string | null
+          tipo: string
+        }
+        Update: {
+          alvo_id?: string
+          codigo?: string
+          criado_em?: string
+          criado_por?: string | null
+          desativado_em?: string | null
+          desativado_por?: string | null
+          tipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'compartilhamentos_criado_por_fkey'
+            columns: ['criado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'compartilhamentos_desativado_por_fkey'
+            columns: ['desativado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       comunicacoes_servico: {
         Row: {
           atualizado_em: string
@@ -8347,6 +8393,7 @@ export type Database = {
         Args: { area: string; os: string; ponto: string }
         Returns: undefined
       }
+      compartilhar: { Args: { alvo: string; tipo: string }; Returns: string }
       concluir_os: { Args: { os: string }; Returns: undefined }
       conferir_lembrete_agenda: {
         Args: { proposta: string }
@@ -8442,6 +8489,10 @@ export type Database = {
       }
       crm_vincular_cliente: {
         Args: { cliente: string; conversa: string }
+        Returns: undefined
+      }
+      desativar_compartilhamento: {
+        Args: { alvo: string; tipo: string }
         Returns: undefined
       }
       desfazer_antecipacao: {
@@ -8801,6 +8852,7 @@ export type Database = {
           vendedor_nome: string
         }[]
       }
+      ver_compartilhado: { Args: { codigo: string }; Returns: Json }
     }
     Enums: {
       abrangencia_feriado: 'estadual' | 'municipal' | 'outro'

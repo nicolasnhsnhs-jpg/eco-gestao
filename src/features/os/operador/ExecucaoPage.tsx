@@ -15,6 +15,7 @@ import { formatarTelefone } from '@/lib/documentos'
 import { mensagemDeErro } from '@/lib/erros'
 import { enderecoParaMapa, linkGps } from '@/lib/mapa'
 import { cn } from '@/lib/utils'
+import { BotaoCompartilhar } from '@/features/compartilhar/BotaoCompartilhar'
 
 import { useArquivos } from '../../arquivos/api'
 import { pendenteDaOs, useFila } from '../offline/fila'
@@ -329,6 +330,14 @@ function Execucao({ os }: { os: OsCompleta }) {
         <h1 className="font-titulo text-2xl font-bold text-verde-escuro">{os.tipo?.nome}</h1>
         <Etiqueta cor={aberta ? 'alerta' : 'verde'}>{NOME_STATUS_OS[os.status]}</Etiqueta>
         <IndicadorEnvio estado={estado} />
+        {!os.treinamento && (
+          <BotaoCompartilhar
+            className="ml-auto"
+            tipo="os"
+            alvoId={os.id}
+            titulo={`${os.numero} · ${os.tipo?.nome ?? 'O.S'}`}
+          />
+        )}
       </div>
       <p className="-mt-3 text-sm text-texto-suave">
         {os.numero} · {formatarData(os.data_agendada)}

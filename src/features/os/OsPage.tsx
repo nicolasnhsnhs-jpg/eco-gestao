@@ -12,6 +12,7 @@ import { Etiqueta } from '@/components/ui/Etiqueta'
 import { formatarData, formatarDataHora } from '@/lib/datas'
 import { formatarDocumento } from '@/lib/documentos'
 import { mensagemDeErro } from '@/lib/erros'
+import { BotaoCompartilhar } from '@/features/compartilhar/BotaoCompartilhar'
 import {
   PAPEIS_ACESSO_TOTAL,
   PAPEIS_CERTIFICADOS,
@@ -158,6 +159,13 @@ export function OsPage() {
         descricao={`${ficha.nome_fantasia || ficha.nome}${ficha.unidade?.apelido ? ` · ${ficha.unidade.apelido}` : ''}`}
         acoes={
           <div className="flex flex-wrap gap-2">
+            {!o.treinamento && o.status !== 'cancelada' && (
+              <BotaoCompartilhar
+                tipo="os"
+                alvoId={o.id}
+                titulo={`${o.numero} · ${o.tipo?.nome ?? 'O.S'}`}
+              />
+            )}
             {/* Financeiro: a nota já sai preenchida pela proposta e, ao registrar, a OS é faturada. */}
             {podeEmitirNota && (
               <Link to={`/financeiro/notas/nova?tipo=avulsa&os=${o.id}`}>
