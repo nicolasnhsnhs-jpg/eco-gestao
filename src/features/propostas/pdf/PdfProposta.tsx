@@ -223,6 +223,7 @@ export function AcoesPdfProposta({
         </Button>
         <EnviarPropostaPorEmail
           p={p}
+          cliente={cliente}
           desativado={!pronto || ocupado}
           gerarPdf={() =>
             pdfDaProposta(propostaGravadaParaBase(p), cliente, p.endereco_id, vendedor.data)

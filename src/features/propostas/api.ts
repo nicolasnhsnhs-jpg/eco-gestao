@@ -56,20 +56,23 @@ export function usePropostas(filtro: { clienteId?: string } = {}) {
 
 export type PropostaResumo = NonNullable<ReturnType<typeof usePropostas>['data']>[number]
 
+/** A proposta inteira, com os itens (a mesma consulta da tela da proposta). */
+export async function buscarProposta(id: string) {
+  const { data, error } = await supabase
+    .from('v_propostas')
+    .select(`*, ${RELACOES}, itens:proposta_itens(*, tipo:tipos_servico(id, nome))`)
+    .eq('id', id)
+    .order('ordem', { referencedTable: 'proposta_itens' })
+    .maybeSingle()
+  if (error) throw error
+  return data
+}
+
 export function useProposta(id: string | undefined) {
   return useQuery({
     queryKey: ['propostas', 'uma', id],
     enabled: !!id,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('v_propostas')
-        .select(`*, ${RELACOES}, itens:proposta_itens(*, tipo:tipos_servico(id, nome))`)
-        .eq('id', id!)
-        .order('ordem', { referencedTable: 'proposta_itens' })
-        .maybeSingle()
-      if (error) throw error
-      return data
-    },
+    queryFn: () => buscarProposta(id!),
   })
 }
 

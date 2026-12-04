@@ -15,17 +15,19 @@ export function useVendedorPdf(id: string | null | undefined) {
     queryKey: ['equipe', 'contato', id],
     enabled: !!id,
     staleTime: 5 * 60_000,
-    queryFn: async (): Promise<VendedorBase | null> => {
-      const { data, error } = await supabase
-        .from('perfis')
-        .select('nome, telefone')
-        .eq('id', id!)
-        .maybeSingle()
-      if (error) throw error
-      if (!data) return null
-      return { nome: data.nome, telefone: formatarTelefone(data.telefone) || null, email: null }
-    },
+    queryFn: () => buscarVendedorPdf(id!),
   })
+}
+
+export async function buscarVendedorPdf(id: string): Promise<VendedorBase | null> {
+  const { data, error } = await supabase
+    .from('perfis')
+    .select('nome, telefone')
+    .eq('id', id)
+    .maybeSingle()
+  if (error) throw error
+  if (!data) return null
+  return { nome: data.nome, telefone: formatarTelefone(data.telefone) || null, email: null }
 }
 
 /** A proposta gravada, no formato que o PDF usa. */

@@ -38,6 +38,37 @@ type Pedido = {
   saudacao?: string
   /** PDF da proposta, em base64. */
   pdf: string
+  /**
+   * Outras propostas do MESMO cliente que vão no mesmo e-mail (ex.: desinsetização e
+   * limpeza de reservatório, feitas separadas), cada uma com o seu PDF.
+   */
+  outras?: { propostaId: string; pdf: string }[]
+}
+
+/** Quantas propostas a mais cabem num e-mail. */
+const MAXIMO_OUTRAS = 5
+
+const CAMPOS =
+  'id, numero, cliente_id, validade, valor_total, contato_nome, contato_email, vendedor:perfis!propostas_vendedor_id_fkey(nome, email, telefone, ativo), cliente:clientes(nome, nome_fantasia), endereco:enderecos(apelido, logradouro, numero, cidade, uf), itens:proposta_itens(titulo, descricao, ordem)'
+
+type Proposta = {
+  id: string
+  numero: string
+  cliente_id: string
+  validade: string | null
+  valor_total: number
+  contato_nome: string | null
+  contato_email: string | null
+  vendedor: { nome: string; email: string; telefone: string | null; ativo: boolean } | null
+  cliente: { nome: string; nome_fantasia: string | null } | null
+  endereco: {
+    apelido: string | null
+    logradouro: string
+    numero: string | null
+    cidade: string
+    uf: string
+  } | null
+  itens: { titulo: string | null; descricao: string; ordem: number }[]
 }
 
 function segredo(nome: string): string | undefined {
@@ -87,53 +118,50 @@ Deno.serve(async (req) => {
     typeof pedido.mensagem !== 'string'
   )
     return resposta(400, { erro: 'Pedido inválido.' })
+  const outras = pedido.outras ?? []
+  if (
+    !Array.isArray(outras) ||
+    outras.some((o) => typeof o?.propostaId !== 'string' || typeof o?.pdf !== 'string')
+  )
+    return resposta(400, { erro: 'Pedido inválido.' })
+  if (outras.length > MAXIMO_OUTRAS)
+    return resposta(400, {
+      erro: `Dá para mandar no máximo ${MAXIMO_OUTRAS + 1} propostas no mesmo e-mail.`,
+    })
+  const ids = [pedido.propostaId, ...outras.map((o) => o.propostaId)]
+  if (new Set(ids).size !== ids.length)
+    return resposta(400, { erro: 'A mesma proposta foi escolhida duas vezes.' })
+  const pdfs = [pedido.pdf, ...outras.map((o) => o.pdf)]
   const mensagem = pedido.mensagem.trim()
   if (mensagem.length < 5) return resposta(400, { erro: 'Escreva o texto do e-mail.' })
   if (mensagem.length > 4000) return resposta(400, { erro: 'O texto do e-mail está longo demais.' })
-  if (pedido.pdf.length > LIMITE_BASE64)
-    return resposta(400, { erro: 'O PDF passa do tamanho que o e-mail aceita.' })
-  if (!pareceePdf(pedido.pdf)) return resposta(400, { erro: 'Arquivo inválido: só PDF.' })
+  if (pdfs.reduce((t, x) => t + x.length, 0) > LIMITE_BASE64)
+    return resposta(400, {
+      erro:
+        pdfs.length > 1
+          ? 'Os PDFs juntos passam do tamanho que o e-mail aceita. Mande em dois e-mails.'
+          : 'O PDF passa do tamanho que o e-mail aceita.',
+    })
+  if (!pdfs.every(pareceePdf)) return resposta(400, { erro: 'Arquivo inválido: só PDF.' })
 
-  // Quem chama enxerga esta proposta? (a regra do banco, com o login dele)
+  // Quem chama enxerga estas propostas? (a regra do banco, com o login dele)
   const chavePublica = req.headers.get('apikey') ?? Deno.env.get('SUPABASE_ANON_KEY') ?? ''
   const comoQuemChama = createClient(Deno.env.get('SUPABASE_URL')!, chavePublica, {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { headers: { Authorization: autorizacao } },
   })
-  const { data: visivel } = await comoQuemChama
-    .from('propostas')
-    .select('id')
-    .eq('id', pedido.propostaId)
-    .maybeSingle()
-  if (!visivel) return resposta(403, { erro: 'Proposta não encontrada ou sem permissão.' })
+  const { data: visiveis } = await comoQuemChama.from('propostas').select('id').in('id', ids)
+  if ((visiveis ?? []).length !== ids.length)
+    return resposta(403, { erro: 'Proposta não encontrada ou sem permissão.' })
 
-  const { data: p } = await admin
-    .from('propostas')
-    .select(
-      'id, numero, cliente_id, validade, valor_total, contato_nome, contato_email, vendedor:perfis!propostas_vendedor_id_fkey(nome, email, telefone, ativo), cliente:clientes(nome, nome_fantasia), endereco:enderecos(apelido, logradouro, numero, cidade, uf), itens:proposta_itens(titulo, descricao, ordem)',
-    )
-    .eq('id', pedido.propostaId)
-    .single()
-  if (!p) return resposta(404, { erro: 'Proposta não encontrada.' })
-  const proposta = p as unknown as {
-    id: string
-    numero: string
-    cliente_id: string
-    validade: string | null
-    valor_total: number
-    contato_nome: string | null
-    contato_email: string | null
-    vendedor: { nome: string; email: string; telefone: string | null; ativo: boolean } | null
-    cliente: { nome: string; nome_fantasia: string | null } | null
-    endereco: {
-      apelido: string | null
-      logradouro: string
-      numero: string | null
-      cidade: string
-      uf: string
-    } | null
-    itens: { titulo: string | null; descricao: string; ordem: number }[]
-  }
+  const { data: lidas } = await admin.from('propostas').select(CAMPOS).in('id', ids)
+  const porId = new Map(((lidas ?? []) as unknown as Proposta[]).map((x) => [x.id, x]))
+  // Na ordem da tela: a proposta de onde o envio saiu primeiro.
+  const todas = ids.map((id) => porId.get(id)).filter((x): x is Proposta => !!x)
+  if (todas.length !== ids.length) return resposta(404, { erro: 'Proposta não encontrada.' })
+  const proposta = todas[0]
+  if (todas.some((x) => x.cliente_id !== proposta.cliente_id))
+    return resposta(400, { erro: 'Só dá para juntar no mesmo e-mail propostas do mesmo cliente.' })
 
   const vendedor = proposta.vendedor
   const emailVendedor = enderecosEmail(vendedor?.email)[0]
@@ -149,7 +177,6 @@ Deno.serve(async (req) => {
   if (!chave) return resposta(500, { erro: 'O envio de e-mail ainda não foi configurado.' })
 
   const empresa = nomeDaEmpresa()
-  const end = proposta.endereco
   const dados = {
     site: (segredo('SITE_URL') || req.headers.get('origin') || '').replace(/\/+$/, ''),
     empresa,
@@ -159,15 +186,20 @@ Deno.serve(async (req) => {
       proposta.cliente?.nome_fantasia ||
       proposta.cliente?.nome ||
       '',
-    numero: proposta.numero,
-    servicos: [...proposta.itens]
-      .sort((a, b) => a.ordem - b.ordem)
-      .map((i) => (i.titulo || i.descricao).trim())
-      .filter((s, i, todos) => s && todos.indexOf(s) === i),
-    validade: proposta.validade,
-    local: end
-      ? end.apelido || `${end.logradouro}, ${end.numero ?? 's/n'} · ${end.cidade}/${end.uf}`
-      : null,
+    propostas: todas.map((x) => {
+      const end = x.endereco
+      return {
+        numero: x.numero,
+        servicos: [...x.itens]
+          .sort((a, b) => a.ordem - b.ordem)
+          .map((i) => (i.titulo || i.descricao).trim())
+          .filter((s, i, lista) => s && lista.indexOf(s) === i),
+        validade: x.validade,
+        local: end
+          ? end.apelido || `${end.logradouro}, ${end.numero ?? 's/n'} · ${end.cidade}/${end.uf}`
+          : null,
+      }
+    }),
     mensagem,
     vendedor: { nome: vendedor.nome, telefone: vendedor.telefone, email: emailVendedor },
   }
@@ -179,7 +211,10 @@ Deno.serve(async (req) => {
   ].filter((e) => !para.includes(e))
 
   const nomeCliente = proposta.cliente?.nome_fantasia || proposta.cliente?.nome || 'cliente'
-  const nomeAnexo = `Proposta ${seguroNoNome(proposta.numero)} - ${seguroNoNome(nomeCliente)}.pdf`
+  const anexos = todas.map((x, i) => ({
+    filename: `Proposta ${seguroNoNome(x.numero)} - ${seguroNoNome(nomeCliente)}.pdf`,
+    content: pdfs[i],
+  }))
   const assunto = assuntoProposta(dados)
   const remetente = `"${nomeNoRemetente(`${vendedor.nome} - ${empresa}`)}" <${emailVendedor}>`
   const envio = await fetch('https://api.resend.com/emails', {
@@ -193,12 +228,7 @@ Deno.serve(async (req) => {
       subject: assunto,
       html: htmlProposta(dados),
       text: textoProposta(dados),
-      attachments: [
-        {
-          filename: nomeAnexo,
-          content: pedido.pdf,
-        },
-      ],
+      attachments: anexos,
     }),
   })
   if (!envio.ok) {
@@ -230,9 +260,12 @@ Deno.serve(async (req) => {
     copiaOculta: copia,
     remetente,
     assunto,
-    descricao: `Proposta ${proposta.numero}`,
-    valor: Number(proposta.valor_total),
-    anexos: [nomeAnexo],
+    descricao:
+      todas.length > 1
+        ? `Propostas ${todas.map((x) => x.numero).join(', ')}`
+        : `Proposta ${proposta.numero}`,
+    valor: todas.reduce((t, x) => t + Number(x.valor_total), 0),
+    anexos: anexos.map((x) => x.filename),
     propostaId: proposta.id,
     enviadoPor: quem.user.id,
     respostaResend: await envio.json().catch(() => null),

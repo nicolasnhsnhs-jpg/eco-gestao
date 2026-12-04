@@ -3,13 +3,12 @@
 //
 // O início do texto é escrito pelo vendedor na tela (ex.: "verificamos que o certificado
 // está próximo do vencimento…"); o resto (quadro da proposta e assinatura) é fixo.
+//
+// Um e-mail pode levar mais de uma proposta do mesmo cliente (ex.: desinsetização e
+// limpeza de reservatório, feitas separadas): um quadro por proposta e um PDF de cada.
 
-export type DadosEmailProposta = {
-  /** Endereço do sistema da unidade, de onde vem o logo. */
-  site: string
-  /** "Eco Ambiental SC" */
-  empresa: string
-  cliente: string
+/** Uma proposta no quadro do e-mail. */
+export type PropostaNoEmail = {
   /** "2026-0123" */
   numero: string
   /** Serviços da proposta, um por linha do quadro. */
@@ -18,6 +17,16 @@ export type DadosEmailProposta = {
   validade: string | null
   /** Unidade/endereço do serviço, quando houver. */
   local: string | null
+}
+
+export type DadosEmailProposta = {
+  /** Endereço do sistema da unidade, de onde vem o logo. */
+  site: string
+  /** "Eco Ambiental SC" */
+  empresa: string
+  cliente: string
+  /** A primeira é a proposta de onde o envio saiu; as outras vão junto. */
+  propostas: PropostaNoEmail[]
   /** Texto escrito na tela; parágrafos separados por linha em branco. */
   mensagem: string
   vendedor: { nome: string; telefone: string | null; email: string }
@@ -29,9 +38,20 @@ const escapar = (s: string) =>
 
 const FONTE = "font-family: 'Segoe UI', Arial, sans-serif;"
 
-export function assuntoProposta(d: DadosEmailProposta) {
-  return `Proposta ${d.numero} – ${d.empresa}`
+const varias = (d: DadosEmailProposta) => d.propostas.length > 1
+
+/** "2026-0123", "2026-0123 e 2026-0124", "2026-0123, 2026-0124 e 2026-0125" */
+function numeros(d: DadosEmailProposta) {
+  const n = d.propostas.map((p) => p.numero)
+  return n.length > 1 ? `${n.slice(0, -1).join(', ')} e ${n[n.length - 1]}` : (n[0] ?? '')
 }
+
+export function assuntoProposta(d: DadosEmailProposta) {
+  return `${varias(d) ? 'Propostas' : 'Proposta'} ${numeros(d)} – ${d.empresa}`
+}
+
+const anexadas = (d: DadosEmailProposta) =>
+  varias(d) ? 'As propostas em PDF estão anexadas' : 'A proposta em PDF está anexada'
 
 /** "48999998888" → "(48) 99999-8888" */
 function telefone(t: string | null) {
@@ -49,7 +69,7 @@ function paragrafos(texto: string): string[] {
     .filter(Boolean)
 }
 
-function linhas(d: DadosEmailProposta): [string, string][] {
+function linhas(d: PropostaNoEmail): [string, string][] {
   return [
     ['Proposta', d.numero],
     ...(d.servicos.length
@@ -63,8 +83,8 @@ function linhas(d: DadosEmailProposta): [string, string][] {
   ]
 }
 
-export function htmlProposta(d: DadosEmailProposta): string {
-  const quadro = linhas(d)
+function quadroDaProposta(p: PropostaNoEmail, primeiro: boolean) {
+  const linhasHtml = linhas(p)
     .map(
       ([rotulo, valor], i) => `
                     <tr>
@@ -73,6 +93,18 @@ export function htmlProposta(d: DadosEmailProposta): string {
                     </tr>`,
     )
     .join('')
+  return `
+            <tr>
+              <td style="padding: ${primeiro ? '0' : '12px'} 32px 0">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
+                  style="${FONTE} background-color: #f5f8f1; border: 1px solid #e3e9dd; border-radius: 8px">${linhasHtml}
+                </table>
+              </td>
+            </tr>`
+}
+
+export function htmlProposta(d: DadosEmailProposta): string {
+  const quadros = d.propostas.map((p, i) => quadroDaProposta(p, i === 0)).join('')
 
   const texto = paragrafos(d.mensagem)
     .map(
@@ -99,7 +131,7 @@ export function htmlProposta(d: DadosEmailProposta): string {
   </head>
   <body style="margin: 0; padding: 0; background-color: #f5f8f1">
     <div style="display: none; max-height: 0; overflow: hidden">
-      ${escapar(paragrafos(d.mensagem)[0]?.slice(0, 140) ?? `Segue em anexo a proposta ${d.numero}.`)}
+      ${escapar(paragrafos(d.mensagem)[0]?.slice(0, 140) ?? `Segue em anexo ${varias(d) ? 'as propostas' : 'a proposta'} ${numeros(d)}.`)}
     </div>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #f5f8f1">
       <tr>
@@ -115,25 +147,18 @@ export function htmlProposta(d: DadosEmailProposta): string {
             <tr>
               <td style="padding: 16px 32px 0; ${FONTE} color: #1e2a1c">
                 <h1 style="margin: 0 0 16px; font-size: 22px; line-height: 1.3; color: #1f4d1a">
-                  Sua proposta chegou 🌱
+                  ${varias(d) ? 'Suas propostas chegaram' : 'Sua proposta chegou'} 🌱
                 </h1>
                 <p style="margin: 0 0 16px; font-size: 16px; line-height: 1.6">
                   Olá${d.cliente ? `, <strong>${escapar(d.cliente)}</strong>` : ''}!
                 </p>${texto}
                 <p style="margin: 8px 0 24px; font-size: 16px; line-height: 1.6">Os detalhes:</p>
               </td>
-            </tr>
+            </tr>${quadros}
             <tr>
-              <td style="padding: 0 32px 24px">
-                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
-                  style="${FONTE} background-color: #f5f8f1; border: 1px solid #e3e9dd; border-radius: 8px">${quadro}
-                </table>
-              </td>
-            </tr>
-            <tr>
-              <td style="padding: 0 32px 24px; ${FONTE} color: #55624f">
+              <td style="padding: 24px 32px 24px; ${FONTE} color: #55624f">
                 <p style="margin: 0 0 12px; font-size: 14px; line-height: 1.6">
-                  📎 A proposta em PDF está anexada a este e-mail.
+                  📎 ${anexadas(d)} a este e-mail.
                 </p>
                 <p style="margin: 0; font-size: 14px; line-height: 1.6">
                   Alguma dúvida? É só responder este e-mail.
@@ -165,9 +190,11 @@ export function textoProposta(d: DadosEmailProposta): string {
     `Olá${d.cliente ? `, ${d.cliente}` : ''}!`,
     '',
     ...paragrafos(d.mensagem).flatMap((p) => [p, '']),
-    ...linhas(d).map(([r, v]) => `${r}: ${v.replace(/\n/g, ', ')}`),
-    '',
-    'A proposta em PDF está anexada a este e-mail. Alguma dúvida? É só responder.',
+    ...d.propostas.flatMap((p) => [
+      ...linhas(p).map(([r, v]) => `${r}: ${v.replace(/\n/g, ', ')}`),
+      '',
+    ]),
+    `${anexadas(d)} a este e-mail. Alguma dúvida? É só responder.`,
     '',
     'Atenciosamente,',
     d.vendedor.nome,
