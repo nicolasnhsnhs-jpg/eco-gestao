@@ -181,7 +181,8 @@ export function clienteParaBanco(f: FormCliente) {
   return {
     tipo_pessoa: f.tipo_pessoa,
     nome: f.nome.trim(),
-    nome_fantasia: pj ? ouNulo(f.nome_fantasia) : null,
+    // Na PF é o apelido (ex.: "Residência do Fulano"), que sai na proposta no lugar do nome.
+    nome_fantasia: ouNulo(f.nome_fantasia),
     cpf_cnpj: ouNulo(limparDocumento(f.cpf_cnpj)),
     inscricao_estadual: pj ? ouNulo(f.inscricao_estadual) : null,
     email,

@@ -249,11 +249,22 @@ function FormularioCliente({ cliente }: { cliente?: ClienteCompleto }) {
             <Input id="nome" aria-invalid={!!errors.nome} {...form.register('nome')} />
           </Campo>
 
-          {tipo === 'PJ' && (
-            <Campo rotulo="Nome fantasia" htmlFor="nome_fantasia" className="sm:col-span-2">
-              <Input id="nome_fantasia" {...form.register('nome_fantasia')} />
-            </Campo>
-          )}
+          <Campo
+            rotulo={tipo === 'PJ' ? 'Nome fantasia' : 'Apelido'}
+            htmlFor="nome_fantasia"
+            className="sm:col-span-2"
+            dica={
+              tipo === 'PF'
+                ? 'Ex.: Residência do Fulano. Sai na proposta e nas listas no lugar do nome; o nome completo continua no cadastro.'
+                : undefined
+            }
+          >
+            <Input
+              id="nome_fantasia"
+              placeholder={tipo === 'PF' ? 'Residência do Fulano' : undefined}
+              {...form.register('nome_fantasia')}
+            />
+          </Campo>
 
           <Campo
             rotulo={tipo === 'PJ' ? 'CNPJ' : 'CPF'}
