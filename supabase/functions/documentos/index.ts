@@ -88,6 +88,10 @@ function pareceePdf(base64: string) {
   }
 }
 
+/** Mesmo formato de src/lib/emails.ts (EMAIL_ACEITO): o que o Resend aceita. */
+const EMAIL_ACEITO =
+  /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}$/
+
 const seguroNoNome = (s: string) => s.replace(/[\\/:*?"<>|]+/g, '-').trim()
 
 Deno.serve(async (req) => {
@@ -189,6 +193,15 @@ Deno.serve(async (req) => {
     return falhar('Os PDFs passam do tamanho que o e-mail aceita. Mande menos OS de cada vez.')
   if ((cert && !pareceePdf(pedido.certificado!)) || ordensPedidas.some((o) => !pareceePdf(o.pdf)))
     return resposta(400, { erro: 'Arquivo inválido: só PDF.' })
+
+  // O Resend recusa o e-mail inteiro se um endereço estiver fora do formato (ex.: "_" no
+  // domínio); aqui já dizemos qual é, em vez do erro 422 genérico.
+  const invalidos = [pedido.para, pedido.copiaOculta]
+    .flatMap((t) => (t ?? '').split(/[;,\s]+/))
+    .map((e) => e.trim())
+    .filter((e) => e && !EMAIL_ACEITO.test(e))
+  if (invalidos.length)
+    return falhar(`E-mail com erro de digitação: ${invalidos.join(', ')}. Corrija e envie de novo.`)
 
   let para = enderecosEmail(pedido.para)
   if (para.length === 0) para = await emailDosDocumentos(admin, clienteId)

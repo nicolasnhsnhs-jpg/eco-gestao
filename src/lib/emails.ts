@@ -24,3 +24,19 @@ export function separarEmails(texto: string | null | undefined): string[] {
   }
   return [...vistos]
 }
+
+/**
+ * Formato que o servidor de e-mail aceita: domínio só com letras, números, hífen e
+ * ponto, terminando em letras (ex.: "_" no domínio é recusado, como em
+ * "geral@atlantica_hotels.com.br").
+ */
+export const EMAIL_ACEITO =
+  /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}$/
+
+/** Os e-mails da lista que o servidor vai recusar (para mostrar qual corrigir). */
+export function emailsInvalidos(texto: string | null | undefined): string[] {
+  return (texto ?? '')
+    .split(/[;,\s]+/)
+    .map((e) => e.trim())
+    .filter((e) => e && !EMAIL_ACEITO.test(e))
+}

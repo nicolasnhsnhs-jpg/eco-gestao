@@ -8,7 +8,7 @@ import { Campo, Input } from '@/components/ui/Campo'
 import { Carregando } from '@/components/ui/Carregando'
 import { Modal } from '@/components/ui/Modal'
 import { formatarData } from '@/lib/datas'
-import { juntarEmails } from '@/lib/emails'
+import { emailsInvalidos, juntarEmails } from '@/lib/emails'
 import { mensagemDeErro } from '@/lib/erros'
 
 import {
@@ -16,6 +16,7 @@ import {
   useEmailsDocumentos,
   useOsDoCliente,
   usePropostaDaOs,
+  useUltimoEnvioDocumentos,
   type CertificadoResumo,
 } from './api'
 
@@ -63,20 +64,29 @@ function Formulario({
   const emails = useEmailsDocumentos(c.cliente_id)
   const ordens = useOsDoCliente(c.cliente_id)
   const proposta = usePropostaDaOs(c.os_id)
+  const ultimo = useUltimoEnvioDocumentos(c.cliente_id)
   const [para, setPara] = useState<string | null>(null)
   const [oculta, setOculta] = useState<string | null>(null)
   const [marcadas, setMarcadas] = useState<Set<string>>(() => new Set(c.os_id ? [c.os_id] : []))
   const [etapa, setEtapa] = useState<string | null>(null)
   const [mensagem, setMensagem] = useState<{ tipo: 'sucesso' | 'erro'; texto: string } | null>(null)
 
-  if (emails.isPending || ordens.isPending || (!!c.os_id && proposta.isPending))
+  if (emails.isPending || ordens.isPending || ultimo.isPending || (!!c.os_id && proposta.isPending))
     return <Carregando />
   if (emails.isError) return <Aviso tipo="erro">{mensagemDeErro(emails.error)}</Aviso>
 
-  const destinatarios = para ?? destinatariosPadrao(proposta.data?.emailContato, emails.data.emails)
+  const destinatarios =
+    para ??
+    destinatariosPadrao(
+      proposta.data?.emailContato,
+      ultimo.data ? [ultimo.data] : emails.data.emails,
+    )
   // Serviço avulso: o vendedor da proposta vai em cópia oculta (dá para tirar).
   const vendedor = proposta.data?.vendedor ?? null
   const copiaOculta = oculta ?? vendedor?.email ?? ''
+  const errosPara = emailsInvalidos(destinatarios)
+  const errosOculta = emailsInvalidos(copiaOculta)
+  const comErro = errosPara.length > 0 || errosOculta.length > 0
   // A OS do certificado sempre aparece, mesmo que ainda não esteja concluída.
   const lista: {
     id: string
@@ -111,6 +121,9 @@ function Formulario({
         setEtapa,
       )
       await queryClient.invalidateQueries({ queryKey: ['certificados'] })
+      void queryClient.invalidateQueries({
+        queryKey: ['clientes', c.cliente_id, 'ultimo-envio-documentos'],
+      })
       setMensagem({
         tipo: 'sucesso',
         texto: `Enviado para ${juntarEmails(r.para)}${r.os.length ? `, com ${r.os.join(', ')}` : ''}.`,
@@ -172,10 +185,13 @@ function Formulario({
       <Campo
         rotulo="Para"
         htmlFor="para-documentos"
+        erro={
+          errosPara.length ? `E-mail com erro de digitação: ${errosPara.join(', ')}` : undefined
+        }
         dica={
           emails.data.financeiroSeparado
             ? 'Este cliente separou o e-mail do financeiro: ele não recebe o certificado. Separe vários com ;'
-            : 'Vem o e-mail da proposta e o do cadastro. Vazio usa o do cadastro. Separe vários com ;'
+            : 'Vem o último e-mail usado para este cliente (ou o do cadastro) e o da proposta. Vazio usa o do cadastro. Separe vários com ;'
         }
       >
         <Input
@@ -192,6 +208,9 @@ function Formulario({
       <Campo
         rotulo="Cópia oculta"
         htmlFor="oculta-documentos"
+        erro={
+          errosOculta.length ? `E-mail com erro de digitação: ${errosOculta.join(', ')}` : undefined
+        }
         dica={
           vendedor
             ? `Serviço avulso: vai para o vendedor (${vendedor.nome}). O ADM sempre recebe. Separe vários com ;`
@@ -215,7 +234,7 @@ function Formulario({
         {mensagem?.tipo === 'sucesso' ? (
           <Button onClick={aoTerminar}>Fechar</Button>
         ) : (
-          <Button disabled={enviando} onClick={() => void enviar()}>
+          <Button disabled={enviando || comErro} onClick={() => void enviar()}>
             <Mail className="size-4" aria-hidden />
             {etapa ?? (c.enviado_em ? 'Enviar de novo' : 'Enviar')}
           </Button>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { juntarEmails, separarEmails } from './emails'
+import { emailsInvalidos, juntarEmails, separarEmails } from './emails'
 
 describe('juntarEmails', () => {
   it('separa com ponto e vírgula e espaço, como o Outlook pede', () => {
@@ -24,5 +24,16 @@ describe('separarEmails', () => {
   })
   it('volta no padrão do Outlook', () => {
     expect(juntarEmails(separarEmails('a@x.com,b@y.com'))).toBe('a@x.com; b@y.com')
+  })
+})
+
+describe('emailsInvalidos', () => {
+  it('aponta o e-mail que o servidor recusa', () => {
+    expect(
+      emailsInvalidos('geral.dpoa@atlantica_hotels.com.br; servicos.dpoa@atlantica-hotels.com.br'),
+    ).toEqual(['geral.dpoa@atlantica_hotels.com.br'])
+    expect(emailsInvalidos('a@x; b@y.com, sem-arroba.com')).toEqual(['a@x', 'sem-arroba.com'])
+    expect(emailsInvalidos('Fulano_1@empresa.com.br;  ')).toEqual([])
+    expect(emailsInvalidos('')).toEqual([])
   })
 })

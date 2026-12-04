@@ -616,6 +616,30 @@ export function usePropostaDaOs(osId: string | null | undefined) {
   })
 }
 
+/**
+ * Para quem foi o último certificado ou OS enviado a este cliente: na próxima vez o
+ * "Para" já vem com o mesmo (o ADM costuma corrigir à mão o do cadastro).
+ */
+export function useUltimoEnvioDocumentos(clienteId: string | undefined) {
+  return useQuery({
+    queryKey: ['clientes', clienteId, 'ultimo-envio-documentos'],
+    enabled: !!clienteId,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('emails_enviados')
+        .select('para')
+        .eq('cliente_id', clienteId!)
+        .eq('setor', 'administrativo')
+        .in('tipo', ['os', 'certificado'])
+        .order('enviado_em', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+      if (error) throw error
+      return data?.para?.trim() || null
+    },
+  })
+}
+
 /** Para: o e-mail da proposta primeiro e depois os do cadastro, sem repetir. */
 export function destinatariosPadrao(
   emailProposta: string | null | undefined,
