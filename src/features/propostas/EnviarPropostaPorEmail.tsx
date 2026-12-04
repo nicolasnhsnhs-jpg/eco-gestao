@@ -100,8 +100,10 @@ function useRemetente(id: string | null | undefined) {
 }
 
 /**
- * As outras propostas do mesmo cliente que podem ir junto (as em aberto e as aprovadas,
- * mais novas primeiro), com os serviços de cada uma para saber qual é qual.
+ * As outras propostas do mesmo cliente que podem ir junto: só as que ainda esperam
+ * resposta (enviadas, também as que passaram da validade), mais novas primeiro, com os
+ * serviços de cada uma para saber qual é qual. Aprovada (agendada/realizada) ou recusada
+ * não aparece: não faz sentido mandar de novo.
  */
 function useOutrasDoCliente(p: PropostaCompleta) {
   return useQuery({
@@ -115,7 +117,7 @@ function useOutrasDoCliente(p: PropostaCompleta) {
         )
         .eq('cliente_id', p.cliente_id!)
         .neq('id', p.id)
-        .in('status', ['enviada', 'aprovada'])
+        .eq('status', 'enviada')
         .not('data_envio', 'is', null)
         .order('data_envio', { ascending: false })
         .order('numero', { ascending: false })
