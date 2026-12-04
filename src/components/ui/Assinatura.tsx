@@ -58,18 +58,31 @@ export function Assinatura({ aoConfirmar, ocupado }: Props) {
     return { x: e.clientX - r.left, y: e.clientY - r.top }
   }
 
+  // Só o primeiro dedo que encostou desenha. Com a palma da mão ou outro dedo na
+  // tela ao mesmo tempo, os dois pontos entravam na mesma linha e o traço ia e
+  // voltava entre eles, virando uma mancha preenchida ao lado da assinatura.
+  const dedo = useRef<number | null>(null)
+
   function comecar(e: React.PointerEvent<HTMLCanvasElement>) {
+    if (desenhando.current && dedo.current !== e.pointerId) return
     const ctx = e.currentTarget.getContext('2d')
     if (!ctx) return
     e.currentTarget.setPointerCapture(e.pointerId)
     desenhando.current = true
+    dedo.current = e.pointerId
     const { x, y } = ponto(e)
     ctx.beginPath()
     ctx.moveTo(x, y)
   }
 
+  function soltar(e: React.PointerEvent<HTMLCanvasElement>) {
+    if (dedo.current !== e.pointerId) return
+    desenhando.current = false
+    dedo.current = null
+  }
+
   function mover(e: React.PointerEvent<HTMLCanvasElement>) {
-    if (!desenhando.current) return
+    if (!desenhando.current || dedo.current !== e.pointerId) return
     const ctx = e.currentTarget.getContext('2d')
     if (!ctx) return
     const { x, y } = ponto(e)
@@ -112,8 +125,8 @@ export function Assinatura({ aoConfirmar, ocupado }: Props) {
         className="h-44 w-full touch-none rounded-xl border-2 border-dashed border-verde bg-white"
         onPointerDown={comecar}
         onPointerMove={mover}
-        onPointerUp={() => (desenhando.current = false)}
-        onPointerCancel={() => (desenhando.current = false)}
+        onPointerUp={soltar}
+        onPointerCancel={soltar}
       />
       {erro && (
         <p className="text-sm font-semibold text-perigo" role="alert">
