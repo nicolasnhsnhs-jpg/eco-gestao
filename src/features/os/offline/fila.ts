@@ -59,8 +59,12 @@ function avisar() {
 async function carregar() {
   if (carregada) return
   // Recusas de permissão de antes desta versão eram login vencido: voltam a ser enviadas.
+  // Assinaturas recusadas também: se forem sobra de OS já fechada, saem sozinhas.
   itens = ((await get<ItemFila[]>(CHAVE_FILA)) ?? []).map((i) =>
-    i.erro && ehErroDeLogin(i.erro) ? { ...i, erro: undefined } : i,
+    i.erro &&
+    (ehErroDeLogin(i.erro) || (i.tipo === 'arquivo' && i.registro.categoria === 'assinatura'))
+      ? { ...i, erro: undefined }
+      : i,
   )
   carregada = true
   avisar()
@@ -265,6 +269,13 @@ export async function processarFila() {
         await salvar()
       } catch (erro) {
         if (erro instanceof RecusaDoBanco) {
+          if (await assinaturaAtrasada(item)) {
+            // A OS já fechou com essa assinatura: o que ficou no celular sobra.
+            itens = itens.filter((i) => i.chave !== item.chave)
+            if (item.tipo === 'arquivo') await del(chaveArquivo(item.registro.id))
+            await salvar()
+            continue
+          }
           itens = itens.map((i) => (i.chave === item.chave ? { ...i, erro: erro.message } : i))
           travadas.add(item.osId)
           await salvar()
@@ -280,6 +291,33 @@ export async function processarFila() {
     avisar()
   }
   if (chegouDuranteEnvio) void processarFila()
+}
+
+/**
+ * Assinatura recusada porque chegou depois de a OS fechar (concluída, conferida,
+ * cancelada), e a OS já tem a assinatura do mesmo tipo (cliente/operador)? Então
+ * é uma sobra (ex.: OS concluída por outro celular da equipe) e pode sair da fila
+ * sem incomodar o operador. Se não der para conferir, continua como recusa.
+ */
+export async function assinaturaAtrasada(item: ItemFila): Promise<boolean> {
+  if (item.tipo !== 'arquivo' || item.registro.categoria !== 'assinatura') return false
+  try {
+    const [os, ja] = await Promise.all([
+      supabase.from('ordens_servico').select('status').eq('id', item.osId).maybeSingle(),
+      supabase
+        .from('arquivos')
+        .select('id')
+        .eq('os_id', item.osId)
+        .eq('categoria', 'assinatura')
+        .eq('nome_original', item.registro.nome_original)
+        .limit(1),
+    ])
+    if (os.error || ja.error || !os.data) return false
+    const aberta = os.data.status === 'agendada' || os.data.status === 'em_execucao'
+    return !aberta && (ja.data ?? []).length > 0
+  } catch {
+    return false
+  }
 }
 
 /**

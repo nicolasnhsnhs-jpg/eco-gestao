@@ -49,3 +49,63 @@ describe('ehErroDeLogin', () => {
     expect(ehErroDeLogin(null)).toBe(false)
   })
 })
+
+describe('assinaturaAtrasada', () => {
+  // Supabase de mentira: responde o status da OS e as assinaturas que já existem.
+  async function preparar(status: string | null, assinaturas: number) {
+    const { supabase } = (await import('@/lib/supabase')) as unknown as {
+      supabase: Record<string, unknown>
+    }
+    supabase.from = (tabela: string) => {
+      const consulta = {
+        select: () => consulta,
+        eq: () => consulta,
+        limit: async () => ({ data: Array(assinaturas).fill({ id: 'x' }), error: null }),
+        maybeSingle: async () => ({ data: status ? { status } : null, error: null }),
+      }
+      return tabela === 'ordens_servico' || tabela === 'arquivos' ? consulta : null
+    }
+  }
+  const assinatura = {
+    tipo: 'arquivo' as const,
+    osId: 'os1',
+    chave: 'k',
+    criadoEm: '',
+    registro: {
+      id: 'a1',
+      caminho_storage: 'c',
+      cliente_id: 'cli',
+      nome_original: 'assinatura-operador.png',
+      categoria: 'assinatura' as const,
+    },
+  }
+
+  it('OS concluída que já tem a assinatura: é sobra', async () => {
+    const { assinaturaAtrasada } = await import('./fila')
+    await preparar('concluida', 1)
+    expect(await assinaturaAtrasada(assinatura)).toBe(true)
+    await preparar('conferida', 1)
+    expect(await assinaturaAtrasada(assinatura)).toBe(true)
+  })
+
+  it('OS aberta, ou fechada sem a assinatura: continua recusada', async () => {
+    const { assinaturaAtrasada } = await import('./fila')
+    await preparar('em_execucao', 1)
+    expect(await assinaturaAtrasada(assinatura)).toBe(false)
+    await preparar('concluida', 0)
+    expect(await assinaturaAtrasada(assinatura)).toBe(false)
+    await preparar(null, 1)
+    expect(await assinaturaAtrasada(assinatura)).toBe(false)
+  })
+
+  it('foto nunca é descartada sozinha', async () => {
+    const { assinaturaAtrasada } = await import('./fila')
+    await preparar('concluida', 1)
+    expect(
+      await assinaturaAtrasada({
+        ...assinatura,
+        registro: { ...assinatura.registro, categoria: 'foto_os' as const },
+      }),
+    ).toBe(false)
+  })
+})
