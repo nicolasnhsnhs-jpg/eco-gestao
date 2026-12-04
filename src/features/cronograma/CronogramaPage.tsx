@@ -10,7 +10,8 @@ import {
   Undo2,
   X,
 } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { Aviso } from '@/components/ui/Aviso'
 import { Button } from '@/components/ui/Button'
@@ -37,6 +38,7 @@ import { ClienteSeletor, type ClienteEscolhido } from '../clientes/ClienteSeleto
 import { useTiposServico } from '../servicos/api'
 import { useRotas } from '../os/api'
 import {
+  copiarRotasDoMesAnterior,
   emailDoAviso,
   emailDoCadastro,
   useApagarCronograma,
@@ -127,12 +129,41 @@ function Dias({ datas }: { datas: readonly string[] }) {
   )
 }
 
+/**
+ * As rotas são fixas: ao abrir um mês (do atual em diante), as rotas do mês anterior que
+ * ainda não estão nele vêm sozinhas, com os mesmos clientes e os dias em branco.
+ */
+function useCopiaDoMesAnterior(mes: string) {
+  const queryClient = useQueryClient()
+  const feitos = useRef(new Set<string>())
+  const [estado, setEstado] = useState<{ mes: string; montadas: number; erro: string | null }>({
+    mes: '',
+    montadas: 0,
+    erro: null,
+  })
+  useEffect(() => {
+    if (mes < primeiroDoMes(hojeISO()) || feitos.current.has(mes)) return
+    feitos.current.add(mes)
+    copiarRotasDoMesAnterior(mes, primeiroDoMes(somarMeses(mes, -1)))
+      .then((montadas) => {
+        setEstado({ mes, montadas, erro: null })
+        if (montadas) void queryClient.invalidateQueries({ queryKey: ['cronograma'] })
+      })
+      .catch((e: unknown) => {
+        feitos.current.delete(mes)
+        setEstado({ mes, montadas: 0, erro: mensagemDeErro(e) })
+      })
+  }, [mes, queryClient])
+  return estado.mes === mes ? estado : { montadas: 0, erro: null }
+}
+
 export function CronogramaPage() {
   // A logística costuma montar o mês que vem.
   const [mes, setMes] = useState(() => primeiroDoMes(somarMeses(primeiroDoMes(hojeISO()), 1)))
   const [rotaId, setRotaId] = useState<string | null>(null)
   const rotas = useRotas()
   const doMes = useCronogramasDoMes(mes)
+  const copia = useCopiaDoMesAnterior(mes)
 
   const porRota = useMemo(
     () => new Map((doMes.data ?? []).map((c) => [c.rota_id ?? FORA, c])),
@@ -142,7 +173,13 @@ export function CronogramaPage() {
   function resumo(rota: string) {
     const c = porRota.get(rota)
     if (!c) return null
-    const contagem = { total: 0, pendentes: 0, semEmail: 0, conferir: 0 }
+    const contagem = {
+      total: 0,
+      pendentes: 0,
+      semEmail: 0,
+      conferir: 0,
+      semDias: rota !== FORA && c.datas.length === 0,
+    }
     for (const i of c.itens) {
       const s = situacaoDoItem(
         i,
@@ -179,6 +216,8 @@ export function CronogramaPage() {
         </span>
         {!s ? (
           <Etiqueta>{id === FORA ? 'Vazio' : 'Não montada'}</Etiqueta>
+        ) : s.semDias ? (
+          <Etiqueta cor="alerta">Faltam os dias</Etiqueta>
         ) : s.conferir ? (
           <Etiqueta cor="amarelo">{s.conferir} a conferir</Etiqueta>
         ) : s.pendentes ? (
@@ -231,6 +270,19 @@ export function CronogramaPage() {
         <Aviso>
           O envio dos avisos por e-mail ainda não foi configurado nesta unidade (falta definir o
           e-mail do SAC). As datas podem ser montadas normalmente.
+        </Aviso>
+      )}
+      {copia.erro && (
+        <Aviso tipo="erro">
+          Não deu para trazer as rotas de {nomeDoMes(somarMeses(mes, -1)).toLowerCase()}:{' '}
+          {copia.erro}
+        </Aviso>
+      )}
+      {copia.montadas > 0 && (
+        <Aviso tipo="sucesso">
+          {copia.montadas} rota{copia.montadas > 1 ? 's vieram' : ' veio'} de{' '}
+          {nomeDoMes(somarMeses(mes, -1)).toLowerCase()} com os mesmos clientes. Falta só preencher
+          os dias de cada uma antes de enviar.
         </Aviso>
       )}
       {(rotas.isError || doMes.isError) && (
@@ -303,7 +355,9 @@ function MontarRota({ rota, mes }: { rota: { id: string; nome: string }; mes: st
         <h2 className="text-lg font-bold">{rota.nome}</h2>
         <p className="text-sm text-texto-suave">
           Ainda não montada em {nomeDoMes(mes).toLowerCase()}. Os clientes vêm das O.S salvas da
-          rota; o turno e o “só a 1ª visita” de cada um vêm do mês anterior.
+          rota; o turno e o “só a 1ª visita” de cada um vêm do mês anterior. Os dias podem ficar em
+          branco e ser preenchidos depois. Nos próximos meses a rota já vem montada com os mesmos
+          clientes.
         </p>
       </div>
       <Campo

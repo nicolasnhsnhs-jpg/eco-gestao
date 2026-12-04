@@ -162,6 +162,79 @@ export function useMontarCronograma() {
   })
 }
 
+/**
+ * As rotas são fixas: todo mês têm os mesmos clientes. Ao abrir um mês, cada rota que
+ * estava montada no mês anterior e ainda não está neste é montada sozinha, com as
+ * mesmas unidades (e as que entraram nas O.S salvas da rota depois), o turno/horário e
+ * o "só a Nª visita" — só os dias ficam em branco para o ADM preencher antes de enviar.
+ * O "Fora de rota" não é copiado (é de cada mês). Devolve quantas rotas montou.
+ */
+export async function copiarRotasDoMesAnterior(mes: string, mesAnterior: string) {
+  const [{ data: anteriores, error: e1 }, { data: atuais, error: e2 }] = await Promise.all([
+    supabase
+      .from('cronograma_rotas')
+      .select(
+        'rota_id, horario, observacoes, itens:cronograma_itens(cliente_id, endereco_id, servicos, ordem, so_visita, horario, observacoes, pede_confirmacao, conferir)',
+      )
+      .eq('mes', mesAnterior)
+      .not('rota_id', 'is', null),
+    supabase.from('cronograma_rotas').select('rota_id').eq('mes', mes),
+  ])
+  if (e1) throw e1
+  if (e2) throw e2
+  const ja = new Set((atuais ?? []).map((c) => c.rota_id))
+  let montadas = 0
+  for (const a of anteriores ?? []) {
+    if (!a.rota_id || ja.has(a.rota_id)) continue
+    const { data: crono, error } = await supabase
+      .from('cronograma_rotas')
+      .insert({
+        rota_id: a.rota_id,
+        mes,
+        datas: [],
+        horario: a.horario,
+        observacoes: a.observacoes,
+      })
+      .select('id')
+      .single()
+    // Outra pessoa montou ao mesmo tempo: fica a dela.
+    if (error) {
+      if (/uma_vez_por_mes|duplicate/.test(error.message)) continue
+      throw error
+    }
+    const itens = [...a.itens].sort((x, y) => x.ordem - y.ordem)
+    const chave = (u: { cliente_id: string; endereco_id: string | null }) =>
+      `${u.cliente_id}|${u.endereco_id ?? ''}`
+    const vistos = new Set(itens.map(chave))
+    const novos = (await unidadesAtuaisDaRota(a.rota_id)).filter((u) => !vistos.has(chave(u)))
+    const linhas = [
+      ...itens.map((i, n) => ({
+        cronograma_id: crono.id,
+        cliente_id: i.cliente_id,
+        endereco_id: i.endereco_id,
+        servicos: i.servicos,
+        ordem: n,
+        datas: null,
+        so_visita: i.so_visita,
+        horario: i.horario,
+        observacoes: i.observacoes,
+        pede_confirmacao: i.pede_confirmacao,
+        conferir: i.conferir,
+      })),
+      ...novos.map((u, n) => ({ cronograma_id: crono.id, ...u, ordem: itens.length + n })),
+    ]
+    if (linhas.length) {
+      const { error: e3 } = await supabase.from('cronograma_itens').insert(linhas)
+      if (e3) {
+        await supabase.from('cronograma_rotas').delete().eq('id', crono.id)
+        throw e3
+      }
+    }
+    montadas++
+  }
+  return montadas
+}
+
 /** Traz as unidades que entraram na rota depois de montar o mês. */
 export function useTrazerNovosDaRota() {
   const queryClient = useQueryClient()
