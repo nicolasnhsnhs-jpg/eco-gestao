@@ -139,16 +139,22 @@ describe('regras da tela', () => {
     })
   })
 
-  it('sem prazo do Detran: 30 dias de quando a multa apareceu (infração recente)', () => {
+  it('sem prazo do Detran: 30 dias da data da infração, não da consulta', () => {
     expect(situacaoDoPrazo(base, hoje)).toEqual({
       tipo: 'no-prazo',
-      dias: 30,
-      ate: '2026-12-30',
+      dias: 9,
+      ate: '2026-12-09',
       estimado: true,
     })
-    expect(situacaoDoPrazo(base, new Date(2027, 0, 2))).toMatchObject({
+    expect(situacaoDoPrazo(base, new Date(2026, 11, 12))).toMatchObject({
       tipo: 'vencido',
       dias: 3,
+    })
+    // Achada só hoje, mas a infração foi há 40 dias: o prazo já venceu.
+    expect(situacaoDoPrazo({ ...base, data_infracao: '2026-10-21' }, hoje)).toMatchObject({
+      tipo: 'vencido',
+      ate: '2026-11-20',
+      dias: 10,
     })
   })
 
@@ -213,7 +219,7 @@ describe('lista, motorista e texto para mandar', () => {
     expect(t).toContain('Data: 09/11/2026 às 14:32')
     expect(t).toContain('(código 7455-0)')
     expect(t).toContain('4 pontos')
-    expect(t).toContain('Indicar condutor até ~30/12/2026 (estimado)')
+    expect(t).toContain('Indicar condutor até ~09/12/2026 (estimado)')
     expect(t).toContain('Motorista (agenda do dia): Lantierre')
   })
 })

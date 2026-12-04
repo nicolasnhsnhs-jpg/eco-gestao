@@ -388,8 +388,9 @@ export function diasAte(iso: string, hoje = new Date()): number {
 
 /**
  * O Detran-RS não informa o prazo de indicar o condutor (ele vem da notificação).
- * Estimativa: multa que aparece no sistema até 60 dias depois da infração tem 30 dias,
- * contados de quando apareceu, para indicar. As do histórico (mais antigas) ficam sem prazo.
+ * Estimativa: 30 dias contados da DATA DA INFRAÇÃO (não de quando a multa apareceu na
+ * consulta). Só para multa que aparece no sistema até 60 dias depois da infração; as do
+ * histórico (mais antigas) ficam sem prazo.
  * Não vale para multa sem pontos (ex.: a própria "não identificação do condutor").
  */
 export const DIAS_INDICAR_ESTIMADO = 30
@@ -406,7 +407,7 @@ export function prazoDeIndicar(m: CamposPrazo): { ate: string; estimado: boolean
   if (multaPaga(m.situacao) || !m.pontuacao || !m.data_infracao || !m.encontrada_em) return null
   const encontrada = m.encontrada_em.slice(0, 10)
   if (diasAte(encontrada, dataLocal(m.data_infracao)) > DIAS_INFRACAO_RECENTE) return null
-  const ate = dataLocal(encontrada)
+  const ate = dataLocal(m.data_infracao)
   ate.setDate(ate.getDate() + DIAS_INDICAR_ESTIMADO)
   return { ate: isoLocal(ate), estimado: true }
 }
