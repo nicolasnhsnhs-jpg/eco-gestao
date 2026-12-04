@@ -327,6 +327,22 @@ export function useMarcarVistas() {
   })
 }
 
+/** Marca as multas que entraram no PDF emitido (para saber quais ainda não foram mandadas). */
+export function useMarcarPdfEmitido() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (ids: string[]) => {
+      if (!ids.length) return
+      const { error } = await supabase
+        .from('multas')
+        .update({ pdf_emitido_em: new Date().toISOString() })
+        .in('id', ids)
+      if (error) throw error
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [...CHAVE, 'lista'] }),
+  })
+}
+
 /** Preço de cada consulta na Infosimples (detran/rs/infracoes). */
 export const PRECO_CONSULTA = 0.3
 

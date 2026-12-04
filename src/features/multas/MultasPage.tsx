@@ -1,5 +1,14 @@
 import { useMemo, useState } from 'react'
-import { BellRing, CarFront, Copy, FileDown, RefreshCw, Search, UserPen } from 'lucide-react'
+import {
+  BellRing,
+  CarFront,
+  Copy,
+  FileCheck2,
+  FileDown,
+  RefreshCw,
+  Search,
+  UserPen,
+} from 'lucide-react'
 
 import { Aviso } from '@/components/ui/Aviso'
 import { Button } from '@/components/ui/Button'
@@ -33,6 +42,7 @@ import {
   useAvisarMotorista,
   useUsuariosParaAvisar,
   useConsultarMultas,
+  useMarcarPdfEmitido,
   useMarcarVistas,
   useMultas,
   useSalvarMotorista,
@@ -45,11 +55,12 @@ import {
 } from './api'
 import { gerarPdfMultas, nomeDoPdfMultas } from './gerarPdfMultas'
 
-type Filtro = 'abertas' | 'indicar' | 'todas'
+type Filtro = 'abertas' | 'indicar' | 'sem-pdf' | 'todas'
 
 const NOME_FILTRO: Record<Filtro, string> = {
   abertas: 'Em aberto',
   indicar: 'Falta indicar condutor',
+  'sem-pdf': 'PDF ainda não emitido',
   todas: 'Todas (inclusive pagas)',
 }
 
@@ -115,6 +126,7 @@ function ListaMultas({ irParaVeiculos }: { irParaVeiculos: () => void }) {
       if (filtro !== 'todas' && (m.saiu_em || multaPaga(m.situacao))) return false
       if (filtro === 'indicar' && ['sem-prazo', 'indicado'].includes(situacaoDoPrazo(m).tipo))
         return false
+      if (filtro === 'sem-pdf' && m.pdf_emitido_em) return false
       if (!termo) return true
       return [
         m.veiculo?.placa,
@@ -500,6 +512,15 @@ function LinhaMulta({
             <Etiqueta cor="verde">Saiu do Detran em {formatarDataHora(m.saiu_em)}</Etiqueta>
           )}
           {!m.saiu_em && !multaPaga(m.situacao) && <EtiquetaPrazo m={m} />}
+          {m.pdf_emitido_em ? (
+            <Etiqueta cor="verde">
+              <FileCheck2 className="mr-1 size-3.5" aria-hidden />
+              PDF emitido em {formatarDataHora(m.pdf_emitido_em)}
+            </Etiqueta>
+          ) : (
+            !m.saiu_em &&
+            !multaPaga(m.situacao) && <Etiqueta cor="amarelo">PDF ainda não emitido</Etiqueta>
+          )}
         </div>
         <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-sm text-texto-suave">
           <span>
@@ -559,6 +580,7 @@ function BarraSelecao({
   limpar: () => void
 }) {
   const [estado, setEstado] = useState<'' | 'gerando' | 'copiado' | 'erro'>('')
+  const marcarPdf = useMarcarPdfEmitido()
   const n = escolhidas.length
 
   async function copiar() {
@@ -575,6 +597,8 @@ function BarraSelecao({
     try {
       const blob = await gerarPdfMultas(escolhidas)
       const nome = nomeDoPdfMultas(escolhidas)
+      // Fica marcado na lista que essas já foram num PDF (as novas aparecem sem a marca).
+      marcarPdf.mutate(escolhidas.map((m) => m.id))
       const arquivo = new File([blob], nome, { type: 'application/pdf' })
       // No celular abre o compartilhar (WhatsApp); no computador baixa o arquivo.
       const toque = window.matchMedia('(pointer: coarse)').matches
