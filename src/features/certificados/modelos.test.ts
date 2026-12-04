@@ -134,7 +134,19 @@ describe('responsavelDoModelo', () => {
     vi.stubEnv('VITE_UNIDADE', 'rs')
     vi.resetModules()
     const { responsavelDoModelo } = await import('./modelos')
-    expect(responsavelDoModelo('pragas').registro).toBe('AFT - CRQ 251319')
+    expect(responsavelDoModelo('pragas').registro).toBe('AFT - CRQ 265659')
+    expect(responsavelDoModelo('reservatorio').registro).toBe('AFT - CRQ 265659')
+    expect(
+      responsavelDoModelo('geral', { nome: 'Qualquer', formulario_os: 'ar_condicionado' }).registro,
+    ).toBe('AFT - CRQ 265107')
+    expect(
+      responsavelDoModelo('geral', { nome: 'Higienização de Ar-Condicionado', formulario_os: 'generico' })
+        .registro,
+    ).toBe('AFT - CRQ 265107')
+    expect(
+      responsavelDoModelo('geral', { nome: 'Limpeza de placas solares', formulario_os: 'generico' })
+        .registro,
+    ).toBe('AFT - CRQ 265659')
     expect(responsavelDoModelo('coifa')).toEqual({
       nome: 'RESP. TÉCNICA: ANDRÉIA S. H. SEMENSATO',
       registro: 'AFT - CRQ 253325',

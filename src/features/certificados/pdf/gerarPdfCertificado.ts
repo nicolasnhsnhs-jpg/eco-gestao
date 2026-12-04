@@ -565,7 +565,7 @@ export async function gerarPdfCertificado(
   const yLinha = c.assinatura_digital
     ? Math.max(yNormal, Math.min(yNormal + ALTURA_CARIMBO + 6, yl - 64))
     : yNormal
-  const resp = responsavelDoModelo(c.modelo as ModeloCertificado)
+  const resp = responsavelDoModelo(c.modelo as ModeloCertificado, c.tipo)
   const nome = c.responsavel_nome?.trim() || resp.nome
   const registro = c.responsavel_registro?.trim() || resp.registro
   const mesmaPessoa = !!resp.nome && nome.toUpperCase() === resp.nome.toUpperCase()

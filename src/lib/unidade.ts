@@ -51,6 +51,8 @@ export const UNIDADES = {
       responsavel: { nome: '', registro: '' },
       /** Registro do responsável na limpeza de coifa, quando é outro. */
       registroCoifa: null,
+      /** Registro do responsável na limpeza de ar-condicionado, quando é outro. */
+      registroAr: null as string | null,
       responsavelSuccao: null,
     },
     /**
@@ -157,9 +159,12 @@ export const UNIDADES = {
         'Fone: (51)3458-4133 - Engenheira Química Bárbara Ehlers Franke de Oliveira - CREA-RS: 155822',
         'LO FEPAM n° 02663/25 - Val. 02/07/2030',
       ],
-      responsavel: { nome: 'RESP. TÉCNICA: ANDRÉIA S. H. SEMENSATO', registro: 'AFT - CRQ 251319' },
+      // AFT de CI, CR e LR (insetos, roedores, reservatório): nº 265659, validade 04/12/2027.
+      responsavel: { nome: 'RESP. TÉCNICA: ANDRÉIA S. H. SEMENSATO', registro: 'AFT - CRQ 265659' },
       // Na coifa a Andréia assina com outro CRQ (modelo "LC").
       registroCoifa: 'AFT - CRQ 253325',
+      // AFT do ar-condicionado: nº 265107, validade 16/11/2027.
+      registroAr: 'AFT - CRQ 265107' as string | null,
       responsavelSuccao: { nome: 'BARBARA EHLERS FRANKE DE OLIVEIRA', registro: 'L.O. 02663/25' },
     },
     /** Proposta comercial em PDF (dados tirados das propostas em Word usadas hoje). */
@@ -205,7 +210,7 @@ export const UNIDADES = {
       assinatura: [
         'Andréia S. H. Semensato',
         'CRQ – V 05407339',
-        'AFT Sob n° 251319',
+        'AFT Sob n° 265659',
       ] as readonly string[],
     },
     /** Assinatura de e-mail (dados e serviços da assinatura que o RS já usa). */

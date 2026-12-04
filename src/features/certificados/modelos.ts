@@ -118,9 +118,12 @@ export const MODELO: Record<ModeloCertificado, Modelo> = {
 
 /**
  * Responsável técnico que sai no certificado quando o campo fica vazio: a sucção tem
- * outra responsável e, na coifa, a Andréia assina com outro CRQ.
+ * outra responsável e, na coifa e no ar-condicionado, a Andréia assina com outra AFT.
  */
-export function responsavelDoModelo(modelo: ModeloCertificado): {
+export function responsavelDoModelo(
+  modelo: ModeloCertificado,
+  tipo?: Tipo | null,
+): {
   nome: string
   registro: string
 } {
@@ -128,7 +131,16 @@ export function responsavelDoModelo(modelo: ModeloCertificado): {
   if (MODELO[modelo]?.responsavelSuccao && conf.responsavelSuccao) return conf.responsavelSuccao
   if (modelo === 'coifa' && conf.registroCoifa)
     return { nome: conf.responsavel.nome, registro: conf.registroCoifa }
+  if (ehArCondicionado(tipo) && conf.registroAr)
+    return { nome: conf.responsavel.nome, registro: conf.registroAr }
   return conf.responsavel
+}
+
+/** Serviço de limpeza de ar-condicionado (pelo formulário da OS ou pelo nome). */
+export function ehArCondicionado(tipo: Tipo | null | undefined) {
+  if (!tipo) return false
+  if (tipo.formulario_os === 'ar_condicionado') return true
+  return /\bar[- ]?condicionado|climatiza/.test(semAcento(tipo.nome))
 }
 
 /** Título e frase padrão de um modelo; no "geral" vêm do nome do serviço. */

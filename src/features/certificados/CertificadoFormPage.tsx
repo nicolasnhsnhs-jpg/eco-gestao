@@ -275,7 +275,7 @@ function Formulario({
   const tipo = tipos.find((t) => t.id === tipoId)
   const m = MODELO[modelo]
   const validade = calcularValidade(dataExecucao, meses ? Number(meses) : null, tipoValidade)
-  const responsavelPadrao = responsavelDoModelo(modelo)
+  const responsavelPadrao = responsavelDoModelo(modelo, tipo)
   const assinaturaDigital = useWatch({ control: form.control, name: 'assinatura_digital' })
 
   // Emissão nova: se o cliente já tem um certificado desse serviço e modelo, oferece copiar.
