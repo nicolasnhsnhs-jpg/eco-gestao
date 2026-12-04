@@ -71,7 +71,15 @@ type OsCompartilhada = {
     motivo_nao_realizado: string | null
     responsavel_nome: string | null
     responsavel_setor: string | null
+    operador_nome?: string | null
+    sem_acompanhamento?: boolean
+    ninguem_para_assinar?: boolean
+    assinou_operador?: boolean
+    assinou_cliente?: boolean
   } | null
+  /** O que o técnico ainda tem que preencher (vazio quando concluída). */
+  pendencias?: string[]
+  fotos?: FotoCompartilhada[]
   pontos: PontoCompartilhado[]
   produtos: {
     principio_ativo: string
@@ -88,6 +96,13 @@ type OsCompartilhada = {
     principio_ativo: string | null
     quantidade: string | null
   }[]
+}
+
+type FotoCompartilhada = {
+  caminho: string
+  categoria: 'foto_antes' | 'foto_depois' | 'foto_os'
+  descricao: string | null
+  criado_em: string
 }
 
 type PontoCompartilhado = {
@@ -131,7 +146,17 @@ const NOME_TIPO_PONTO: Record<string, string> = {
 
 const dataHora = (iso: string) =>
   new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
-const hora = (h: string | null) => (h ? h.slice(0, 5) : '-')
+/** "14:30" (hora agendada) ou data e hora completas (horários da execução) → "14:30". */
+const hora = (h: string | null) => {
+  if (!h) return '-'
+  if (/^\d{2}:\d{2}/.test(h)) return h.slice(0, 5)
+  return new Date(h).toLocaleTimeString('pt-BR', {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'America/Sao_Paulo',
+  })
+}
+const A_PREENCHER = <span className="font-normal text-texto-suave italic">a preencher</span>
 
 export function CompartilhadoPage() {
   const { codigo = '' } = useParams()
@@ -224,16 +249,18 @@ function VerOs({ d }: { d: OsCompartilhada }) {
         </Aviso>
       )}
 
-      {e && (
+      {(os.status === 'agendada' || emAndamento) && <Pendencias lista={d.pendencias ?? []} />}
+
+      {(e || emAndamento || os.status === 'agendada') && (
         <Card>
           <h2 className="mb-2 font-bold">Horários</h2>
           <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
-            <Item rotulo="Chegada">{hora(e.hora_chegada)}</Item>
-            <Item rotulo="Início">{hora(e.hora_inicio)}</Item>
-            <Item rotulo="Término">{hora(e.hora_termino)}</Item>
-            <Item rotulo="Saída">{hora(e.hora_saida)}</Item>
+            <Item rotulo="Chegada">{e?.hora_chegada ? hora(e.hora_chegada) : A_PREENCHER}</Item>
+            <Item rotulo="Início">{e?.hora_inicio ? hora(e.hora_inicio) : A_PREENCHER}</Item>
+            <Item rotulo="Término">{e?.hora_termino ? hora(e.hora_termino) : A_PREENCHER}</Item>
+            <Item rotulo="Saída">{e?.hora_saida ? hora(e.hora_saida) : A_PREENCHER}</Item>
           </dl>
-          {(e.responsavel_nome || e.responsavel_setor) && (
+          {e && (e.responsavel_nome || e.responsavel_setor) && (
             <p className="mt-2 text-sm">
               <strong>Acompanhou:</strong>{' '}
               {[e.responsavel_nome, e.responsavel_setor].filter(Boolean).join(' · ')}
@@ -316,10 +343,143 @@ function VerOs({ d }: { d: OsCompartilhada }) {
         </Card>
       )}
 
+      <Fotos fotos={d.fotos ?? []} />
+
+      {(e || emAndamento) && <Assinaturas e={e} />}
+
       {os.concluida_em && (
         <Aviso tipo="sucesso">Serviço concluído em {dataHora(os.concluida_em)}.</Aviso>
       )}
     </>
+  )
+}
+
+/** O que o técnico ainda tem que preencher para concluir. */
+function Pendencias({ lista }: { lista: string[] }) {
+  return (
+    <Card>
+      <h2 className="mb-1 font-bold">Falta preencher</h2>
+      {lista.length === 0 ? (
+        <p className="text-sm text-verde-escuro">
+          Tudo preenchido. Falta só o técnico concluir a ordem de serviço.
+        </p>
+      ) : (
+        <>
+          <p className="mb-2 text-sm text-texto-suave">
+            O técnico ainda vai preencher {lista.length === 1 ? 'este item' : 'estes itens'}:
+          </p>
+          <ul className="flex flex-wrap gap-1.5">
+            {lista.map((p) => (
+              <li key={p}>
+                <Etiqueta cor="alerta">{p}</Etiqueta>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </Card>
+  )
+}
+
+const GRUPOS_FOTO = [
+  ['foto_antes', 'Fotos de antes'],
+  ['foto_depois', 'Fotos de depois'],
+  ['foto_os', 'Outras fotos'],
+] as const
+
+/** Fotos que já subiram do celular do técnico (aparecem conforme ele envia). */
+function Fotos({ fotos }: { fotos: FotoCompartilhada[] }) {
+  const caminhos = fotos.map((f) => f.caminho)
+  const links = useQuery({
+    queryKey: ['compartilhado', 'fotos', caminhos],
+    enabled: caminhos.length > 0,
+    staleTime: 30 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.storage
+        .from('arquivos')
+        .createSignedUrls(caminhos, 3600)
+      if (error) throw error
+      return new Map(data.map((l, i) => [caminhos[i], l.signedUrl ?? null]))
+    },
+  })
+  const temAntes = fotos.some((f) => f.categoria === 'foto_antes')
+  return (
+    <Card>
+      <h2 className="mb-2 font-bold">Fotos</h2>
+      {!temAntes && (
+        <p className="mb-2 text-sm text-texto-suave">
+          As fotos de antes aparecem aqui assim que o técnico enviar.
+        </p>
+      )}
+      {GRUPOS_FOTO.map(([categoria, titulo]) => {
+        const doGrupo = fotos.filter((f) => f.categoria === categoria)
+        if (doGrupo.length === 0) return null
+        return (
+          <div key={categoria} className="mb-3 last:mb-0">
+            <p className="mb-1 text-sm font-semibold">
+              {titulo} ({doGrupo.length})
+            </p>
+            <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+              {doGrupo.map((f) => {
+                const url = links.data?.get(f.caminho)
+                return (
+                  <li key={f.caminho}>
+                    {url ? (
+                      <a href={url} target="_blank" rel="noreferrer">
+                        <img
+                          src={url}
+                          alt={f.descricao || titulo}
+                          loading="lazy"
+                          className="aspect-square w-full rounded-lg border border-borda object-cover"
+                        />
+                      </a>
+                    ) : (
+                      <div className="aspect-square w-full rounded-lg bg-fundo-suave" />
+                    )}
+                    {f.descricao && (
+                      <p className="mt-0.5 truncate text-xs text-texto-suave">{f.descricao}</p>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        )
+      })}
+    </Card>
+  )
+}
+
+function Assinaturas({ e }: { e: OsCompartilhada['execucao'] }) {
+  const cliente = e?.assinou_cliente
+    ? { texto: 'Assinou', cor: 'verde' as const }
+    : e?.ninguem_para_assinar
+      ? { texto: 'Ninguém no local para assinar', cor: 'cinza' as const }
+      : { texto: 'Falta assinar', cor: 'alerta' as const }
+  return (
+    <Card>
+      <h2 className="mb-2 font-bold">Assinaturas</h2>
+      <ul className="flex flex-col divide-y divide-borda text-sm">
+        <li className="flex flex-wrap justify-between gap-2 py-2">
+          <span>
+            <strong>Técnico</strong>
+            {e?.operador_nome && ` · ${e.operador_nome}`}
+          </span>
+          {e?.assinou_operador ? (
+            <Etiqueta cor="verde">Assinou</Etiqueta>
+          ) : (
+            <Etiqueta cor="alerta">Falta assinar</Etiqueta>
+          )}
+        </li>
+        <li className="flex flex-wrap justify-between gap-2 py-2">
+          <span>
+            <strong>{e?.sem_acompanhamento ? 'Quem recebeu' : 'Quem acompanhou'}</strong>
+            {e?.responsavel_nome && ` · ${e.responsavel_nome}`}
+          </span>
+          <Etiqueta cor={cliente.cor}>{cliente.texto}</Etiqueta>
+        </li>
+      </ul>
+    </Card>
   )
 }
 
