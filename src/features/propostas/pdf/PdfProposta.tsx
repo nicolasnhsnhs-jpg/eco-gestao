@@ -1,4 +1,4 @@
-import { Download, ExternalLink, FileText } from 'lucide-react'
+import { Download, ExternalLink, FileText, MessageCircle } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
 import { Aviso } from '@/components/ui/Aviso'
@@ -141,6 +141,16 @@ export function AcoesPdfProposta({
   const vendedor = useVendedorPdf(p.vendedor_id)
   const [erro, setErro] = useState<string | null>(null)
   const [ocupado, setOcupado] = useState(false)
+  const [arquivoPronto, setArquivoPronto] = useState<File | null>(null)
+  // Compartilhar arquivo só existe no celular (Android e iPhone); no computador, "Baixar".
+  const [podeCompartilhar] = useState(
+    () =>
+      typeof navigator !== 'undefined' &&
+      window.matchMedia('(pointer: coarse)').matches &&
+      !!navigator.canShare?.({
+        files: [new File([''], 'teste.pdf', { type: 'application/pdf' })],
+      }),
+  )
   const nomeCliente = p.cliente?.nome_fantasia || p.cliente?.nome || ''
   const nome = nomeArquivoProposta(p.numero, nomeCliente)
 
@@ -191,6 +201,40 @@ export function AcoesPdfProposta({
     })
   }
 
+  /**
+   * "Enviar por WhatsApp" (só no celular): monta o PDF e abre o compartilhar do próprio
+   * celular, com a lista de apps. O vendedor escolhe ali o WhatsApp Business (ou o
+   * pessoal) e o contato. O site não consegue escolher sozinho qual dos dois WhatsApp
+   * abre, por isso a escolha fica na lista do celular.
+   */
+  async function whatsapp() {
+    setArquivoPronto(null)
+    await comPdf(async (b) => {
+      const arquivo = new File([b], nome, { type: 'application/pdf' })
+      try {
+        await navigator.share({ files: [arquivo], title: nome })
+      } catch (e) {
+        const motivo = e instanceof DOMException ? e.name : ''
+        if (motivo === 'AbortError') return // fechou a lista sem escolher
+        // O iPhone só abre o compartilhar logo depois do toque; se o PDF demorou, pede
+        // um segundo toque com o arquivo já pronto.
+        if (motivo === 'NotAllowedError') return setArquivoPronto(arquivo)
+        throw e
+      }
+    })
+  }
+
+  async function compartilharPronto() {
+    const arquivo = arquivoPronto
+    if (!arquivo) return
+    setArquivoPronto(null)
+    try {
+      await navigator.share({ files: [arquivo], title: arquivo.name })
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === 'AbortError')) setErro(mensagemDeErro(e))
+    }
+  }
+
   const pronto = !vendedor.isPending && cliente !== undefined
 
   // Proposta salva (nova ou alterada): a cópia vai para o Drive sem ninguém clicar.
@@ -229,7 +273,26 @@ export function AcoesPdfProposta({
             pdfDaProposta(propostaGravadaParaBase(p), cliente, p.endereco_id, vendedor.data)
           }
         />
+        {podeCompartilhar && (
+          <Button
+            variante="secundario"
+            onClick={() => void whatsapp()}
+            disabled={!pronto || ocupado}
+          >
+            <MessageCircle className="size-4" aria-hidden /> Enviar por WhatsApp
+          </Button>
+        )}
       </div>
+      {arquivoPronto && (
+        <Aviso tipo="info">
+          <span className="flex flex-wrap items-center gap-2">
+            O PDF está pronto.
+            <Button onClick={() => void compartilharPronto()}>
+              <MessageCircle className="size-4" aria-hidden /> Escolher o WhatsApp
+            </Button>
+          </span>
+        </Aviso>
+      )}
       {erro && <Aviso tipo="erro">{erro}</Aviso>}
     </div>
   )
