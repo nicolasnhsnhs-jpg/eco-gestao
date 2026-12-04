@@ -4,6 +4,7 @@ import { litrosParaM3, nomeMaterialReservatorio } from '@/features/os/EscopoRese
 import { FunctionsHttpError } from '@supabase/supabase-js'
 
 import type { Tables, TablesInsert, TablesUpdate } from '@/lib/database.types'
+import { juntarEmails, separarEmails } from '@/lib/emails'
 import { supabase } from '@/lib/supabase'
 
 import {
@@ -589,6 +590,40 @@ export function useEmailsDocumentos(clienteId: string | undefined) {
   })
 }
 
+/**
+ * Proposta da OS, para o envio ao cliente: o e-mail do contato que foi posto na proposta
+ * e, quando ela é avulsa, o e-mail do vendedor (vai em cópia oculta).
+ */
+export function usePropostaDaOs(osId: string | null | undefined) {
+  return useQuery({
+    queryKey: ['os', osId, 'proposta-envio'],
+    enabled: !!osId,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('ordens_servico')
+        .select(
+          'proposta:propostas(tipo, contato_email, vendedor:perfis!propostas_vendedor_id_fkey(nome, email))',
+        )
+        .eq('id', osId!)
+        .maybeSingle()
+      if (error) throw error
+      const p = data?.proposta
+      return {
+        emailContato: p?.contato_email?.trim() || null,
+        vendedor: p?.tipo === 'avulsa' && p.vendedor?.email ? p.vendedor : null,
+      }
+    },
+  })
+}
+
+/** Para: o e-mail da proposta primeiro e depois os do cadastro, sem repetir. */
+export function destinatariosPadrao(
+  emailProposta: string | null | undefined,
+  doCadastro: string[],
+) {
+  return juntarEmails(separarEmails([emailProposta, ...doCadastro].filter(Boolean).join('; ')))
+}
+
 /** OS do cliente que podem ir junto com o certificado (as mais recentes primeiro). */
 export function useOsDoCliente(clienteId: string | undefined) {
   return useQuery({
@@ -618,6 +653,8 @@ export async function enviarDocumentosAoCliente(corpo: {
   para?: string
   certificado?: string
   os: { id: string; pdf: string }[]
+  /** Cópia oculta a mais (o vendedor do serviço avulso); o ADM já vai sempre. */
+  copiaOculta?: string
 }): Promise<ResultadoEnvioDocumentos> {
   const { data, error } = await supabase.functions.invoke('documentos', {
     body: { acao: 'enviar', ...corpo },

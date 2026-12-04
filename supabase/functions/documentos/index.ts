@@ -41,6 +41,8 @@ type Pedido = {
   /** PDF do certificado, em base64 (junto com certificadoId). */
   certificado?: string
   os?: { id: string; pdf: string }[]
+  /** Cópia oculta a mais, "a@x.com; b@y.com" (a tela sugere o vendedor da proposta avulsa). */
+  copiaOculta?: string
 }
 
 type Endereco = {
@@ -222,12 +224,17 @@ Deno.serve(async (req) => {
   // Cópia oculta para o ADM ver que saiu certo (como o financeiro nas notas). Quem já está
   // no "Para" não recebe duas vezes.
   const copiaSegredo = segredo('EMAIL_DOCUMENTOS_COPIA')
-  const copia =
+  const copia: string[] =
     copiaSegredo?.toLowerCase() === 'nenhuma'
       ? []
       : enderecosEmail(copiaSegredo ?? de.match(/<([^>]+)>/)?.[1] ?? de).filter(
           (e) => !para.some((p) => p.toLowerCase() === e.toLowerCase()),
         )
+  // Mais a cópia oculta escolhida na tela (ex.: o vendedor do serviço avulso), sem repetir.
+  for (const e of enderecosEmail(pedido.copiaOculta)) {
+    const ja = [...para, ...copia].some((p) => p.toLowerCase() === e.toLowerCase())
+    if (!ja) copia.push(e)
+  }
 
   const anexos = [
     ...(cert

@@ -17,6 +17,7 @@ export async function enviarCertificadoEOs(
   c: CertificadoResumo,
   osIds: string[],
   para: string,
+  copiaOculta: string,
   aoAvancar?: (etapa: string) => void,
 ) {
   aoAvancar?.('Montando o certificado…')
@@ -26,6 +27,7 @@ export async function enviarCertificadoEOs(
   return enviarDocumentosAoCliente({
     certificadoId: c.id,
     para: para.trim() || undefined,
+    copiaOculta: copiaOculta.trim() || undefined,
     certificado,
     os,
   })
@@ -36,11 +38,16 @@ export async function enviarSoOs(
   queryClient: QueryClient,
   osIds: string[],
   para: string,
+  copiaOculta: string,
   aoAvancar?: (etapa: string) => void,
 ) {
   const os = await pdfsDasOs(queryClient, osIds, aoAvancar)
   aoAvancar?.('Enviando o e-mail…')
-  return enviarDocumentosAoCliente({ para: para.trim() || undefined, os })
+  return enviarDocumentosAoCliente({
+    para: para.trim() || undefined,
+    copiaOculta: copiaOculta.trim() || undefined,
+    os,
+  })
 }
 
 async function pdfsDasOs(

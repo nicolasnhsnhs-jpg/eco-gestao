@@ -11,7 +11,13 @@ import { formatarData } from '@/lib/datas'
 import { juntarEmails } from '@/lib/emails'
 import { mensagemDeErro } from '@/lib/erros'
 
-import { useEmailsDocumentos, useOsDoCliente, type CertificadoResumo } from './api'
+import {
+  destinatariosPadrao,
+  useEmailsDocumentos,
+  useOsDoCliente,
+  usePropostaDaOs,
+  type CertificadoResumo,
+} from './api'
 
 const horario = (iso: string) =>
   `${formatarData(iso)} às ${new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
@@ -56,15 +62,21 @@ function Formulario({
   const queryClient = useQueryClient()
   const emails = useEmailsDocumentos(c.cliente_id)
   const ordens = useOsDoCliente(c.cliente_id)
+  const proposta = usePropostaDaOs(c.os_id)
   const [para, setPara] = useState<string | null>(null)
+  const [oculta, setOculta] = useState<string | null>(null)
   const [marcadas, setMarcadas] = useState<Set<string>>(() => new Set(c.os_id ? [c.os_id] : []))
   const [etapa, setEtapa] = useState<string | null>(null)
   const [mensagem, setMensagem] = useState<{ tipo: 'sucesso' | 'erro'; texto: string } | null>(null)
 
-  if (emails.isPending || ordens.isPending) return <Carregando />
+  if (emails.isPending || ordens.isPending || (!!c.os_id && proposta.isPending))
+    return <Carregando />
   if (emails.isError) return <Aviso tipo="erro">{mensagemDeErro(emails.error)}</Aviso>
 
-  const destinatarios = para ?? juntarEmails(emails.data.emails)
+  const destinatarios = para ?? destinatariosPadrao(proposta.data?.emailContato, emails.data.emails)
+  // Serviço avulso: o vendedor da proposta vai em cópia oculta (dá para tirar).
+  const vendedor = proposta.data?.vendedor ?? null
+  const copiaOculta = oculta ?? vendedor?.email ?? ''
   // A OS do certificado sempre aparece, mesmo que ainda não esteja concluída.
   const lista: {
     id: string
@@ -90,7 +102,14 @@ function Formulario({
       const { enviarCertificadoEOs } = await import('./pdf/enviarDocumentos')
       // Na ordem da lista (a OS do certificado primeiro).
       const ids = lista.map((o) => o.id).filter((id) => marcadas.has(id))
-      const r = await enviarCertificadoEOs(queryClient, c, ids, destinatarios, setEtapa)
+      const r = await enviarCertificadoEOs(
+        queryClient,
+        c,
+        ids,
+        destinatarios,
+        copiaOculta,
+        setEtapa,
+      )
       await queryClient.invalidateQueries({ queryKey: ['certificados'] })
       setMensagem({
         tipo: 'sucesso',
@@ -156,7 +175,7 @@ function Formulario({
         dica={
           emails.data.financeiroSeparado
             ? 'Este cliente separou o e-mail do financeiro: ele não recebe o certificado. Separe vários com ;'
-            : 'Vazio usa o do cadastro. Separe vários com ;'
+            : 'Vem o e-mail da proposta e o do cadastro. Vazio usa o do cadastro. Separe vários com ;'
         }
       >
         <Input
@@ -167,6 +186,26 @@ function Formulario({
           value={destinatarios}
           disabled={enviando}
           onChange={(e) => setPara(e.target.value)}
+        />
+      </Campo>
+
+      <Campo
+        rotulo="Cópia oculta"
+        htmlFor="oculta-documentos"
+        dica={
+          vendedor
+            ? `Serviço avulso: vai para o vendedor (${vendedor.nome}). O ADM sempre recebe. Separe vários com ;`
+            : 'O ADM sempre recebe. Separe vários com ;'
+        }
+      >
+        <Input
+          id="oculta-documentos"
+          type="text"
+          inputMode="email"
+          autoComplete="off"
+          value={copiaOculta}
+          disabled={enviando}
+          onChange={(e) => setOculta(e.target.value)}
         />
       </Campo>
 

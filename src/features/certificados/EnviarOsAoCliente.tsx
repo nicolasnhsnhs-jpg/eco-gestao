@@ -11,7 +11,7 @@ import { formatarData } from '@/lib/datas'
 import { juntarEmails } from '@/lib/emails'
 import { mensagemDeErro } from '@/lib/erros'
 
-import { useEmailsDocumentos, useOsDoCliente } from './api'
+import { destinatariosPadrao, useEmailsDocumentos, useOsDoCliente, usePropostaDaOs } from './api'
 
 /**
  * Botão "Enviar ao cliente" da OS: manda o PDF da OS (e outras OS marcadas do mesmo
@@ -46,15 +46,20 @@ function Formulario({
   const queryClient = useQueryClient()
   const emails = useEmailsDocumentos(os.cliente_id)
   const ordens = useOsDoCliente(os.cliente_id)
+  const proposta = usePropostaDaOs(os.id)
   const [para, setPara] = useState<string | null>(null)
+  const [oculta, setOculta] = useState<string | null>(null)
   const [marcadas, setMarcadas] = useState<Set<string>>(() => new Set([os.id]))
   const [etapa, setEtapa] = useState<string | null>(null)
   const [mensagem, setMensagem] = useState<{ tipo: 'sucesso' | 'erro'; texto: string } | null>(null)
 
-  if (emails.isPending || ordens.isPending) return <Carregando />
+  if (emails.isPending || ordens.isPending || proposta.isPending) return <Carregando />
   if (emails.isError) return <Aviso tipo="erro">{mensagemDeErro(emails.error)}</Aviso>
 
-  const destinatarios = para ?? juntarEmails(emails.data.emails)
+  const destinatarios = para ?? destinatariosPadrao(proposta.data?.emailContato, emails.data.emails)
+  // Serviço avulso: o vendedor da proposta vai em cópia oculta (dá para tirar).
+  const vendedor = proposta.data?.vendedor ?? null
+  const copiaOculta = oculta ?? vendedor?.email ?? ''
   // Esta OS primeiro.
   const lista: {
     id: string
@@ -81,7 +86,7 @@ function Formulario({
     setMensagem(null)
     try {
       const { enviarSoOs } = await import('./pdf/enviarDocumentos')
-      const r = await enviarSoOs(queryClient, ids, destinatarios, setEtapa)
+      const r = await enviarSoOs(queryClient, ids, destinatarios, copiaOculta, setEtapa)
       setMensagem({
         tipo: 'sucesso',
         texto: `Enviado para ${juntarEmails(r.para)}, com ${r.os.join(', ')}.`,
@@ -131,7 +136,7 @@ function Formulario({
         dica={
           emails.data.financeiroSeparado
             ? 'Este cliente separou o e-mail do financeiro: ele não recebe a OS. Separe vários com ;'
-            : 'Vazio usa o do cadastro. Separe vários com ;'
+            : 'Vem o e-mail da proposta e o do cadastro. Vazio usa o do cadastro. Separe vários com ;'
         }
       >
         <Input
@@ -145,7 +150,25 @@ function Formulario({
         />
       </Campo>
 
-      <p className="text-sm text-texto-suave">O ADM recebe uma cópia oculta do e-mail.</p>
+      <Campo
+        rotulo="Cópia oculta"
+        htmlFor="oculta-os"
+        dica={
+          vendedor
+            ? `Serviço avulso: vai para o vendedor (${vendedor.nome}). O ADM sempre recebe. Separe vários com ;`
+            : 'O ADM sempre recebe. Separe vários com ;'
+        }
+      >
+        <Input
+          id="oculta-os"
+          type="text"
+          inputMode="email"
+          autoComplete="off"
+          value={copiaOculta}
+          disabled={enviando}
+          onChange={(e) => setOculta(e.target.value)}
+        />
+      </Campo>
 
       {mensagem && <Aviso tipo={mensagem.tipo}>{mensagem.texto}</Aviso>}
 
