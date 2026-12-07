@@ -71,7 +71,7 @@ import {
   type ChaveModelo,
 } from './modelos'
 import { valoresDoContrato, valorAnualDosItens } from './pdf/dadosPdf'
-import { PreviaPdf } from './pdf/PdfProposta'
+import { PreviaPdf } from '@/components/PreviaPdf'
 import { pdfDaProposta, taxasDoItem, useVendedorPdf } from './pdf/usoPdf'
 
 /** /propostas/nova e /propostas/:id/editar */

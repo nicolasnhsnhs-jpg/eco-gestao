@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 
 import { PageHeader } from '@/components/PageHeader'
+import { ComPrevia } from '@/components/PreviaPdf'
 import { BotaoCompartilhar } from '@/features/compartilhar/BotaoCompartilhar'
 import { Aviso } from '@/components/ui/Aviso'
 import { Button } from '@/components/ui/Button'
@@ -56,6 +57,7 @@ import {
   type Resposta,
   type TipoPermissao,
 } from './permissaoModelos'
+import { camposNovos, participantesDaPrevia } from './previa'
 
 export function situacaoPermissao(a: Pick<Permissao, 'status' | 'participantes' | 'dados'>) {
   if (a.status === 'cancelada') return { texto: 'Cancelada', cor: 'cinza' as const }
@@ -558,6 +560,22 @@ function Formulario({ tipo, permissao }: { tipo: TipoPermissao; permissao: Permi
   const [erro, setErro] = useState<string | null>(null)
 
   const enderecos = dadosCliente.data?.enderecos.filter((e) => e.ativo) ?? []
+  // Quem sai no documento: a unidade escolhida (ou a única), senão o cliente.
+  const unidade =
+    enderecos.find((x) => x.id === enderecoId) ??
+    (enderecos.length === 1 ? enderecos[0] : undefined)
+  const docCliente = unidade?.cnpj || dadosCliente.data?.cpf_cnpj
+  const nomeCliente =
+    unidade?.razao_social ||
+    dadosCliente.data?.nome_fantasia ||
+    dadosCliente.data?.nome ||
+    cliente?.nome ||
+    ''
+  const documentoCliente = docCliente
+    ? docCliente.replace(/\D/g, '').length > 11
+      ? formatarCnpj(docCliente)
+      : formatarCpf(docCliente)
+    : null
 
   function escolherEndereco(id: string) {
     setEnderecoId(id)
@@ -606,25 +624,13 @@ function Formulario({ tipo, permissao }: { tipo: TipoPermissao; permissao: Permi
         await atualizar.mutateAsync(comuns)
         navigate(`/documentos/permissoes/${p.id}`)
       } else {
-        const unidade =
-          enderecos.find((x) => x.id === enderecoId) ??
-          (enderecos.length === 1 ? enderecos[0] : undefined)
-        const doc = unidade?.cnpj || dadosCliente.data?.cpf_cnpj
         const id = await emitir.mutateAsync({
           ...comuns,
           tipo,
           clienteId: cliente.id,
           enderecoId: unidade?.id ?? null,
-          clienteNome:
-            unidade?.razao_social ||
-            dadosCliente.data?.nome_fantasia ||
-            dadosCliente.data?.nome ||
-            cliente.nome,
-          clienteDocumento: doc
-            ? doc.replace(/\D/g, '').length > 11
-              ? formatarCnpj(doc)
-              : formatarCpf(doc)
-            : null,
+          clienteNome: nomeCliente,
+          clienteDocumento: documentoCliente,
         })
         navigate(`/documentos/permissoes/${id}`)
       }
@@ -638,165 +644,194 @@ function Formulario({ tipo, permissao }: { tipo: TipoPermissao; permissao: Permi
   const salvando = emitir.isPending || atualizar.isPending
   const sigla = tipo.toUpperCase()
 
+  // A PET/PT como vai ficar, para a prévia ao lado (o que o técnico preenche sai em branco).
+  const previa: Permissao = {
+    ...camposNovos(),
+    dados: {},
+    medicoes: {},
+    ...p,
+    tipo,
+    cliente_id: cliente?.id ?? '',
+    endereco_id: p ? p.endereco_id : (unidade?.id ?? null),
+    cliente_nome: p ? p.cliente_nome : nomeCliente || 'Cliente',
+    cliente_documento: p ? p.cliente_documento : documentoCliente,
+    local: local.trim() || null,
+    endereco_texto: enderecoTexto.trim() || null,
+    descricao: descricao.trim() || null,
+    data,
+    hora_inicio: horaInicio || null,
+    data_termino: dataTermino || null,
+    hora_termino: horaTermino || null,
+    observacoes: observacoes.trim() || null,
+    participantes: participantesDaPrevia(tecnicos, equipe.data, p?.participantes),
+  }
+
   return (
-    <form onSubmit={(e) => void salvar(e)} className="flex flex-col gap-4">
-      <PageHeader
-        titulo={p ? `Editar ${nomePermissao(p)}` : `Nova ${sigla}`}
-        descricao={`${TITULO_TIPO[tipo]}. O escritório só lança: os técnicos escolhidos recebem em Pendências, no celular, preenchem ${tipo === 'pet' ? 'os procedimentos, os equipamentos e as medições de gás' : 'o tipo de serviço, os riscos, as ações e os EPIs'} e assinam.`}
-      />
-
-      <Card className="flex flex-col gap-4">
-        <h2 className="font-titulo text-lg font-bold text-verde-escuro">Cliente e local</h2>
-        <Campo rotulo="Nome da empresa (cliente)" htmlFor="pt-cliente" obrigatorio>
-          {p ? (
-            <p className="font-semibold">{p.cliente_nome}</p>
-          ) : (
-            <ClienteSeletor id="pt-cliente" valor={cliente} aoMudar={escolherCliente} />
-          )}
-        </Campo>
-        {!p && cliente && enderecos.length > 0 && (
-          <Campo rotulo="Unidade" htmlFor="pt-unidade">
-            <Select
-              id="pt-unidade"
-              value={enderecoId}
-              onChange={(e) => escolherEndereco(e.target.value)}
-            >
-              <option value="">Escolha…</option>
-              {enderecos.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.apelido || `${e.logradouro}, ${e.numero ?? 's/n'}`} · {e.cidade}/{e.uf}
-                </option>
-              ))}
-            </Select>
-          </Campo>
-        )}
-        <div className="grid gap-4">
-          <Campo
-            rotulo={tipo === 'pet' ? 'Local do espaço confinado' : 'Local do serviço'}
-            htmlFor="pt-local"
-            dica={tipo === 'pet' ? 'Ex.: cisterna inferior, poço de recalque' : undefined}
-          >
-            <Input id="pt-local" value={local} onChange={(e) => setLocal(e.target.value)} />
-          </Campo>
-        </div>
-        <Campo rotulo="Endereço" htmlFor="pt-endereco">
-          <Input
-            id="pt-endereco"
-            value={enderecoTexto}
-            onChange={(e) => setEnderecoTexto(e.target.value)}
-          />
-        </Campo>
-        <div className="grid gap-4 sm:grid-cols-4">
-          <Campo rotulo="Data da emissão" htmlFor="pt-data" obrigatorio>
-            <Input
-              id="pt-data"
-              type="date"
-              value={data}
-              onChange={(e) => setData(e.target.value)}
-              required
-            />
-          </Campo>
-          <Campo rotulo="Horário de início" htmlFor="pt-hora">
-            <Input
-              id="pt-hora"
-              type="time"
-              value={horaInicio}
-              onChange={(e) => setHoraInicio(e.target.value)}
-            />
-          </Campo>
-          <Campo rotulo="Data do término" htmlFor="pt-data-fim">
-            <Input
-              id="pt-data-fim"
-              type="date"
-              value={dataTermino}
-              onChange={(e) => setDataTermino(e.target.value)}
-            />
-          </Campo>
-          <Campo rotulo="Horário do término" htmlFor="pt-hora-fim">
-            <Input
-              id="pt-hora-fim"
-              type="time"
-              value={horaTermino}
-              onChange={(e) => setHoraTermino(e.target.value)}
-            />
-          </Campo>
-        </div>
-        <Campo rotulo="Trabalho a ser realizado" htmlFor="pt-descricao" obrigatorio>
-          <Textarea
-            id="pt-descricao"
-            rows={2}
-            value={descricao}
-            onChange={(e) => setDescricao(e.target.value)}
-          />
-        </Campo>
-      </Card>
-
-      <Aviso tipo="info">
-        {tipo === 'pet'
-          ? 'Equipe, procedimentos antes da entrada, equipamentos e medições de gás'
-          : 'Solicitante, responsável pela liberação, tipo de serviço, equipamentos, riscos, ações preventivas e EPIs'}{' '}
-        quem preenche é o técnico, no local, pelo celular.
-      </Aviso>
-
-      <Card className="flex flex-col gap-3">
-        <h2 className="font-titulo text-lg font-bold text-verde-escuro">
-          Trabalhadores autorizados (assinam) <span className="text-perigo">*</span>
-        </h2>
-        {equipe.isPending && <Carregando />}
-        {equipe.isError && <Aviso tipo="erro">{mensagemDeErro(equipe.error)}</Aviso>}
-        <ListaPessoas
-          pessoas={operadores}
-          escolhidos={tecnicos}
-          travados={assinaram}
-          aoAlternar={alternarTecnico}
+    <ComPrevia
+      chave={JSON.stringify(previa)}
+      gerar={async () => (await import('./permissaoPdf')).gerarPdfPermissao(previa)}
+    >
+      <form onSubmit={(e) => void salvar(e)} className="flex flex-col gap-4">
+        <PageHeader
+          titulo={p ? `Editar ${nomePermissao(p)}` : `Nova ${sigla}`}
+          descricao={`${TITULO_TIPO[tipo]}. O escritório só lança: os técnicos escolhidos recebem em Pendências, no celular, preenchem ${tipo === 'pet' ? 'os procedimentos, os equipamentos e as medições de gás' : 'o tipo de serviço, os riscos, as ações e os EPIs'} e assinam.`}
         />
-        {outros.length > 0 && (
-          <button
-            type="button"
-            className="flex items-center gap-1 self-start text-sm font-semibold text-verde"
-            onClick={() => setVerOutros((v) => !v)}
-          >
-            <ChevronDown className={cn('size-4', verOutros && 'rotate-180')} aria-hidden />
-            Supervisor ou outra pessoa da equipe
-          </button>
-        )}
-        {(verOutros || outros.some((x) => tecnicos.includes(x.id))) && (
+
+        <Card className="flex flex-col gap-4">
+          <h2 className="font-titulo text-lg font-bold text-verde-escuro">Cliente e local</h2>
+          <Campo rotulo="Nome da empresa (cliente)" htmlFor="pt-cliente" obrigatorio>
+            {p ? (
+              <p className="font-semibold">{p.cliente_nome}</p>
+            ) : (
+              <ClienteSeletor id="pt-cliente" valor={cliente} aoMudar={escolherCliente} />
+            )}
+          </Campo>
+          {!p && cliente && enderecos.length > 0 && (
+            <Campo rotulo="Unidade" htmlFor="pt-unidade">
+              <Select
+                id="pt-unidade"
+                value={enderecoId}
+                onChange={(e) => escolherEndereco(e.target.value)}
+              >
+                <option value="">Escolha…</option>
+                {enderecos.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.apelido || `${e.logradouro}, ${e.numero ?? 's/n'}`} · {e.cidade}/{e.uf}
+                  </option>
+                ))}
+              </Select>
+            </Campo>
+          )}
+          <div className="grid gap-4">
+            <Campo
+              rotulo={tipo === 'pet' ? 'Local do espaço confinado' : 'Local do serviço'}
+              htmlFor="pt-local"
+              dica={tipo === 'pet' ? 'Ex.: cisterna inferior, poço de recalque' : undefined}
+            >
+              <Input id="pt-local" value={local} onChange={(e) => setLocal(e.target.value)} />
+            </Campo>
+          </div>
+          <Campo rotulo="Endereço" htmlFor="pt-endereco">
+            <Input
+              id="pt-endereco"
+              value={enderecoTexto}
+              onChange={(e) => setEnderecoTexto(e.target.value)}
+            />
+          </Campo>
+          <div className="grid gap-4 sm:grid-cols-4">
+            <Campo rotulo="Data da emissão" htmlFor="pt-data" obrigatorio>
+              <Input
+                id="pt-data"
+                type="date"
+                value={data}
+                onChange={(e) => setData(e.target.value)}
+                required
+              />
+            </Campo>
+            <Campo rotulo="Horário de início" htmlFor="pt-hora">
+              <Input
+                id="pt-hora"
+                type="time"
+                value={horaInicio}
+                onChange={(e) => setHoraInicio(e.target.value)}
+              />
+            </Campo>
+            <Campo rotulo="Data do término" htmlFor="pt-data-fim">
+              <Input
+                id="pt-data-fim"
+                type="date"
+                value={dataTermino}
+                onChange={(e) => setDataTermino(e.target.value)}
+              />
+            </Campo>
+            <Campo rotulo="Horário do término" htmlFor="pt-hora-fim">
+              <Input
+                id="pt-hora-fim"
+                type="time"
+                value={horaTermino}
+                onChange={(e) => setHoraTermino(e.target.value)}
+              />
+            </Campo>
+          </div>
+          <Campo rotulo="Trabalho a ser realizado" htmlFor="pt-descricao" obrigatorio>
+            <Textarea
+              id="pt-descricao"
+              rows={2}
+              value={descricao}
+              onChange={(e) => setDescricao(e.target.value)}
+            />
+          </Campo>
+        </Card>
+
+        <Aviso tipo="info">
+          {tipo === 'pet'
+            ? 'Equipe, procedimentos antes da entrada, equipamentos e medições de gás'
+            : 'Solicitante, responsável pela liberação, tipo de serviço, equipamentos, riscos, ações preventivas e EPIs'}{' '}
+          quem preenche é o técnico, no local, pelo celular.
+        </Aviso>
+
+        <Card className="flex flex-col gap-3">
+          <h2 className="font-titulo text-lg font-bold text-verde-escuro">
+            Trabalhadores autorizados (assinam) <span className="text-perigo">*</span>
+          </h2>
+          {equipe.isPending && <Carregando />}
+          {equipe.isError && <Aviso tipo="erro">{mensagemDeErro(equipe.error)}</Aviso>}
           <ListaPessoas
-            pessoas={outros}
+            pessoas={operadores}
             escolhidos={tecnicos}
             travados={assinaram}
             aoAlternar={alternarTecnico}
           />
-        )}
-        {assinaram.size > 0 && (
-          <p className="text-sm text-texto-suave">Quem já assinou não sai da {sigla}.</p>
-        )}
-      </Card>
+          {outros.length > 0 && (
+            <button
+              type="button"
+              className="flex items-center gap-1 self-start text-sm font-semibold text-verde"
+              onClick={() => setVerOutros((v) => !v)}
+            >
+              <ChevronDown className={cn('size-4', verOutros && 'rotate-180')} aria-hidden />
+              Supervisor ou outra pessoa da equipe
+            </button>
+          )}
+          {(verOutros || outros.some((x) => tecnicos.includes(x.id))) && (
+            <ListaPessoas
+              pessoas={outros}
+              escolhidos={tecnicos}
+              travados={assinaram}
+              aoAlternar={alternarTecnico}
+            />
+          )}
+          {assinaram.size > 0 && (
+            <p className="text-sm text-texto-suave">Quem já assinou não sai da {sigla}.</p>
+          )}
+        </Card>
 
-      <Card>
-        <Campo rotulo={tipo === 'pt' ? 'Parecer/observações' : 'Observações'} htmlFor="pt-obs">
-          <Textarea
-            id="pt-obs"
-            rows={3}
-            value={observacoes}
-            onChange={(e) => setObservacoes(e.target.value)}
-          />
-        </Campo>
-      </Card>
+        <Card>
+          <Campo rotulo={tipo === 'pt' ? 'Parecer/observações' : 'Observações'} htmlFor="pt-obs">
+            <Textarea
+              id="pt-obs"
+              rows={3}
+              value={observacoes}
+              onChange={(e) => setObservacoes(e.target.value)}
+            />
+          </Campo>
+        </Card>
 
-      {erro && <Aviso tipo="erro">{erro}</Aviso>}
-      <div className="flex justify-end gap-2">
-        <Button
-          variante="fantasma"
-          onClick={() => navigate(p ? `/documentos/permissoes/${p.id}` : '/documentos/permissoes')}
-        >
-          Cancelar
-        </Button>
-        <Button type="submit" disabled={salvando}>
-          {salvando ? 'Salvando…' : p ? 'Salvar' : `Emitir ${sigla}`}
-        </Button>
-      </div>
-    </form>
+        {erro && <Aviso tipo="erro">{erro}</Aviso>}
+        <div className="flex justify-end gap-2">
+          <Button
+            variante="fantasma"
+            onClick={() =>
+              navigate(p ? `/documentos/permissoes/${p.id}` : '/documentos/permissoes')
+            }
+          >
+            Cancelar
+          </Button>
+          <Button type="submit" disabled={salvando}>
+            {salvando ? 'Salvando…' : p ? 'Salvar' : `Emitir ${sigla}`}
+          </Button>
+        </div>
+      </form>
+    </ComPrevia>
   )
 }
 

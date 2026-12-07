@@ -23,7 +23,8 @@ export const SUBTITULO_TIPO: Record<TipoPermissao, string> = {
 }
 
 export const numeroPermissao = (a: { numero: number; ano: number }) =>
-  `${String(a.numero).padStart(3, '0')}/${a.ano}`
+  // Número 0 = ainda não emitido (prévia): o banco dá o número ao salvar.
+  a.numero ? `${String(a.numero).padStart(3, '0')}/${a.ano}` : `—/${a.ano}`
 
 export const nomePermissao = (a: { tipo: string; numero: number; ano: number }) =>
   `${a.tipo === 'pt' ? 'PT' : 'PET'} Nº ${numeroPermissao(a)}`

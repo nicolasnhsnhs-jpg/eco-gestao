@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router'
 
 import { PageHeader } from '@/components/PageHeader'
+import { ComPrevia } from '@/components/PreviaPdf'
 import { Aviso } from '@/components/ui/Aviso'
 import { Button } from '@/components/ui/Button'
 import { Campo, Input, Select, Textarea } from '@/components/ui/Campo'
@@ -38,6 +39,7 @@ import {
   type EtapaApr,
   type ModeloApr,
 } from './aprModelos'
+import { camposNovos, participantesDaPrevia } from './previa'
 
 // -----------------------------------------------------------------------------
 // Abas de Documentos
@@ -457,6 +459,22 @@ function Formulario({ apr }: { apr: Apr | null }) {
   const [erro, setErro] = useState<string | null>(null)
 
   const enderecos = dadosCliente.data?.enderecos.filter((e) => e.ativo) ?? []
+  // Quem sai no documento: a unidade escolhida (ou a única), senão o cliente.
+  const unidade =
+    enderecos.find((x) => x.id === enderecoId) ??
+    (enderecos.length === 1 ? enderecos[0] : undefined)
+  const docCliente = unidade?.cnpj || dadosCliente.data?.cpf_cnpj
+  const nomeCliente =
+    unidade?.razao_social ||
+    dadosCliente.data?.nome_fantasia ||
+    dadosCliente.data?.nome ||
+    cliente?.nome ||
+    ''
+  const documentoCliente = docCliente
+    ? docCliente.replace(/\D/g, '').length > 11
+      ? formatarCnpj(docCliente)
+      : formatarCpf(docCliente)
+    : null
 
   function escolherEndereco(id: string) {
     setEnderecoId(id)
@@ -525,25 +543,13 @@ function Formulario({ apr }: { apr: Apr | null }) {
         await atualizar.mutateAsync(comuns)
         navigate(`/documentos/apr/${apr.id}`)
       } else {
-        const unidade =
-          enderecos.find((x) => x.id === enderecoId) ??
-          (enderecos.length === 1 ? enderecos[0] : undefined)
-        const doc = unidade?.cnpj || dadosCliente.data?.cpf_cnpj
         const id = await emitir.mutateAsync({
           ...comuns,
           modelo,
           clienteId: cliente.id,
           enderecoId: unidade?.id ?? null,
-          clienteNome:
-            unidade?.razao_social ||
-            dadosCliente.data?.nome_fantasia ||
-            dadosCliente.data?.nome ||
-            cliente.nome,
-          clienteDocumento: doc
-            ? doc.replace(/\D/g, '').length > 11
-              ? formatarCnpj(doc)
-              : formatarCpf(doc)
-            : null,
+          clienteNome: nomeCliente,
+          clienteDocumento: documentoCliente,
         })
         navigate(`/documentos/apr/${id}`)
       }
@@ -556,187 +562,220 @@ function Formulario({ apr }: { apr: Apr | null }) {
   const outros = equipe.data?.filter((p) => p.papel !== 'operador') ?? []
   const salvando = emitir.isPending || atualizar.isPending
 
-  return (
-    <form onSubmit={(e) => void salvar(e)} className="flex flex-col gap-4">
-      <PageHeader
-        titulo={apr ? `Editar APR ${numeroApr(apr)}` : 'Nova APR'}
-        descricao="Os técnicos escolhidos recebem a APR em Pendências, no celular, para assinar."
-      />
+  // A APR como vai ficar, para a prévia ao lado.
+  const previa: Apr = {
+    ...camposNovos(),
+    ...apr,
+    modelo,
+    titulo: titulo.trim(),
+    descricao_atividade: atividade.trim() || null,
+    cliente_id: cliente?.id ?? '',
+    endereco_id: apr ? apr.endereco_id : (unidade?.id ?? null),
+    cliente_nome: apr ? apr.cliente_nome : nomeCliente || 'Cliente',
+    cliente_documento: apr ? apr.cliente_documento : documentoCliente,
+    local: local.trim() || null,
+    endereco_texto: enderecoTexto.trim() || null,
+    data,
+    etapas: limparEtapas(etapas) as unknown as Apr['etapas'],
+    epis: epis
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean),
+    observacoes: observacoes.trim() || null,
+    participantes: participantesDaPrevia(tecnicos, equipe.data, apr?.participantes),
+  }
 
-      <Card className="flex flex-col gap-4">
-        <h2 className="font-titulo text-lg font-bold text-verde-escuro">Cliente e serviço</h2>
-        <Campo rotulo="Cliente" htmlFor="apr-cliente" obrigatorio>
-          {apr ? (
-            <p className="font-semibold">{apr.cliente_nome}</p>
-          ) : (
-            <ClienteSeletor id="apr-cliente" valor={cliente} aoMudar={escolherCliente} />
+  return (
+    <ComPrevia
+      chave={JSON.stringify(previa)}
+      gerar={async () => (await import('./aprPdf')).gerarPdfApr(previa)}
+    >
+      <form onSubmit={(e) => void salvar(e)} className="flex flex-col gap-4">
+        <PageHeader
+          titulo={apr ? `Editar APR ${numeroApr(apr)}` : 'Nova APR'}
+          descricao="Os técnicos escolhidos recebem a APR em Pendências, no celular, para assinar."
+        />
+
+        <Card className="flex flex-col gap-4">
+          <h2 className="font-titulo text-lg font-bold text-verde-escuro">Cliente e serviço</h2>
+          <Campo rotulo="Cliente" htmlFor="apr-cliente" obrigatorio>
+            {apr ? (
+              <p className="font-semibold">{apr.cliente_nome}</p>
+            ) : (
+              <ClienteSeletor id="apr-cliente" valor={cliente} aoMudar={escolherCliente} />
+            )}
+          </Campo>
+          {!apr && cliente && enderecos.length > 0 && (
+            <Campo rotulo="Unidade" htmlFor="apr-unidade">
+              <Select
+                id="apr-unidade"
+                value={enderecoId}
+                onChange={(e) => escolherEndereco(e.target.value)}
+              >
+                <option value="">Escolha…</option>
+                {enderecos.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.apelido || `${e.logradouro}, ${e.numero ?? 's/n'}`} · {e.cidade}/{e.uf}
+                  </option>
+                ))}
+              </Select>
+            </Campo>
           )}
-        </Campo>
-        {!apr && cliente && enderecos.length > 0 && (
-          <Campo rotulo="Unidade" htmlFor="apr-unidade">
-            <Select
-              id="apr-unidade"
-              value={enderecoId}
-              onChange={(e) => escolherEndereco(e.target.value)}
-            >
-              <option value="">Escolha…</option>
-              {enderecos.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.apelido || `${e.logradouro}, ${e.numero ?? 's/n'}`} · {e.cidade}/{e.uf}
-                </option>
-              ))}
-            </Select>
-          </Campo>
-        )}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Campo rotulo="Local do serviço" htmlFor="apr-local" dica="Ex.: Carlos Gomes Center">
-            <Input id="apr-local" value={local} onChange={(e) => setLocal(e.target.value)} />
-          </Campo>
-          <Campo rotulo="Data" htmlFor="apr-data" obrigatorio>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Campo rotulo="Local do serviço" htmlFor="apr-local" dica="Ex.: Carlos Gomes Center">
+              <Input id="apr-local" value={local} onChange={(e) => setLocal(e.target.value)} />
+            </Campo>
+            <Campo rotulo="Data" htmlFor="apr-data" obrigatorio>
+              <Input
+                id="apr-data"
+                type="date"
+                value={data}
+                onChange={(e) => setData(e.target.value)}
+                required
+              />
+            </Campo>
+          </div>
+          <Campo rotulo="Endereço" htmlFor="apr-endereco">
             <Input
-              id="apr-data"
-              type="date"
-              value={data}
-              onChange={(e) => setData(e.target.value)}
-              required
+              id="apr-endereco"
+              value={enderecoTexto}
+              onChange={(e) => setEnderecoTexto(e.target.value)}
             />
           </Campo>
-        </div>
-        <Campo rotulo="Endereço" htmlFor="apr-endereco">
-          <Input
-            id="apr-endereco"
-            value={enderecoTexto}
-            onChange={(e) => setEnderecoTexto(e.target.value)}
-          />
-        </Campo>
-      </Card>
+        </Card>
 
-      <Card className="flex flex-col gap-4">
-        <h2 className="font-titulo text-lg font-bold text-verde-escuro">Modelo da análise</h2>
-        {apr ? (
-          <p>
-            <strong>{nomeModelo(apr.modelo)}</strong>
-          </p>
-        ) : (
-          <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Modelo">
-            {(Object.keys(MODELOS_APR) as ModeloApr[]).map((m) => (
-              <button
-                key={m}
-                type="button"
-                role="radio"
-                aria-checked={modelo === m}
-                onClick={() => escolherModelo(m)}
-                className={cn(
-                  'min-h-12 rounded-xl border-2 px-3 font-semibold',
-                  modelo === m
-                    ? 'border-verde bg-verde text-white'
-                    : 'border-borda bg-white text-verde-escuro hover:bg-lima-claro',
-                )}
-              >
-                {MODELOS_APR[m].nome}
-              </button>
-            ))}
-          </div>
-        )}
-        <Campo rotulo="Título da atividade" htmlFor="apr-titulo" obrigatorio>
-          <Input id="apr-titulo" value={titulo} onChange={(e) => setTitulo(e.target.value)} />
-        </Campo>
-        <Campo rotulo="Descrição da atividade" htmlFor="apr-atividade">
-          <Textarea
-            id="apr-atividade"
-            rows={2}
-            value={atividade}
-            onChange={(e) => setAtividade(e.target.value)}
-          />
-        </Campo>
-      </Card>
+        <Card className="flex flex-col gap-4">
+          <h2 className="font-titulo text-lg font-bold text-verde-escuro">Modelo da análise</h2>
+          {apr ? (
+            <p>
+              <strong>{nomeModelo(apr.modelo)}</strong>
+            </p>
+          ) : (
+            <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Modelo">
+              {(Object.keys(MODELOS_APR) as ModeloApr[]).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  role="radio"
+                  aria-checked={modelo === m}
+                  onClick={() => escolherModelo(m)}
+                  className={cn(
+                    'min-h-12 rounded-xl border-2 px-3 font-semibold',
+                    modelo === m
+                      ? 'border-verde bg-verde text-white'
+                      : 'border-borda bg-white text-verde-escuro hover:bg-lima-claro',
+                  )}
+                >
+                  {MODELOS_APR[m].nome}
+                </button>
+              ))}
+            </div>
+          )}
+          <Campo rotulo="Título da atividade" htmlFor="apr-titulo" obrigatorio>
+            <Input id="apr-titulo" value={titulo} onChange={(e) => setTitulo(e.target.value)} />
+          </Campo>
+          <Campo rotulo="Descrição da atividade" htmlFor="apr-atividade">
+            <Textarea
+              id="apr-atividade"
+              rows={2}
+              value={atividade}
+              onChange={(e) => setAtividade(e.target.value)}
+            />
+          </Campo>
+        </Card>
 
-      <Card className="flex flex-col gap-3">
-        <h2 className="font-titulo text-lg font-bold text-verde-escuro">
-          Quem assina <span className="text-perigo">*</span>
-        </h2>
-        {equipe.isPending && <Carregando />}
-        {equipe.isError && <Aviso tipo="erro">{mensagemDeErro(equipe.error)}</Aviso>}
-        <ListaPessoas
-          pessoas={operadores}
-          escolhidos={tecnicos}
-          travados={assinaram}
-          aoAlternar={alternarTecnico}
-        />
-        {outros.length > 0 && (
-          <button
-            type="button"
-            className="flex items-center gap-1 self-start text-sm font-semibold text-verde"
-            onClick={() => setVerOutros((v) => !v)}
-          >
-            <ChevronDown className={cn('size-4', verOutros && 'rotate-180')} aria-hidden />
-            Supervisor ou outra pessoa da equipe
-          </button>
-        )}
-        {(verOutros || outros.some((p) => tecnicos.includes(p.id))) && (
+        <Card className="flex flex-col gap-3">
+          <h2 className="font-titulo text-lg font-bold text-verde-escuro">
+            Quem assina <span className="text-perigo">*</span>
+          </h2>
+          {equipe.isPending && <Carregando />}
+          {equipe.isError && <Aviso tipo="erro">{mensagemDeErro(equipe.error)}</Aviso>}
           <ListaPessoas
-            pessoas={outros}
+            pessoas={operadores}
             escolhidos={tecnicos}
             travados={assinaram}
             aoAlternar={alternarTecnico}
           />
-        )}
-        {assinaram.size > 0 && (
-          <p className="text-sm text-texto-suave">Quem já assinou não sai da APR.</p>
-        )}
-      </Card>
+          {outros.length > 0 && (
+            <button
+              type="button"
+              className="flex items-center gap-1 self-start text-sm font-semibold text-verde"
+              onClick={() => setVerOutros((v) => !v)}
+            >
+              <ChevronDown className={cn('size-4', verOutros && 'rotate-180')} aria-hidden />
+              Supervisor ou outra pessoa da equipe
+            </button>
+          )}
+          {(verOutros || outros.some((p) => tecnicos.includes(p.id))) && (
+            <ListaPessoas
+              pessoas={outros}
+              escolhidos={tecnicos}
+              travados={assinaram}
+              aoAlternar={alternarTecnico}
+            />
+          )}
+          {assinaram.size > 0 && (
+            <p className="text-sm text-texto-suave">Quem já assinou não sai da APR.</p>
+          )}
+        </Card>
 
-      <Card className="flex flex-col gap-3">
-        <h2 className="font-titulo text-lg font-bold text-verde-escuro">Etapas do trabalho</h2>
-        <p className="text-sm text-texto-suave">
-          Já vêm do modelo. Ajuste ao local se precisar (ex.: reservatório subterrâneo, coifa muito
-          alta).
-        </p>
-        {etapas.map((e, i) => (
-          <EditorEtapa
-            key={i}
-            n={i}
-            etapa={e}
-            aoMudar={(nova) => setEtapas((t) => t.map((x, j) => (j === i ? nova : x)))}
-            aoTirar={() => setEtapas((t) => t.filter((_, j) => j !== i))}
-          />
-        ))}
-        <Button
-          variante="secundario"
-          className="self-start"
-          onClick={() => setEtapas((t) => [...t, { ...ETAPA_VAZIA }])}
-        >
-          <Plus className="size-5" aria-hidden /> Adicionar etapa
-        </Button>
-      </Card>
+        <Card className="flex flex-col gap-3">
+          <h2 className="font-titulo text-lg font-bold text-verde-escuro">Etapas do trabalho</h2>
+          <p className="text-sm text-texto-suave">
+            Já vêm do modelo. Ajuste ao local se precisar (ex.: reservatório subterrâneo, coifa
+            muito alta).
+          </p>
+          {etapas.map((e, i) => (
+            <EditorEtapa
+              key={i}
+              n={i}
+              etapa={e}
+              aoMudar={(nova) => setEtapas((t) => t.map((x, j) => (j === i ? nova : x)))}
+              aoTirar={() => setEtapas((t) => t.filter((_, j) => j !== i))}
+            />
+          ))}
+          <Button
+            variante="secundario"
+            className="self-start"
+            onClick={() => setEtapas((t) => [...t, { ...ETAPA_VAZIA }])}
+          >
+            <Plus className="size-5" aria-hidden /> Adicionar etapa
+          </Button>
+        </Card>
 
-      <Card className="flex flex-col gap-4">
-        <Campo rotulo="EPIs obrigatórios" htmlFor="apr-epis" dica="Um por linha.">
-          <Textarea id="apr-epis" rows={6} value={epis} onChange={(e) => setEpis(e.target.value)} />
-        </Campo>
-        <Campo rotulo="Observações" htmlFor="apr-obs" dica="Riscos próprios do local, se houver.">
-          <Textarea
-            id="apr-obs"
-            rows={3}
-            value={observacoes}
-            onChange={(e) => setObservacoes(e.target.value)}
-          />
-        </Campo>
-      </Card>
+        <Card className="flex flex-col gap-4">
+          <Campo rotulo="EPIs obrigatórios" htmlFor="apr-epis" dica="Um por linha.">
+            <Textarea
+              id="apr-epis"
+              rows={6}
+              value={epis}
+              onChange={(e) => setEpis(e.target.value)}
+            />
+          </Campo>
+          <Campo rotulo="Observações" htmlFor="apr-obs" dica="Riscos próprios do local, se houver.">
+            <Textarea
+              id="apr-obs"
+              rows={3}
+              value={observacoes}
+              onChange={(e) => setObservacoes(e.target.value)}
+            />
+          </Campo>
+        </Card>
 
-      {erro && <Aviso tipo="erro">{erro}</Aviso>}
-      <div className="flex justify-end gap-2">
-        <Button
-          variante="fantasma"
-          onClick={() => navigate(apr ? `/documentos/apr/${apr.id}` : '/documentos')}
-        >
-          Cancelar
-        </Button>
-        <Button type="submit" disabled={salvando}>
-          {salvando ? 'Salvando…' : apr ? 'Salvar' : 'Emitir APR'}
-        </Button>
-      </div>
-    </form>
+        {erro && <Aviso tipo="erro">{erro}</Aviso>}
+        <div className="flex justify-end gap-2">
+          <Button
+            variante="fantasma"
+            onClick={() => navigate(apr ? `/documentos/apr/${apr.id}` : '/documentos')}
+          >
+            Cancelar
+          </Button>
+          <Button type="submit" disabled={salvando}>
+            {salvando ? 'Salvando…' : apr ? 'Salvar' : 'Emitir APR'}
+          </Button>
+        </div>
+      </form>
+    </ComPrevia>
   )
 }
 

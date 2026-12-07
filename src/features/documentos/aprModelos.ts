@@ -328,7 +328,8 @@ export function limparEtapas(etapas: EtapaApr[]): EtapaApr[] {
 
 /** "Nº 28/2026" */
 export const numeroApr = (a: { numero: number; ano: number }) =>
-  `${String(a.numero).padStart(2, '0')}/${a.ano}`
+  // Número 0 = ainda não emitido (prévia): o banco dá o número ao salvar.
+  a.numero ? `${String(a.numero).padStart(2, '0')}/${a.ano}` : `—/${a.ano}`
 
 export const nomeModelo = (m: string) =>
   m in MODELOS_APR ? MODELOS_APR[m as ModeloApr].nome : 'Outro serviço'

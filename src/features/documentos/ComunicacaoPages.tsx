@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 
 import { PageHeader } from '@/components/PageHeader'
+import { ComPrevia } from '@/components/PreviaPdf'
 import { Aviso } from '@/components/ui/Aviso'
 import { Button } from '@/components/ui/Button'
 import { Campo, Input, Select, Textarea } from '@/components/ui/Campo'
@@ -35,6 +36,7 @@ import {
   type EstiloSecao,
   type SecaoComunicacao,
 } from './comunicacaoModelos'
+import { camposNovos } from './previa'
 
 function useBaixarPdf() {
   const [gerando, setGerando] = useState<string | null>(null)
@@ -312,324 +314,357 @@ function Formulario({ comunicacao }: { comunicacao: Comunicacao | null }) {
   const mostrarTecnicos = m.pedeTecnicos || c.tecnicos.length > 0
   const mostrarVeiculo = m.pedeVeiculo || !!c.veiculo
 
+  // A comunicação como vai ficar, para a prévia ao lado.
+  const previa: Comunicacao = {
+    ...camposNovos(),
+    ...comunicacao,
+    modelo,
+    titulo: titulo.trim(),
+    cliente_id: cliente?.id ?? '',
+    endereco_id: enderecoId || null,
+    cliente_nome: clienteNome.trim() || 'Cliente',
+    data,
+    conteudo: limparConteudo(c),
+  }
+
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault()
-        void enviar(false)
-      }}
-      className="flex flex-col gap-4"
+    <ComPrevia
+      chave={JSON.stringify(previa)}
+      gerar={async () => (await import('./comunicacaoPdf')).gerarPdfComunicacao(previa)}
     >
-      <PageHeader
-        titulo={comunicacao ? 'Editar comunicação' : 'Nova comunicação de serviço'}
-        descricao="O modelo já traz os textos; ajuste o que precisar. Nos textos, {cliente} vira o nome do cliente e {data} a data por extenso."
-      />
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          void enviar(false)
+        }}
+        className="flex flex-col gap-4"
+      >
+        <PageHeader
+          titulo={comunicacao ? 'Editar comunicação' : 'Nova comunicação de serviço'}
+          descricao="O modelo já traz os textos; ajuste o que precisar. Nos textos, {cliente} vira o nome do cliente e {data} a data por extenso."
+        />
 
-      <Card className="flex flex-col gap-4">
-        <h2 className="font-titulo text-lg font-bold text-verde-escuro">Modelo</h2>
-        <div
-          className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3"
-          role="radiogroup"
-          aria-label="Modelo"
-        >
-          {Object.entries(MODELOS_COMUNICACAO).map(([chave, mod]) => (
-            <button
-              key={chave}
-              type="button"
-              role="radio"
-              aria-checked={modelo === chave}
-              onClick={() => escolherModelo(chave)}
-              className={cn(
-                'min-h-12 rounded-xl border-2 px-3 text-left text-sm font-semibold',
-                modelo === chave
-                  ? 'border-verde bg-verde text-white'
-                  : 'border-borda bg-white text-verde-escuro hover:bg-lima-claro',
-              )}
-            >
-              {mod.nome}
-            </button>
-          ))}
-        </div>
-      </Card>
+        <Card className="flex flex-col gap-4">
+          <h2 className="font-titulo text-lg font-bold text-verde-escuro">Modelo</h2>
+          <div
+            className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3"
+            role="radiogroup"
+            aria-label="Modelo"
+          >
+            {Object.entries(MODELOS_COMUNICACAO).map(([chave, mod]) => (
+              <button
+                key={chave}
+                type="button"
+                role="radio"
+                aria-checked={modelo === chave}
+                onClick={() => escolherModelo(chave)}
+                className={cn(
+                  'min-h-12 rounded-xl border-2 px-3 text-left text-sm font-semibold',
+                  modelo === chave
+                    ? 'border-verde bg-verde text-white'
+                    : 'border-borda bg-white text-verde-escuro hover:bg-lima-claro',
+                )}
+              >
+                {mod.nome}
+              </button>
+            ))}
+          </div>
+        </Card>
 
-      <Card className="flex flex-col gap-4">
-        <h2 className="font-titulo text-lg font-bold text-verde-escuro">Cliente e serviço</h2>
-        <Campo rotulo="Cliente" htmlFor="com-cliente" obrigatorio>
-          {comunicacao ? (
-            <p className="font-semibold">{comunicacao.cliente_nome}</p>
-          ) : (
-            <ClienteSeletor id="com-cliente" valor={cliente} aoMudar={escolherCliente} />
+        <Card className="flex flex-col gap-4">
+          <h2 className="font-titulo text-lg font-bold text-verde-escuro">Cliente e serviço</h2>
+          <Campo rotulo="Cliente" htmlFor="com-cliente" obrigatorio>
+            {comunicacao ? (
+              <p className="font-semibold">{comunicacao.cliente_nome}</p>
+            ) : (
+              <ClienteSeletor id="com-cliente" valor={cliente} aoMudar={escolherCliente} />
+            )}
+          </Campo>
+          {!comunicacao && cliente && enderecos.length > 1 && (
+            <Campo rotulo="Unidade" htmlFor="com-unidade">
+              <Select
+                id="com-unidade"
+                value={enderecoId}
+                onChange={(e) => escolherEndereco(e.target.value)}
+              >
+                <option value="">Escolha…</option>
+                {enderecos.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.apelido || `${e.logradouro}, ${e.numero ?? 's/n'}`} · {e.cidade}/{e.uf}
+                  </option>
+                ))}
+              </Select>
+            </Campo>
           )}
-        </Campo>
-        {!comunicacao && cliente && enderecos.length > 1 && (
-          <Campo rotulo="Unidade" htmlFor="com-unidade">
-            <Select
-              id="com-unidade"
-              value={enderecoId}
-              onChange={(e) => escolherEndereco(e.target.value)}
-            >
-              <option value="">Escolha…</option>
-              {enderecos.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.apelido || `${e.logradouro}, ${e.numero ?? 's/n'}`} · {e.cidade}/{e.uf}
-                </option>
-              ))}
-            </Select>
-          </Campo>
-        )}
-        <Campo
-          rotulo="Nome do cliente na comunicação"
-          htmlFor="com-nome"
-          obrigatorio
-          dica="Ex.: Restaurante Giardino Di Mamma Gema"
-        >
-          <Input
-            id="com-nome"
-            value={clienteNome}
-            onChange={(e) => setClienteNome(e.target.value)}
-          />
-        </Campo>
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Campo rotulo="Data" htmlFor="com-data" obrigatorio>
-            <Input
-              id="com-data"
-              type="date"
-              value={data}
-              onChange={(e) => setData(e.target.value)}
-              required
-            />
-          </Campo>
-          <Campo rotulo="Horário" htmlFor="com-horario" dica="Ex.: às 21h · a partir das 6h">
-            <Input
-              id="com-horario"
-              value={c.horario}
-              onChange={(e) => mudar({ horario: e.target.value })}
-            />
-          </Campo>
-          <Campo rotulo="Local" htmlFor="com-local" dica="Ex.: Cozinha refeitório">
-            <Input
-              id="com-local"
-              value={c.local}
-              onChange={(e) => mudar({ local: e.target.value })}
-            />
-          </Campo>
-        </div>
-        <Campo
-          rotulo="Contato no cliente"
-          htmlFor="com-contato"
-          dica={m.pedeContato ? 'Ex.: Sr. Paulo (51) 98593-1175' : 'Opcional'}
-        >
-          <Input
-            id="com-contato"
-            value={c.contato}
-            onChange={(e) => mudar({ contato: e.target.value })}
-          />
-        </Campo>
-      </Card>
-
-      <Card className="flex flex-col gap-4">
-        <h2 className="font-titulo text-lg font-bold text-verde-escuro">Título e abertura</h2>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Campo rotulo="Título" htmlFor="com-titulo" obrigatorio dica="Ex.: Comunicado importante">
-            <Input id="com-titulo" value={titulo} onChange={(e) => setTitulo(e.target.value)} />
-          </Campo>
           <Campo
-            rotulo="Serviço (letras grandes)"
-            htmlFor="com-subtitulo"
-            dica="Ex.: Desinsetização"
+            rotulo="Nome do cliente na comunicação"
+            htmlFor="com-nome"
+            obrigatorio
+            dica="Ex.: Restaurante Giardino Di Mamma Gema"
           >
             <Input
-              id="com-subtitulo"
-              value={c.subtitulo}
-              onChange={(e) => mudar({ subtitulo: e.target.value })}
+              id="com-nome"
+              value={clienteNome}
+              onChange={(e) => setClienteNome(e.target.value)}
             />
           </Campo>
-        </div>
-        <Campo rotulo="Texto de abertura" htmlFor="com-abertura" dica="Opcional. Ex.: Prezados, …">
-          <Textarea
-            id="com-abertura"
-            rows={3}
-            value={c.abertura}
-            onChange={(e) => mudar({ abertura: e.target.value })}
-          />
-        </Campo>
-      </Card>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Campo rotulo="Data" htmlFor="com-data" obrigatorio>
+              <Input
+                id="com-data"
+                type="date"
+                value={data}
+                onChange={(e) => setData(e.target.value)}
+                required
+              />
+            </Campo>
+            <Campo rotulo="Horário" htmlFor="com-horario" dica="Ex.: às 21h · a partir das 6h">
+              <Input
+                id="com-horario"
+                value={c.horario}
+                onChange={(e) => mudar({ horario: e.target.value })}
+              />
+            </Campo>
+            <Campo rotulo="Local" htmlFor="com-local" dica="Ex.: Cozinha refeitório">
+              <Input
+                id="com-local"
+                value={c.local}
+                onChange={(e) => mudar({ local: e.target.value })}
+              />
+            </Campo>
+          </div>
+          <Campo
+            rotulo="Contato no cliente"
+            htmlFor="com-contato"
+            dica={m.pedeContato ? 'Ex.: Sr. Paulo (51) 98593-1175' : 'Opcional'}
+          >
+            <Input
+              id="com-contato"
+              value={c.contato}
+              onChange={(e) => mudar({ contato: e.target.value })}
+            />
+          </Campo>
+        </Card>
 
-      {(mostrarTecnicos || mostrarVeiculo) && (
-        <Card className="flex flex-col gap-3">
-          <h2 className="font-titulo text-lg font-bold text-verde-escuro">Técnicos autorizados</h2>
-          <p className="text-sm text-texto-suave">
-            Escolha pelo nome: o RG e o CPF usados da última vez já vêm preenchidos.
-          </p>
-          <datalist id="com-tecnicos">
-            {tecnicosConhecidos.data?.map((t) => (
-              <option key={t.nome} value={t.nome} />
+        <Card className="flex flex-col gap-4">
+          <h2 className="font-titulo text-lg font-bold text-verde-escuro">Título e abertura</h2>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Campo
+              rotulo="Título"
+              htmlFor="com-titulo"
+              obrigatorio
+              dica="Ex.: Comunicado importante"
+            >
+              <Input id="com-titulo" value={titulo} onChange={(e) => setTitulo(e.target.value)} />
+            </Campo>
+            <Campo
+              rotulo="Serviço (letras grandes)"
+              htmlFor="com-subtitulo"
+              dica="Ex.: Desinsetização"
+            >
+              <Input
+                id="com-subtitulo"
+                value={c.subtitulo}
+                onChange={(e) => mudar({ subtitulo: e.target.value })}
+              />
+            </Campo>
+          </div>
+          <Campo
+            rotulo="Texto de abertura"
+            htmlFor="com-abertura"
+            dica="Opcional. Ex.: Prezados, …"
+          >
+            <Textarea
+              id="com-abertura"
+              rows={3}
+              value={c.abertura}
+              onChange={(e) => mudar({ abertura: e.target.value })}
+            />
+          </Campo>
+        </Card>
+
+        {(mostrarTecnicos || mostrarVeiculo) && (
+          <Card className="flex flex-col gap-3">
+            <h2 className="font-titulo text-lg font-bold text-verde-escuro">
+              Técnicos autorizados
+            </h2>
+            <p className="text-sm text-texto-suave">
+              Escolha pelo nome: o RG e o CPF usados da última vez já vêm preenchidos.
+            </p>
+            <datalist id="com-tecnicos">
+              {tecnicosConhecidos.data?.map((t) => (
+                <option key={t.nome} value={t.nome} />
+              ))}
+            </datalist>
+            {c.tecnicos.map((t, i) => (
+              <div key={i} className="grid gap-2 sm:grid-cols-[1fr_10rem_10rem_auto]">
+                <Input
+                  aria-label={`Nome do técnico ${i + 1}`}
+                  placeholder="Nome"
+                  list="com-tecnicos"
+                  value={t.nome}
+                  onChange={(e) => mudarTecnico(i, { nome: e.target.value })}
+                />
+                <Input
+                  aria-label={`RG do técnico ${i + 1}`}
+                  placeholder="RG (opcional)"
+                  value={t.rg}
+                  onChange={(e) => mudarTecnico(i, { rg: e.target.value })}
+                />
+                <Input
+                  aria-label={`CPF do técnico ${i + 1}`}
+                  placeholder="CPF"
+                  value={t.cpf}
+                  onChange={(e) => mudarTecnico(i, { cpf: e.target.value })}
+                />
+                <Button
+                  variante="fantasma"
+                  aria-label={`Tirar o técnico ${i + 1}`}
+                  onClick={() => mudar({ tecnicos: c.tecnicos.filter((_, j) => j !== i) })}
+                >
+                  <Trash2 className="size-5" aria-hidden />
+                </Button>
+              </div>
             ))}
-          </datalist>
-          {c.tecnicos.map((t, i) => (
-            <div key={i} className="grid gap-2 sm:grid-cols-[1fr_10rem_10rem_auto]">
+            <Button
+              variante="secundario"
+              className="self-start"
+              onClick={() => mudar({ tecnicos: [...c.tecnicos, { nome: '', rg: '', cpf: '' }] })}
+            >
+              <Plus className="size-5" aria-hidden /> Adicionar técnico
+            </Button>
+            <Campo
+              rotulo="Veículo"
+              htmlFor="com-veiculo"
+              dica="Opcional. Ex.: ONIX · Placa JCI9E13"
+            >
               <Input
-                aria-label={`Nome do técnico ${i + 1}`}
-                placeholder="Nome"
-                list="com-tecnicos"
-                value={t.nome}
-                onChange={(e) => mudarTecnico(i, { nome: e.target.value })}
+                id="com-veiculo"
+                list="com-veiculos"
+                value={c.veiculo}
+                onChange={(e) => mudar({ veiculo: e.target.value })}
               />
-              <Input
-                aria-label={`RG do técnico ${i + 1}`}
-                placeholder="RG (opcional)"
-                value={t.rg}
-                onChange={(e) => mudarTecnico(i, { rg: e.target.value })}
+            </Campo>
+            <datalist id="com-veiculos">
+              {veiculos.data?.map((v) => (
+                <option key={v} value={v} />
+              ))}
+            </datalist>
+          </Card>
+        )}
+        {!mostrarTecnicos && !mostrarVeiculo && (
+          <Button
+            variante="secundario"
+            className="self-start"
+            onClick={() => mudar({ tecnicos: [{ nome: '', rg: '', cpf: '' }] })}
+          >
+            <Plus className="size-5" aria-hidden /> Incluir técnicos autorizados
+          </Button>
+        )}
+
+        <Card className="flex flex-col gap-3">
+          <h2 className="font-titulo text-lg font-bold text-verde-escuro">Orientações</h2>
+          <p className="text-sm text-texto-suave">
+            Nas listas, cada linha vira um item. O quadro de destaque sai em amarelo.
+          </p>
+          {c.secoes.map((s, i) => (
+            <div key={i} className="flex flex-col gap-2 rounded-xl border border-borda p-3">
+              <div className="grid gap-2 sm:grid-cols-[1fr_13rem_auto]">
+                <Input
+                  aria-label={`Título da seção ${i + 1}`}
+                  placeholder="Título (opcional)"
+                  value={s.titulo}
+                  onChange={(e) => mudarSecao(i, { titulo: e.target.value })}
+                />
+                <Select
+                  aria-label={`Formato da seção ${i + 1}`}
+                  value={s.estilo}
+                  onChange={(e) => mudarSecao(i, { estilo: e.target.value as EstiloSecao })}
+                >
+                  {Object.entries(NOMES_ESTILO).map(([v, nome]) => (
+                    <option key={v} value={v}>
+                      {nome}
+                    </option>
+                  ))}
+                </Select>
+                <div className="flex gap-1">
+                  <Button
+                    variante="fantasma"
+                    aria-label="Subir"
+                    disabled={i === 0}
+                    onClick={() => moverSecao(i, -1)}
+                  >
+                    <ArrowUp className="size-5" aria-hidden />
+                  </Button>
+                  <Button
+                    variante="fantasma"
+                    aria-label="Descer"
+                    disabled={i === c.secoes.length - 1}
+                    onClick={() => moverSecao(i, 1)}
+                  >
+                    <ArrowDown className="size-5" aria-hidden />
+                  </Button>
+                  <Button
+                    variante="fantasma"
+                    aria-label={`Tirar a seção ${i + 1}`}
+                    onClick={() => mudar({ secoes: c.secoes.filter((_, j) => j !== i) })}
+                  >
+                    <Trash2 className="size-5" aria-hidden />
+                  </Button>
+                </div>
+              </div>
+              <Textarea
+                aria-label={`Texto da seção ${i + 1}`}
+                rows={Math.min(10, Math.max(3, s.texto.split('\n').length + 1))}
+                value={s.texto}
+                onChange={(e) => mudarSecao(i, { texto: e.target.value })}
               />
-              <Input
-                aria-label={`CPF do técnico ${i + 1}`}
-                placeholder="CPF"
-                value={t.cpf}
-                onChange={(e) => mudarTecnico(i, { cpf: e.target.value })}
-              />
-              <Button
-                variante="fantasma"
-                aria-label={`Tirar o técnico ${i + 1}`}
-                onClick={() => mudar({ tecnicos: c.tecnicos.filter((_, j) => j !== i) })}
-              >
-                <Trash2 className="size-5" aria-hidden />
-              </Button>
             </div>
           ))}
           <Button
             variante="secundario"
             className="self-start"
-            onClick={() => mudar({ tecnicos: [...c.tecnicos, { nome: '', rg: '', cpf: '' }] })}
+            onClick={() =>
+              mudar({ secoes: [...c.secoes, { titulo: '', texto: '', estilo: 'lista' }] })
+            }
           >
-            <Plus className="size-5" aria-hidden /> Adicionar técnico
+            <Plus className="size-5" aria-hidden /> Adicionar seção
           </Button>
-          <Campo rotulo="Veículo" htmlFor="com-veiculo" dica="Opcional. Ex.: ONIX · Placa JCI9E13">
-            <Input
-              id="com-veiculo"
-              list="com-veiculos"
-              value={c.veiculo}
-              onChange={(e) => mudar({ veiculo: e.target.value })}
+        </Card>
+
+        <Card className="flex flex-col gap-4">
+          <h2 className="font-titulo text-lg font-bold text-verde-escuro">Fechamento</h2>
+          <Campo rotulo="Texto final" htmlFor="com-fechamento" dica="Opcional">
+            <Textarea
+              id="com-fechamento"
+              rows={2}
+              value={c.fechamento}
+              onChange={(e) => mudar({ fechamento: e.target.value })}
             />
           </Campo>
-          <datalist id="com-veiculos">
-            {veiculos.data?.map((v) => (
-              <option key={v} value={v} />
-            ))}
-          </datalist>
-        </Card>
-      )}
-      {!mostrarTecnicos && !mostrarVeiculo && (
-        <Button
-          variante="secundario"
-          className="self-start"
-          onClick={() => mudar({ tecnicos: [{ nome: '', rg: '', cpf: '' }] })}
-        >
-          <Plus className="size-5" aria-hidden /> Incluir técnicos autorizados
-        </Button>
-      )}
-
-      <Card className="flex flex-col gap-3">
-        <h2 className="font-titulo text-lg font-bold text-verde-escuro">Orientações</h2>
-        <p className="text-sm text-texto-suave">
-          Nas listas, cada linha vira um item. O quadro de destaque sai em amarelo.
-        </p>
-        {c.secoes.map((s, i) => (
-          <div key={i} className="flex flex-col gap-2 rounded-xl border border-borda p-3">
-            <div className="grid gap-2 sm:grid-cols-[1fr_13rem_auto]">
-              <Input
-                aria-label={`Título da seção ${i + 1}`}
-                placeholder="Título (opcional)"
-                value={s.titulo}
-                onChange={(e) => mudarSecao(i, { titulo: e.target.value })}
-              />
-              <Select
-                aria-label={`Formato da seção ${i + 1}`}
-                value={s.estilo}
-                onChange={(e) => mudarSecao(i, { estilo: e.target.value as EstiloSecao })}
-              >
-                {Object.entries(NOMES_ESTILO).map(([v, nome]) => (
-                  <option key={v} value={v}>
-                    {nome}
-                  </option>
-                ))}
-              </Select>
-              <div className="flex gap-1">
-                <Button
-                  variante="fantasma"
-                  aria-label="Subir"
-                  disabled={i === 0}
-                  onClick={() => moverSecao(i, -1)}
-                >
-                  <ArrowUp className="size-5" aria-hidden />
-                </Button>
-                <Button
-                  variante="fantasma"
-                  aria-label="Descer"
-                  disabled={i === c.secoes.length - 1}
-                  onClick={() => moverSecao(i, 1)}
-                >
-                  <ArrowDown className="size-5" aria-hidden />
-                </Button>
-                <Button
-                  variante="fantasma"
-                  aria-label={`Tirar a seção ${i + 1}`}
-                  onClick={() => mudar({ secoes: c.secoes.filter((_, j) => j !== i) })}
-                >
-                  <Trash2 className="size-5" aria-hidden />
-                </Button>
-              </div>
-            </div>
-            <Textarea
-              aria-label={`Texto da seção ${i + 1}`}
-              rows={Math.min(10, Math.max(3, s.texto.split('\n').length + 1))}
-              value={s.texto}
-              onChange={(e) => mudarSecao(i, { texto: e.target.value })}
+          <Campo rotulo="Contatos do SAC" htmlFor="com-contatos">
+            <Input
+              id="com-contatos"
+              value={c.contatos}
+              onChange={(e) => mudar({ contatos: e.target.value })}
             />
-          </div>
-        ))}
-        <Button
-          variante="secundario"
-          className="self-start"
-          onClick={() =>
-            mudar({ secoes: [...c.secoes, { titulo: '', texto: '', estilo: 'lista' }] })
-          }
-        >
-          <Plus className="size-5" aria-hidden /> Adicionar seção
-        </Button>
-      </Card>
+          </Campo>
+        </Card>
 
-      <Card className="flex flex-col gap-4">
-        <h2 className="font-titulo text-lg font-bold text-verde-escuro">Fechamento</h2>
-        <Campo rotulo="Texto final" htmlFor="com-fechamento" dica="Opcional">
-          <Textarea
-            id="com-fechamento"
-            rows={2}
-            value={c.fechamento}
-            onChange={(e) => mudar({ fechamento: e.target.value })}
-          />
-        </Campo>
-        <Campo rotulo="Contatos do SAC" htmlFor="com-contatos">
-          <Input
-            id="com-contatos"
-            value={c.contatos}
-            onChange={(e) => mudar({ contatos: e.target.value })}
-          />
-        </Campo>
-      </Card>
-
-      {(erro || pdf.erro) && <Aviso tipo="erro">{erro ?? pdf.erro}</Aviso>}
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button variante="fantasma" onClick={() => navigate('/documentos/comunicacoes')}>
-          Voltar
-        </Button>
-        <Button variante="secundario" type="submit" disabled={salvando}>
-          Salvar
-        </Button>
-        <Button disabled={salvando} onClick={() => void enviar(true)}>
-          <FileDown className="size-5" aria-hidden />
-          {salvando ? 'Salvando…' : 'Salvar e baixar PDF'}
-        </Button>
-      </div>
-    </form>
+        {(erro || pdf.erro) && <Aviso tipo="erro">{erro ?? pdf.erro}</Aviso>}
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button variante="fantasma" onClick={() => navigate('/documentos/comunicacoes')}>
+            Voltar
+          </Button>
+          <Button variante="secundario" type="submit" disabled={salvando}>
+            Salvar
+          </Button>
+          <Button disabled={salvando} onClick={() => void enviar(true)}>
+            <FileDown className="size-5" aria-hidden />
+            {salvando ? 'Salvando…' : 'Salvar e baixar PDF'}
+          </Button>
+        </div>
+      </form>
+    </ComPrevia>
   )
 }
