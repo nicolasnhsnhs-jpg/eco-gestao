@@ -525,7 +525,7 @@ function Formulario({ nota }: { nota?: NotaFiscalCompleta }) {
           noValidate
           className="flex min-w-0 flex-col gap-5"
         >
-          <Card className="grid gap-4 sm:grid-cols-2">
+          <Card className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
             <Campo rotulo="Tipo de nota" htmlFor="tipo" obrigatorio>
               <SelectForm id="tipo" control={form.control} name="tipo">
                 <option value="contrato">Contrato (mensalidade)</option>
@@ -751,7 +751,7 @@ function CopiarDoSistemaNacional({
   }
 
   return (
-    <div className="grid gap-3 rounded-xl bg-lima-claro p-3 text-sm sm:col-span-2">
+    <div className="grid min-w-0 gap-3 rounded-xl bg-lima-claro p-3 text-sm sm:col-span-2">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="flex-1">
           Já fez nota para este cliente? Busque as últimas no Sistema Nacional (também as feitas
@@ -783,12 +783,9 @@ function CopiarDoSistemaNacional({
         <p>Nenhuma nota emitida para este CPF/CNPJ no Sistema Nacional.</p>
       )}
       {r && r.notas.length > 0 && (
-        <ul className="grid gap-2">
+        <ul className="grid min-w-0 gap-2">
           {r.notas.map((n) => (
-            <li
-              key={n.chave}
-              className="bg-superficie flex flex-wrap items-center gap-3 rounded-lg p-2"
-            >
+            <li key={n.chave} className="flex min-w-0 items-center gap-3 rounded-lg bg-white p-2">
               <div className="min-w-0 flex-1">
                 <p>
                   <strong>NF {n.numero ?? '—'}</strong>
@@ -800,7 +797,7 @@ function CopiarDoSistemaNacional({
                   {n.descricao}
                 </p>
               </div>
-              <Button variante="secundario" onClick={() => copiar(n)}>
+              <Button variante="secundario" className="shrink-0" onClick={() => copiar(n)}>
                 <Copy className="size-4" aria-hidden />
                 {copiada === n.chave ? 'Copiada' : 'Copiar'}
               </Button>
