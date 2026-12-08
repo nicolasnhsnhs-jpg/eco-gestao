@@ -225,7 +225,8 @@ export async function gerarPdfControle(d: DadosPdfControle): Promise<Blob> {
       })
 
     escrever(p, l.boleto, 3, meio, f.normal)
-    if (l.notaId && !l.pendente) escrever(p, l.nfe, 4, meio, f.negrito)
+    if (l.substituidaPor != null) escrever(p, l.nfe, 4, meio, f.negrito, TAMANHO, COR.suave)
+    else if (l.notaId && !l.pendente) escrever(p, l.nfe, 4, meio, f.negrito)
     else escrever(p, l.notaId ? 'Rascunho' : 'Sem nota', 4, meio, f.negrito, 6, COR.alerta)
     escrever(p, l.servicos, 5, meio, f.normal)
     escrever(p, l.vencimento, 6, meio, f.normal)

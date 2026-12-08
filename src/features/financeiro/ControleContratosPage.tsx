@@ -26,6 +26,7 @@ import {
   type OrdemControle,
 } from './controleContratos'
 import { useAnotarControle, useControleContratos } from './controleContratosApi'
+import { textoSubstituida } from './notas'
 import { formatarValorPlanilha as v } from './planilhaFaturamento'
 
 type Mostrar = 'todos' | 'pendentes' | 'nao-conferidos'
@@ -272,6 +273,9 @@ export function ControleContratosPage() {
                       className={cn(
                         'border-b border-borda align-top hover:bg-lima-claro/50 [&>td]:px-2 [&>td]:py-1.5',
                         l.conferido ? 'bg-lima-claro/40' : i % 2 ? 'bg-fundo-suave' : 'bg-white',
+                        // Substituída: aparece riscada e fora dos totais (vale a nota nova).
+                        l.substituidaPor != null &&
+                          'text-texto-suave [&>td:nth-child(8)]:line-through [&>td:nth-child(9)]:line-through',
                       )}
                     >
                       <td className="text-right text-texto-suave tabular-nums">{i + 1}</td>
@@ -299,7 +303,12 @@ export function ControleContratosPage() {
                           >
                             {l.nfe || '—'}
                           </Link>
-                        ) : l.previsto ? null : (
+                        ) : null}
+                        {l.substituidaPor != null ? (
+                          <span className="block text-[11px] font-semibold whitespace-nowrap text-texto-suave">
+                            {textoSubstituida(l.substituidaPor)}
+                          </span>
+                        ) : l.notaId ? null : l.previsto ? null : (
                           <span className="font-semibold text-alerta">Sem nota</span>
                         )}
                       </td>
@@ -357,13 +366,11 @@ export function ControleContratosPage() {
                 <tfoot>
                   <tr className="bg-lima-claro font-bold text-verde-escuro [&>td]:px-2 [&>td]:py-2">
                     <td colSpan={7} className="text-right">
-                      {linhas.length} linha(s)
+                      {totaisDoControle(linhas).linhas} linha(s)
                     </td>
+                    <td className="text-right tabular-nums">{v(totaisDoControle(linhas).bruto)}</td>
                     <td className="text-right tabular-nums">
-                      {v(linhas.reduce((s, l) => s + l.bruto, 0))}
-                    </td>
-                    <td className="text-right tabular-nums">
-                      {v(linhas.reduce((s, l) => s + (l.liquido ?? 0), 0))}
+                      {v(totaisDoControle(linhas).liquido)}
                     </td>
                     <td colSpan={2} />
                   </tr>

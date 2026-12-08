@@ -91,7 +91,15 @@ const COLUNAS: Coluna[] = [
   { titulo: 'Cobrança', largura: 44, alinhar: 'e', valor: (l) => l.cobranca },
   { titulo: 'Vcto', largura: 40, alinhar: 'c', valor: (l) => formatarData(l.vencimento) },
   { titulo: 'Pagamento', largura: 40, alinhar: 'c', valor: (l) => formatarData(l.pagamento) },
-  { titulo: 'Situação', largura: 38, alinhar: 'c', valor: (l) => l.situacao },
+  {
+    titulo: 'Situação',
+    largura: 38,
+    alinhar: 'c',
+    valor: (l) =>
+      l.substituidaPor !== null
+        ? `Subst.${l.substituidaPor ? ` NF ${l.substituidaPor}` : ''}`
+        : l.situacao,
+  },
 ]
 
 const TAMANHO = 6
@@ -205,15 +213,17 @@ export async function gerarPdfPlanilha(d: DadosPdfPlanilha): Promise<Blob> {
     let x = x0
     for (const c of COLUNAS) {
       const cor =
-        c.titulo === 'Situação'
-          ? l.situacao === 'Pago'
-            ? COR.verde
-            : l.situacao === 'Vencida'
-              ? COR.perigo
-              : COR.alerta
-          : c.titulo === '%'
-            ? COR.suave
-            : COR.texto
+        l.substituidaPor !== null
+          ? COR.suave
+          : c.titulo === 'Situação'
+            ? l.situacao === 'Pago'
+              ? COR.verde
+              : l.situacao === 'Vencida'
+                ? COR.perigo
+                : COR.alerta
+            : c.titulo === '%'
+              ? COR.suave
+              : COR.texto
       const fonte = c.negrito || c.titulo === 'Situação' ? f.negrito : f.normal
       escrever(p, c.valor(l), x, y - ALTURA_LINHA + 3.5, c.largura, c.alinhar, fonte, TAMANHO, cor)
       x += c.largura

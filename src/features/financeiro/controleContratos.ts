@@ -1,6 +1,6 @@
 import type { Celula, PlanilhaXlsx } from '@/lib/xlsx'
 
-import { retencoes } from './notas'
+import { retencoes, substituidaPela, textoSubstituida } from './notas'
 import { siglasDoServico } from './planilhaFaturamento'
 
 /*
@@ -31,6 +31,8 @@ export type NotaDoControle = {
   id: string
   numero: string | null
   status: 'rascunho' | 'emitida' | 'cancelada'
+  /** Na cancelada: "Substituída pela NF 123: …" quando o sistema substituiu a nota. */
+  motivo_cancelamento?: string | null
   contrato_id: string | null
   descricao: string
   valor_servico: number
@@ -114,6 +116,8 @@ export type LinhaControle = {
   aditivos: string
   anotacao: string
   conferido: boolean
+  /** Nota substituída pelo sistema: o número da nova ('' sem número). Aparece, mas não soma. */
+  substituidaPor?: string | null
 }
 
 const semAcento = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
@@ -262,6 +266,8 @@ export function linhasDoControle(
   const anotacao = new Map(anotacoes.map((a) => [a.contrato_id, a]))
   const mes = new Map(doMes.map((a) => [a.contrato_id, a]))
   const validas = notas.filter((n) => n.status !== 'cancelada')
+  // As substituídas pelo sistema também vão para a planilha (marcadas, fora dos totais).
+  const substituidas = notas.filter((n) => substituidaPela(n) !== null)
   const comNota = new Set(validas.map((n) => n.contrato_id).filter(Boolean))
 
   const servicosDe = (contratoId: string | null, descricao: string) =>
@@ -283,7 +289,7 @@ export function linhasDoControle(
     c: { nome: string; nome_fantasia: string | null } | null,
   ) => (contratoId && anotacao.get(contratoId)?.nome_fantasia?.trim()) || fantasia(c)
 
-  const linhas: LinhaControle[] = validas.map((n) => {
+  const linhas: LinhaControle[] = [...validas, ...substituidas].map((n) => {
     const k = n.contrato_id ? (porContrato.get(n.contrato_id) ?? null) : null
     const cliente = n.cliente ?? k?.cliente ?? null
     const antecipacao =
@@ -299,8 +305,9 @@ export function linhasDoControle(
       nomeFantasia: fantasiaDe(n.contrato_id, cliente),
       impostos: impostosDaNota(n),
       boleto: boletoDaLinha(n.forma_pagamento, n.boleto_nosso_numero, antecipacao),
-      nfe: n.status === 'emitida' ? (n.numero ?? '') : 'Rascunho',
-      pendente: n.status !== 'emitida',
+      nfe: n.status === 'rascunho' ? 'Rascunho' : (n.numero ?? ''),
+      pendente: n.status === 'rascunho',
+      substituidaPor: substituidaPela(n),
       previsto: false,
       servicos: servicosDe(n.contrato_id, n.descricao),
       vencimento: vencimentoDaLinha(n.vencimento, k),
@@ -351,7 +358,9 @@ export type TotaisControle = {
   liquido: number
 }
 
-export function totaisDoControle(linhas: readonly LinhaControle[]): TotaisControle {
+export function totaisDoControle(todas: readonly LinhaControle[]): TotaisControle {
+  // A substituída aparece na planilha, mas o valor dela está na nota nova.
+  const linhas = todas.filter((l) => l.substituidaPor == null)
   const centavos = (v: number) => Math.round(v * 100) / 100
   return {
     linhas: linhas.length,
@@ -363,9 +372,20 @@ export function totaisDoControle(linhas: readonly LinhaControle[]): TotaisContro
   }
 }
 
-/** O texto da coluna Observações (no PDF): aditivos, observações e a anotação do mês. */
-export function textoObservacoes(l: Pick<LinhaControle, 'aditivos' | 'observacoes' | 'anotacao'>) {
-  return [l.aditivos, l.observacoes, l.anotacao]
+/**
+ * O texto da coluna Observações (no PDF): "Substituída pela NF 123" na nota substituída,
+ * aditivos, observações e a anotação do mês.
+ */
+export function textoObservacoes(
+  l: Pick<LinhaControle, 'aditivos' | 'observacoes' | 'anotacao'> &
+    Partial<Pick<LinhaControle, 'substituidaPor'>>,
+) {
+  return [
+    l.substituidaPor != null ? textoSubstituida(l.substituidaPor).toUpperCase() : '',
+    l.aditivos,
+    l.observacoes,
+    l.anotacao,
+  ]
     .map((t) => t.trim())
     .filter(Boolean)
     .join(' / ')
@@ -431,7 +451,7 @@ export function controleParaExcel(mes: string, linhas: readonly LinhaControle[])
       [
         '',
         '',
-        `${linhas.length} contrato(s)`,
+        `${t.linhas} contrato(s)`,
         '',
         '',
         '',

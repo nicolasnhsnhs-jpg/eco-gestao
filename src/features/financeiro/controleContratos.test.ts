@@ -180,6 +180,28 @@ describe('linhasDoControle', () => {
     )
     expect(l).toMatchObject({ nfe: 'Rascunho', pendente: true })
   })
+  it('substituída pelo sistema aparece com o número e o aviso, fora dos totais', () => {
+    const linhas = linhasDoControle(
+      [contrato({})],
+      [
+        nota({
+          id: 'velha',
+          numero: '4436',
+          status: 'cancelada',
+          motivo_cancelamento: 'Substituída pela NF 4440: valor errado',
+        }),
+        nota({ id: 'nova', numero: '4440' }),
+      ],
+      [],
+      [],
+    )
+    expect(linhas.map((l) => [l.nfe, l.substituidaPor ?? null, l.pendente])).toEqual([
+      ['4436', '4440', false],
+      ['4440', null, false],
+    ])
+    expect(textoObservacoes(linhas[0])).toBe('SUBSTITUÍDA PELA NF 4440')
+    expect(totaisDoControle(linhas)).toMatchObject({ linhas: 1, emitidas: 1, bruto: 530 })
+  })
 })
 
 describe('líquido previsto do contrato ainda sem nota', () => {

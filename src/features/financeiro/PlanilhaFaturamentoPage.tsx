@@ -19,6 +19,7 @@ import {
   formatarPercentual,
   formatarValorPlanilha as v,
   planilhaParaExcel,
+  textoSituacao,
   totaisDaPlanilha,
   type LinhaPlanilha,
 } from './planilhaFaturamento'
@@ -35,6 +36,7 @@ const COR_SITUACAO: Record<LinhaPlanilha['situacao'], string> = {
   Pago: 'bg-lima-claro text-verde-escuro',
   'Em aberto': 'bg-amber-50 text-alerta',
   Vencida: 'bg-red-50 text-perigo',
+  Substituída: 'bg-fundo-suave text-texto-suave',
 }
 
 /** Título do período: "NOVEMBRO 2026", "01/12/2026" ou "01/11/2026 a 15/11/2026". */
@@ -259,7 +261,12 @@ export function PlanilhaFaturamentoPage() {
                     {linhas.map((l) => (
                       <tr
                         key={l.id}
-                        className="border-b border-borda odd:bg-white even:bg-fundo-suave hover:bg-lima-claro/50 [&>td]:px-2 [&>td]:py-1.5"
+                        className={cn(
+                          'border-b border-borda odd:bg-white even:bg-fundo-suave hover:bg-lima-claro/50 [&>td]:px-2 [&>td]:py-1.5',
+                          // Substituída: aparece (vai para a planilha), riscada e fora dos totais.
+                          l.substituidaPor !== null &&
+                            'text-texto-suave [&>td:not(:last-child)]:line-through',
+                        )}
                       >
                         <td className="text-right font-semibold tabular-nums">
                           <Link
@@ -307,7 +314,7 @@ export function PlanilhaFaturamentoPage() {
                               COR_SITUACAO[l.situacao],
                             )}
                           >
-                            {l.situacao}
+                            {textoSituacao(l)}
                           </span>
                         </td>
                       </tr>
@@ -374,8 +381,9 @@ export function PlanilhaFaturamentoPage() {
           )}
           <p className="mt-3 text-sm text-texto-suave">
             Notas emitidas nessas datas, na ordem da numeração. Canceladas e rascunhos ficam de
-            fora. O serviço sai em siglas pelo texto da nota (CI, CR, LR, LC, SÇ, LB, AL, AR, ANA…);
-            a situação e o pagamento vêm do lançamento da nota.
+            fora; a substituída pelo sistema aparece riscada, sem somar (o valor está na nota nova).
+            O serviço sai em siglas pelo texto da nota (CI, CR, LR, LC, SÇ, LB, AL, AR, ANA…); a
+            situação e o pagamento vêm do lançamento da nota.
           </p>
         </>
       )}

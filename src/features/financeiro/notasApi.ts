@@ -7,6 +7,8 @@ import { hojeISO } from '@/lib/datas'
 import { supabase } from '@/lib/supabase'
 import { UNIDADE } from '@/lib/unidade'
 
+import { FILTRO_EMITIDAS_E_SUBSTITUIDAS } from './notas'
+
 /*
  * Notas fiscais de serviço, de contrato (a mensalidade) ou avulsas (serviço pontual).
  * Emitidas pelo sistema (função "nfse", direto no Sistema Nacional NFS-e) ou fora
@@ -44,6 +46,8 @@ export type FiltroNotas = {
   status: StatusNota | 'todos'
   busca: string
   contratoId?: string
+  /** Com status "emitida": traz também as substituídas pelo sistema (marcadas na lista). */
+  comSubstituidas?: boolean
 }
 
 export function useNotasFiscais(filtro: FiltroNotas) {
@@ -61,7 +65,9 @@ export function useNotasFiscais(filtro: FiltroNotas) {
       if (filtro.mes) consulta = consulta.eq('competencia', `${filtro.mes}-01`)
       if (filtro.dia) consulta = consulta.eq('data_emissao', filtro.dia)
       if (filtro.tipo !== 'todos') consulta = consulta.eq('tipo', filtro.tipo)
-      if (filtro.status !== 'todos') consulta = consulta.eq('status', filtro.status)
+      if (filtro.status === 'emitida' && filtro.comSubstituidas)
+        consulta = consulta.or(FILTRO_EMITIDAS_E_SUBSTITUIDAS)
+      else if (filtro.status !== 'todos') consulta = consulta.eq('status', filtro.status)
       if (filtro.contratoId) consulta = consulta.eq('contrato_id', filtro.contratoId)
       if (filtro.busca.trim()) {
         const termo = filtro.busca.trim().replace(/[%,()]/g, ' ')

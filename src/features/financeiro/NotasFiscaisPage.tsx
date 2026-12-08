@@ -17,7 +17,14 @@ import { cn } from '@/lib/utils'
 
 import { AntecipacaoModal } from './AntecipacaoModal'
 import { totalBruto } from './antecipacao'
-import { aceitaBoletoEmLote, contaParaAntecipar, oQueFoiEnviado, textoEmissao } from './notas'
+import {
+  aceitaBoletoEmLote,
+  contaParaAntecipar,
+  oQueFoiEnviado,
+  substituidaPela,
+  textoEmissao,
+  textoSubstituida,
+} from './notas'
 import {
   BANCOS_DA_UNIDADE,
   NOME_BANCO,
@@ -82,6 +89,8 @@ export function NotasFiscaisPage() {
       ? 'emitida'
       : ((parametros.get('status') as FiltroNotas['status']) ?? 'emitida'),
     busca: parametros.get('q') ?? '',
+    // As substituídas pelo sistema continuam aparecendo nas emitidas, marcadas.
+    comSubstituidas: !antecipando,
   }
   const buscaAtrasada = useValorAtrasado(filtro.busca)
   const notas = useNotasFiscais({ ...filtro, busca: buscaAtrasada })
@@ -130,8 +139,10 @@ export function NotasFiscaisPage() {
   const contasMarcadas = notasMarcadas.map((n) => contaParaAntecipar(n)!)
   const somar = (lista: NotaFiscalCompleta[]) =>
     lista.reduce((s, n) => s + Number(n.valor_servico), 0)
-  const deContrato = lista.filter((n) => n.tipo === 'contrato')
-  const avulsas = lista.filter((n) => n.tipo === 'avulsa')
+  // Nos totais, a substituída não conta (o valor está na nota nova).
+  const queContam = lista.filter((n) => substituidaPela(n) === null)
+  const deContrato = queContam.filter((n) => n.tipo === 'contrato')
+  const avulsas = queContam.filter((n) => n.tipo === 'avulsa')
 
   return (
     <>
@@ -310,7 +321,7 @@ export function NotasFiscaisPage() {
               <strong className="text-verde">{formatarReais(somar(avulsas))}</strong>
             </span>
             <span>
-              Total: <strong>{formatarReais(somar(lista))}</strong>
+              Total: <strong>{formatarReais(somar(queContam))}</strong>
             </span>
           </div>
         </>
@@ -358,6 +369,7 @@ export function LinhaNota({
   antecipacao?: boolean
 }) {
   const cancelada = n.status === 'cancelada'
+  const substituida = substituidaPela(n)
   const rascunho = n.status === 'rascunho'
   const envioPendente = n.status === 'emitida' && !!n.pdf && !n.enviada_em
   return (
@@ -412,7 +424,11 @@ export function LinhaNota({
             )}
           </strong>
           <span className="flex gap-1">
-            {cancelada && <Etiqueta cor="perigo">Cancelada</Etiqueta>}
+            {substituida !== null ? (
+              <Etiqueta cor="cinza">{textoSubstituida(substituida)}</Etiqueta>
+            ) : (
+              cancelada && <Etiqueta cor="perigo">Cancelada</Etiqueta>
+            )}
             {rascunho && n.erro_emissao && <Etiqueta cor="perigo">Erro na emissão</Etiqueta>}
             {rascunho && <Etiqueta cor="alerta">A emitir</Etiqueta>}
             {envioPendente && <Etiqueta cor="perigo">Envio pendente</Etiqueta>}

@@ -5,7 +5,9 @@ import {
   cobrancaDaNota,
   linhaDaPlanilha,
   ordenarPlanilha,
+  planilhaParaExcel,
   siglasDoServico,
+  textoSituacao,
   totaisDaPlanilha,
   type NotaParaPlanilha,
 } from './planilhaFaturamento'
@@ -216,5 +218,40 @@ describe('ordem e totais', () => {
       impostos: 49.3,
       qtdVencido: 0,
     })
+  })
+})
+
+describe('nota substituída pelo sistema', () => {
+  it('aparece marcada "Substituída pela NF", mas fora dos totais', () => {
+    const linhas = ordenarPlanilha([
+      linhaDaPlanilha(
+        nota({
+          id: 'velha',
+          numero: '4436',
+          status: 'cancelada',
+          motivo_cancelamento: 'Substituída pela NF 4440: valor errado na descrição',
+        }),
+        [],
+        '2026-11-15',
+      ),
+      linhaDaPlanilha(nota({ id: 'nova', numero: '4440', status: 'emitida' }), [], '2026-11-15'),
+    ])
+    expect(linhas.map((l) => [l.numero, textoSituacao(l)])).toEqual([
+      ['4436', 'Substituída pela NF 4440'],
+      ['4440', 'Pago'],
+    ])
+    expect(linhas[0]).toMatchObject({ situacao: 'Substituída', pagamento: null, bruto: 530 })
+    expect(totaisDaPlanilha(linhas)).toMatchObject({ notas: 1, bruto: 530, recebido: 505.35 })
+    const excel = planilhaParaExcel(linhas, 'NOVEMBRO 2026')
+    expect(excel.linhas[2].at(-1)).toBe('Substituída pela NF 4440')
+  })
+
+  it('cancelada comum não é substituída', () => {
+    const l = linhaDaPlanilha(
+      nota({ status: 'cancelada', motivo_cancelamento: 'Cliente desistiu' }),
+      [],
+      '2026-11-15',
+    )
+    expect(l.substituidaPor).toBeNull()
   })
 })

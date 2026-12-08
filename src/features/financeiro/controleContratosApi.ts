@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 
 import { supabase } from '@/lib/supabase'
 
+import { SUBSTITUIDA_PELO_SISTEMA } from './notas'
 import {
   linhasDoControle,
   type AnotacaoContrato,
@@ -44,14 +45,15 @@ export function useControleContratos(mes: string) {
           supabase
             .from('notas_fiscais')
             .select(
-              `id, numero, status, contrato_id, descricao, valor_servico, vencimento, forma_pagamento,
+              `id, numero, status, motivo_cancelamento, contrato_id, descricao, valor_servico, vencimento, forma_pagamento,
                boleto_nosso_numero, iss_retido, aliquota_iss, pis_cofins_retidos, tp_ret_piscofins,
                valor_pis, valor_cofins, valor_csll, valor_irrf, valor_inss, ${CLIENTE},
                lancamento:lancamentos(antecipacao:antecipacoes(instituicao, desfeita))`,
             )
             .eq('tipo', 'contrato')
             .eq('competencia', comp)
-            .neq('status', 'cancelada')
+            // Rascunhos e emitidas; das canceladas, só as substituídas pelo sistema.
+            .or(`status.in.(rascunho,emitida),${SUBSTITUIDA_PELO_SISTEMA}`)
             .order('id')
             .range(de, ate),
         )

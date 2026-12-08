@@ -290,3 +290,30 @@ export function contaParaAntecipar<
   if (l.status !== 'pendente' && l.status !== 'agendado') return null
   return retido > 0 ? { id: l.id, valor: liquido(l.valor) } : l
 }
+
+/**
+ * Nota substituída pelo sistema (a Sefin cancela a antiga por substituição e aqui ela
+ * fica cancelada com o motivo "Substituída pela NF 123: …"): o número da nota nova, ou
+ * '' quando o motivo não traz o número. null = não é substituída. Ela continua nas
+ * listas e planilhas, marcada, mas fora dos totais (o valor vale na nota nova).
+ */
+export function substituidaPela(n: {
+  status: string
+  motivo_cancelamento?: string | null
+}): string | null {
+  if (n.status !== 'cancelada' || !n.motivo_cancelamento) return null
+  const m = /^Substitu[íi]da pela NF\s*([^\s:]*)/i.exec(n.motivo_cancelamento.trim())
+  return m ? m[1] : null
+}
+
+/** "Substituída pela NF 123" (ou só "Substituída"). */
+export function textoSubstituida(numeroNova: string): string {
+  return numeroNova ? `Substituída pela NF ${numeroNova}` : 'Substituída'
+}
+
+/** Condição do Supabase (dentro de .or) para a nota substituída pelo sistema. */
+export const SUBSTITUIDA_PELO_SISTEMA =
+  'and(status.eq.cancelada,motivo_cancelamento.ilike.Substitu*da*pela*NF*)'
+
+/** Filtro do Supabase (.or) para as emitidas mais as substituídas pelo sistema. */
+export const FILTRO_EMITIDAS_E_SUBSTITUIDAS = `status.eq.emitida,${SUBSTITUIDA_PELO_SISTEMA}`

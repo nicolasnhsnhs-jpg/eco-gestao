@@ -3,6 +3,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { hojeISO } from '@/lib/datas'
 import { supabase } from '@/lib/supabase'
 
+import { FILTRO_EMITIDAS_E_SUBSTITUIDAS } from './notas'
 import {
   linhaDaPlanilha,
   ordenarPlanilha,
@@ -12,7 +13,7 @@ import {
 } from './planilhaFaturamento'
 
 const CAMPOS = `
-  id, numero, data_emissao, tipo, descricao, valor_servico, vencimento, municipio_prestacao,
+  id, numero, status, motivo_cancelamento, data_emissao, tipo, descricao, valor_servico, vencimento, municipio_prestacao,
   forma_pagamento, boleto_banco, iss_retido, aliquota_iss, pis_cofins_retidos, tp_ret_piscofins,
   valor_pis, valor_cofins, valor_csll, valor_irrf, valor_inss,
   cliente:clientes(id, nome, nome_fantasia),
@@ -32,7 +33,8 @@ export type FiltroPlanilha = {
 
 /**
  * As notas emitidas de `de` até `ate` (inclusive) no molde da planilha, na ordem da
- * numeração. Canceladas e rascunhos ficam de fora, como no Faturamento.
+ * numeração. Rascunhos e canceladas ficam de fora, como no Faturamento; a substituída pelo
+ * sistema aparece marcada (vai para a planilha do financeiro), mas não soma.
  */
 export function usePlanilhaFaturamento(f: FiltroPlanilha) {
   return useQuery({
@@ -46,7 +48,7 @@ export function usePlanilhaFaturamento(f: FiltroPlanilha) {
         let consulta = supabase
           .from('notas_fiscais')
           .select(CAMPOS)
-          .eq('status', 'emitida')
+          .or(FILTRO_EMITIDAS_E_SUBSTITUIDAS)
           .gte('data_emissao', f.de)
           .lte('data_emissao', f.ate)
           .order('data_emissao')

@@ -1,6 +1,6 @@
 import type { Celula, PlanilhaXlsx } from '@/lib/xlsx'
 
-import { retencoes } from './notas'
+import { retencoes, substituidaPela, textoSubstituida } from './notas'
 
 /*
  * Planilha de faturamento (Financeiro > Planilha): as notas emitidas no molde da
@@ -112,7 +112,7 @@ export function cobrancaDaNota(n: {
   return NOME_FORMA[n.forma_pagamento] ?? n.forma_pagamento
 }
 
-export type Situacao = 'Pago' | 'Em aberto' | 'Vencida'
+export type Situacao = 'Pago' | 'Em aberto' | 'Vencida' | 'Substituída'
 
 export function situacaoDaNota(
   l: { status: string | null; vencimento: string | null },
@@ -126,6 +126,9 @@ export function situacaoDaNota(
 export type NotaParaPlanilha = {
   id: string
   numero: string | null
+  /** Emitida, ou cancelada por substituição (aparece marcada, fora dos totais). */
+  status?: string
+  motivo_cancelamento?: string | null
   data_emissao: string
   tipo: 'contrato' | 'avulsa'
   descricao: string
@@ -177,6 +180,8 @@ export type LinhaPlanilha = {
   vencimento: string | null
   pagamento: string | null
   situacao: Situacao
+  /** Substituída pelo sistema: o número da nota nova ('' sem número); null nas outras. */
+  substituidaPor: string | null
 }
 
 const centavos = (v: number) => Math.round(v * 100) / 100
@@ -193,8 +198,12 @@ export function linhaDaPlanilha(
   const r = retencoes(n)
   const pcc = centavos(r.pis + r.cofins + r.csll)
   const l = n.lancamento
+  const substituidaPor = n.status ? substituidaPela({ ...n, status: n.status }) : null
   const vencimento = l?.vencimento ?? n.vencimento
-  const situacao = situacaoDaNota({ status: l?.status ?? null, vencimento }, hoje)
+  const situacao: Situacao =
+    substituidaPor !== null
+      ? 'Substituída'
+      : situacaoDaNota({ status: l?.status ?? null, vencimento }, hoje)
   const antecipacao = l?.antecipacao && !l.antecipacao.desfeita ? l.antecipacao : null
   return {
     id: n.id,
@@ -234,6 +243,7 @@ export function linhaDaPlanilha(
     vencimento,
     pagamento: situacao === 'Pago' ? (l?.data_pagamento ?? null) : null,
     situacao,
+    substituidaPor,
   }
 }
 
@@ -268,8 +278,17 @@ export type TotaisPlanilha = {
   impostos: number
 }
 
-/** A linha de soma e o quadro do fim da planilha (Faturado, Recebidos, Em aberto, Impostos). */
-export function totaisDaPlanilha(linhas: readonly LinhaPlanilha[]): TotaisPlanilha {
+/** O texto da coluna Situação: "Substituída pela NF 123" na substituída. */
+export function textoSituacao(l: Pick<LinhaPlanilha, 'situacao' | 'substituidaPor'>): string {
+  return l.substituidaPor !== null ? textoSubstituida(l.substituidaPor) : l.situacao
+}
+
+/**
+ * A linha de soma e o quadro do fim da planilha (Faturado, Recebidos, Em aberto, Impostos).
+ * A nota substituída aparece na planilha mas não soma: o valor dela está na nota nova.
+ */
+export function totaisDaPlanilha(todas: readonly LinhaPlanilha[]): TotaisPlanilha {
+  const linhas = todas.filter((l) => l.substituidaPor === null)
   const soma = (
     f: (l: LinhaPlanilha) => number,
     filtro: (l: LinhaPlanilha) => boolean = () => true,
@@ -378,7 +397,7 @@ export function planilhaParaExcel(linhas: readonly LinhaPlanilha[], titulo: stri
         l.cobranca,
         data(l.vencimento),
         data(l.pagamento),
-        l.situacao === 'Pago' ? 'Pago' : 'Em aberto',
+        l.substituidaPor !== null ? textoSituacao(l) : l.situacao === 'Pago' ? 'Pago' : 'Em aberto',
       ]),
     ],
   }
