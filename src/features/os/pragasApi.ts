@@ -37,6 +37,22 @@ export function usePontosModelo(modeloId: string | null) {
   })
 }
 
+/**
+ * Última limpeza de cada ponto do local pelas O.S concluídas (reservatório,
+ * bebedouro, ar, coleta de água, coifa): o escritório vê sem precisar digitar.
+ */
+export function useUltimasLimpezasModelo(modeloId: string | null) {
+  return useQuery({
+    queryKey: ['os', 'ultimas-limpezas', modeloId],
+    enabled: !!modeloId,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('ultimas_limpezas_modelo', { modelo: modeloId! })
+      if (error) throw error
+      return new Map(data.map((l) => [l.ponto_id, l]))
+    },
+  })
+}
+
 function useAtualizarTudo() {
   const queryClient = useQueryClient()
   return () => queryClient.invalidateQueries({ queryKey: ['os'] })

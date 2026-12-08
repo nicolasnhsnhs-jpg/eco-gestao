@@ -23,6 +23,7 @@ import {
   type EscopoCoifa,
   type RespostaSimNao,
 } from '../tipos/coifa'
+import { UltimaLimpeza } from './ExecucaoBebedouro'
 import { BotoesCodigo } from './ExecucaoPragas'
 import { ItemNaoRealizado } from './ItemNaoRealizado'
 
@@ -222,6 +223,7 @@ function Coifa({ osId, coifa, aberta }: { osId: string; coifa: PontoOs; aberta: 
         {MATERIAIS[coifa.material as keyof typeof MATERIAIS]} · {coifa.quantidade_telas ?? 0}{' '}
         tela(s)
       </p>
+      <UltimaLimpeza data={coifa.ultima_limpeza} />
       {anotar.isError && <Aviso tipo="erro">{mensagemDeErro(anotar.error)}</Aviso>}
       <ItemNaoRealizado
         valor={coifa.nao_realizado}

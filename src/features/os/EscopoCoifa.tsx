@@ -8,6 +8,7 @@ import { Carregando } from '@/components/ui/Carregando'
 import type { Json } from '@/lib/database.types'
 import { mensagemDeErro } from '@/lib/erros'
 
+import { DataUltimaLimpeza } from './EscopoBebedouro'
 import { usePontosModelo, useSalvarEscopo, useSalvarPontos, type AlvoEscopo } from './pragasApi'
 import { MATERIAIS, PRODUTO_PADRAO, type EscopoCoifa as Escopo } from './tipos/coifa'
 
@@ -66,12 +67,27 @@ export function EscopoCoifa({
         {pontos.isPending && <Carregando />}
         <ul className="flex flex-col gap-1">
           {coifas.map((c) => (
-            <li key={c.id} className="flex items-center gap-2">
-              <span className="flex-1">
+            <li key={c.id} className="flex flex-wrap items-center gap-2">
+              <span className="min-w-56 flex-1">
                 {c.quantidade ?? 1}× <strong>{c.area}</strong> ·{' '}
                 {c.material && <>{MATERIAIS[c.material as keyof typeof MATERIAIS]} · </>}
                 {c.quantidade_telas ?? 0} tela(s)
               </span>
+              {!entregaTelas && (
+                <DataUltimaLimpeza
+                  ponto={c}
+                  ocupado={salvarPontos.isPending}
+                  aoSalvar={(data, mensagem) =>
+                    executar(
+                      () =>
+                        salvarPontos.mutateAsync({
+                          alterar: { id: c.id, dados: { limpeza_informada: data } },
+                        }),
+                      mensagem,
+                    )
+                  }
+                />
+              )}
               <Button
                 variante="fantasma"
                 disabled={salvarPontos.isPending}

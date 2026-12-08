@@ -1505,9 +1505,8 @@ export type Database = {
           atualizado_em: string
           atualizado_por: string | null
           busca_texto: string
-          cpf_cnpj: string | null
           condicao_pagamento_fixa: string | null
-          prazos_pagamento_fixo: number[] | null
+          cpf_cnpj: string | null
           criado_em: string
           criado_por: string | null
           email: string | null
@@ -1520,6 +1519,7 @@ export type Database = {
           nome_fantasia: string | null
           observacoes: string | null
           origem: string | null
+          prazos_pagamento_fixo: number[] | null
           telefone: string | null
           telefones_extras: string[]
           tipo_pessoa: Database['public']['Enums']['tipo_pessoa']
@@ -1533,9 +1533,8 @@ export type Database = {
           atualizado_em?: string
           atualizado_por?: string | null
           busca_texto?: string
-          cpf_cnpj?: string | null
           condicao_pagamento_fixa?: string | null
-          prazos_pagamento_fixo?: number[] | null
+          cpf_cnpj?: string | null
           criado_em?: string
           criado_por?: string | null
           email?: string | null
@@ -1548,6 +1547,7 @@ export type Database = {
           nome_fantasia?: string | null
           observacoes?: string | null
           origem?: string | null
+          prazos_pagamento_fixo?: number[] | null
           telefone?: string | null
           telefones_extras?: string[]
           tipo_pessoa: Database['public']['Enums']['tipo_pessoa']
@@ -1560,9 +1560,8 @@ export type Database = {
           atualizado_em?: string
           atualizado_por?: string | null
           busca_texto?: string
-          cpf_cnpj?: string | null
           condicao_pagamento_fixa?: string | null
-          prazos_pagamento_fixo?: number[] | null
+          cpf_cnpj?: string | null
           criado_em?: string
           criado_por?: string | null
           email?: string | null
@@ -1575,6 +1574,7 @@ export type Database = {
           nome_fantasia?: string | null
           observacoes?: string | null
           origem?: string | null
+          prazos_pagamento_fixo?: number[] | null
           telefone?: string | null
           telefones_extras?: string[]
           tipo_pessoa?: Database['public']['Enums']['tipo_pessoa']
@@ -8385,6 +8385,7 @@ export type Database = {
           atualizado_em: string
           atualizado_por: string | null
           busca_texto: string
+          condicao_pagamento_fixa: string | null
           cpf_cnpj: string | null
           criado_em: string
           criado_por: string | null
@@ -8398,6 +8399,7 @@ export type Database = {
           nome_fantasia: string | null
           observacoes: string | null
           origem: string | null
+          prazos_pagamento_fixo: number[] | null
           telefone: string | null
           telefones_extras: string[]
           tipo_pessoa: Database['public']['Enums']['tipo_pessoa']
@@ -8861,6 +8863,15 @@ export type Database = {
       }
       travar_boleto_nota: { Args: { p_nota_id: string }; Returns: boolean }
       travar_emissao_nota: { Args: { p_nota_id: string }; Returns: boolean }
+      ultimas_limpezas_modelo: {
+        Args: { modelo: string }
+        Returns: {
+          data: string
+          os_id: string
+          os_numero: string
+          ponto_id: string
+        }[]
+      }
       valores_a_antecipar: {
         Args: { p_lancamentos: string[] }
         Returns: {

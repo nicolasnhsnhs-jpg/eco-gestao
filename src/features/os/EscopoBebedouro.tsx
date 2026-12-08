@@ -8,7 +8,13 @@ import { Carregando } from '@/components/ui/Carregando'
 import { formatarData } from '@/lib/datas'
 import { mensagemDeErro } from '@/lib/erros'
 
-import { usePontosModelo, useSalvarPontos, type AlvoEscopo, type PontoControle } from './pragasApi'
+import {
+  usePontosModelo,
+  useSalvarPontos,
+  useUltimasLimpezasModelo,
+  type AlvoEscopo,
+  type PontoControle,
+} from './pragasApi'
 import { etiqueta, TIPOS_BEBEDOURO, type TipoBebedouro } from './tipos/bebedouro'
 
 /**
@@ -215,9 +221,9 @@ function NovoBebedouro({
 }
 
 /**
- * Data da última limpeza informada pelo escritório (visitas parciais ou limpeza
- * feita antes do sistema). O técnico vê na OS a mais recente entre esta e o
- * histórico das visitas.
+ * Última limpeza do item: vem sozinha das O.S concluídas (com o número da O.S).
+ * O campo é só para limpeza feita fora do sistema; o técnico vê na OS a mais
+ * recente entre as duas.
  */
 export function DataUltimaLimpeza({
   ponto,
@@ -229,6 +235,9 @@ export function DataUltimaLimpeza({
   aoSalvar: (data: string | null, mensagem: string) => Promise<unknown>
 }) {
   const [data, setData] = useState(ponto.limpeza_informada ?? '')
+  const historico = useUltimasLimpezasModelo(ponto.modelo_id).data?.get(ponto.id)
+  const informada = ponto.limpeza_informada
+  const valeInformada = !!informada && (!historico || informada > historico.data)
   const salvar = () => {
     if (data === (ponto.limpeza_informada ?? '')) return
     void aoSalvar(
@@ -239,17 +248,32 @@ export function DataUltimaLimpeza({
     )
   }
   return (
-    <label className="flex items-center gap-1 text-sm text-texto-suave">
-      Última limpeza
-      <Input
-        type="date"
-        className="w-40"
-        aria-label={`Data da última limpeza de ${ponto.area}`}
-        disabled={ocupado}
-        value={data}
-        onChange={(e) => setData(e.target.value)}
-        onBlur={salvar}
-      />
-    </label>
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-texto-suave">
+      <span>
+        Última limpeza:{' '}
+        {valeInformada ? (
+          <strong className="text-texto">{formatarData(informada)} (informada)</strong>
+        ) : historico ? (
+          <strong className="text-texto">
+            {formatarData(historico.data)} ({historico.os_numero})
+          </strong>
+        ) : (
+          'sem registro'
+        )}
+      </span>
+      <label className="flex items-center gap-1">
+        Informar outra
+        <Input
+          type="date"
+          className="w-40"
+          aria-label={`Informar a data da última limpeza de ${ponto.area}`}
+          title="Só para limpeza feita fora do sistema; a das O.S concluídas já entra sozinha."
+          disabled={ocupado}
+          value={data}
+          onChange={(e) => setData(e.target.value)}
+          onBlur={salvar}
+        />
+      </label>
+    </div>
   )
 }
