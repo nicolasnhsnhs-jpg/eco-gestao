@@ -10,6 +10,7 @@ import {
 } from 'pdf-lib'
 
 import { textoSeguro } from '@/features/os/pdf/gerarPdfOs'
+import { celulaNegrito, linhaCabecalho, separarTabelas } from '@/lib/tabelaTexto'
 import { UNIDADE } from '@/lib/unidade'
 
 import type { DadosPdfProposta } from './dadosPdf'
@@ -207,8 +208,142 @@ export async function gerarPdfProposta(d: DadosPdfProposta): Promise<Blob> {
     })
   }
 
-  /** Bloco de texto: linhas com "- " viram marcador; linha vazia vira um respiro. */
+  /** Quebra o texto de uma célula em linhas que cabem na largura (palavra longa é cortada). */
+  function quebrarCelula(texto: string, fonte: PDFFont, t: number, largura: number) {
+    const linhas: string[] = []
+    let atual = ''
+    const cabe = (s: string) => fonte.widthOfTextAtSize(s, t) <= largura
+    for (let palavra of texto.split(/\s+/).filter(Boolean)) {
+      while (!cabe(palavra) && palavra.length > 1) {
+        // Palavra maior que a coluna: corta onde couber.
+        let n = palavra.length - 1
+        while (n > 1 && !cabe(palavra.slice(0, n))) n--
+        if (atual) linhas.push(atual)
+        linhas.push(palavra.slice(0, n))
+        atual = ''
+        palavra = palavra.slice(n)
+      }
+      const junto = atual ? `${atual} ${palavra}` : palavra
+      if (atual && !cabe(junto)) {
+        linhas.push(atual)
+        atual = palavra
+      } else atual = junto
+    }
+    if (atual) linhas.push(atual)
+    return linhas.length ? linhas : ['']
+  }
+
+  /** Tabela do escopo ("| a | b |" em cada linha): quadro com bordas, como no Word. */
+  function tabela(linhas: string[][]) {
+    const t = 7.6
+    const entre = t * 1.3
+    const pad = 3
+    const sem = (c: string) =>
+      textoSeguro(
+        c
+          .trim()
+          .replace(/^\*\*([\s\S]*)\*\*$/, '$1')
+          .replace(/\*\*/g, ''),
+      )
+    const fonte = (c: string) => (celulaNegrito(c) ? f.negrito : f.normal)
+    const cheia = (l: string[]) => l.length === 1
+    const colunas = Math.max(1, ...linhas.filter((l) => !cheia(l)).map((l) => l.length))
+    const linhasT = linhas.map((l) =>
+      cheia(l) && colunas > 1 ? l : Array.from({ length: colunas }, (_, c) => l[c] ?? ''),
+    )
+
+    // Largura de cada coluna pelo conteúdo: nunca menor que a maior palavra.
+    const minimo = Array<number>(colunas).fill(14)
+    const natural = Array<number>(colunas).fill(14)
+    for (const l of linhasT) {
+      if (cheia(l) && colunas > 1) continue
+      l.forEach((c, i) => {
+        const fo = fonte(c)
+        const txt = sem(c)
+        const maiorPalavra = Math.max(0, ...txt.split(/\s+/).map((w) => fo.widthOfTextAtSize(w, t)))
+        minimo[i] = Math.max(minimo[i], Math.min(maiorPalavra, LARGURA / 3) + pad * 2)
+        natural[i] = Math.max(natural[i], fo.widthOfTextAtSize(txt, t) + pad * 2)
+      })
+    }
+    const soma = (v: number[]) => v.reduce((s, n) => s + n, 0)
+    let larguras: number[]
+    if (soma(natural) <= LARGURA) larguras = natural.map((n) => (n * LARGURA) / soma(natural))
+    else if (soma(minimo) >= LARGURA) larguras = minimo.map((n) => (n * LARGURA) / soma(minimo))
+    else {
+      const sobra = LARGURA - soma(minimo)
+      const quer = soma(natural.map((n, i) => n - minimo[i]))
+      larguras = minimo.map((n, i) => n + (sobra * (natural[i] - n)) / quer)
+    }
+
+    const cabecalho: string[][] = []
+    for (const l of linhasT) {
+      if (!linhaCabecalho(l) || (cheia(l) && colunas > 1)) break
+      cabecalho.push(l)
+    }
+
+    function desenharLinha(l: string[]) {
+      const larg = cheia(l) && colunas > 1 ? [LARGURA] : larguras
+      const quebradas = l.map((c, i) => quebrarCelula(sem(c), fonte(c), t, larg[i] - pad * 2))
+      const altura = Math.max(...quebradas.map((q) => q.length)) * entre + pad * 2
+      const ehCabecalho = linhaCabecalho(l)
+      let x = M
+      l.forEach((c, i) => {
+        p.drawRectangle({
+          x,
+          y: y - altura,
+          width: larg[i],
+          height: altura,
+          color: ehCabecalho ? COR.limaClaro : undefined,
+          borderColor: COR.suave,
+          borderWidth: 0.5,
+        })
+        const q = quebradas[i]
+        let yl = y - (altura - q.length * entre) / 2 - t * 0.98
+        for (const linha of q) {
+          const w = fonte(c).widthOfTextAtSize(linha, t)
+          p.drawText(linha, {
+            x: x + (larg[i] - w) / 2,
+            y: yl,
+            size: t,
+            font: fonte(c),
+            color: celulaNegrito(c) ? COR.noite : COR.texto,
+          })
+          yl -= entre
+        }
+        x += larg[i]
+      })
+      y -= altura
+    }
+
+    const alturaDe = (l: string[]) => {
+      const larg = cheia(l) && colunas > 1 ? [LARGURA] : larguras
+      const n = Math.max(
+        ...l.map((c, i) => quebrarCelula(sem(c), fonte(c), t, larg[i] - pad * 2).length),
+      )
+      return n * entre + pad * 2
+    }
+
+    y -= 3
+    linhasT.forEach((l, r) => {
+      if (y - alturaDe(l) < BASE) {
+        novaPagina()
+        // Na página nova, o cabeçalho da tabela de novo.
+        if (r >= cabecalho.length) for (const h of cabecalho) desenharLinha(h)
+      }
+      desenharLinha(l)
+    })
+    y -= 5
+  }
+
+  /** Bloco de texto: linhas com "- " viram marcador; linha vazia vira um respiro; "| a | b |" vira tabela. */
   function blocoTexto(textoBloco: string, justificar = true) {
+    for (const bloco of separarTabelas(textoBloco)) {
+      if (bloco.tipo === 'tabela') tabela(bloco.linhas)
+      else blocoSemTabela(bloco.texto, justificar)
+    }
+  }
+
+  function blocoSemTabela(textoBloco: string, justificar: boolean) {
     const inicio = y
     for (const bruta of textoBloco.split('\n')) {
       const l = bruta.trim()

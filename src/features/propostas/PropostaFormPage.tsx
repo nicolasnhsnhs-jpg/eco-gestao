@@ -19,6 +19,7 @@ import { formatarTelefone } from '@/lib/documentos'
 import { juntarEmails } from '@/lib/emails'
 import { mensagemDeErro } from '@/lib/erros'
 import { useRascunhoFormulario } from '@/lib/rascunhoFormulario'
+import { htmlParaTextoComTabela, MODELO_TABELA } from '@/lib/tabelaTexto'
 import { UNIDADE } from '@/lib/unidade'
 import { cn } from '@/lib/utils'
 
@@ -1060,6 +1061,25 @@ function ItemServico({
     form.setValue(`itens.${i}.recursos`, t.recursos)
   }
 
+  /** Põe o texto (tabela colada ou o modelo) onde está o cursor, em linhas próprias. */
+  function inserirNoEscopo(el: HTMLTextAreaElement, texto: string) {
+    const atual = el.value
+    const ini = el.selectionStart ?? atual.length
+    const fim = el.selectionEnd ?? ini
+    const antes = atual.slice(0, ini)
+    const depois = atual.slice(fim)
+    const inserido =
+      (antes && !antes.endsWith('\n') ? '\n' : '') +
+      texto +
+      (depois && !depois.startsWith('\n') ? '\n' : '')
+    form.setValue(`itens.${i}.escopo`, antes + inserido + depois, { shouldDirty: true })
+    const cursor = antes.length + inserido.length
+    requestAnimationFrame(() => {
+      el.focus()
+      el.setSelectionRange(cursor, cursor)
+    })
+  }
+
   return (
     <fieldset className="grid gap-3 rounded-xl border border-borda p-3 sm:grid-cols-12">
       <legend className="px-1 text-sm font-bold text-verde-escuro">Serviço {i + 1}</legend>
@@ -1113,11 +1133,34 @@ function ItemServico({
         rotulo="O que será feito (escopo)"
         htmlFor={`escopo-${i}`}
         className="sm:col-span-12"
-        dica="Troque os “...” pelos dados do cliente: áreas, quantidades, metragem."
+        dica="Troque os “...” pelos dados do cliente: áreas, quantidades, metragem. Tabela: cada linha começa com | e as colunas são separadas por | (entre ** fica em negrito). Dá para colar uma tabela do Word."
         erro={erro?.escopo?.message}
       >
-        <Textarea id={`escopo-${i}`} rows={4} {...form.register(`itens.${i}.escopo`)} />
+        <Textarea
+          id={`escopo-${i}`}
+          rows={4}
+          {...form.register(`itens.${i}.escopo`)}
+          onPaste={(e) => {
+            const html = e.clipboardData.getData('text/html')
+            const texto = html ? htmlParaTextoComTabela(html) : null
+            if (texto === null) return
+            e.preventDefault()
+            inserirNoEscopo(e.currentTarget, texto)
+          }}
+        />
       </Campo>
+      <div className="-mt-2 sm:col-span-12">
+        <button
+          type="button"
+          className="text-sm font-semibold text-verde hover:underline"
+          onClick={() => {
+            const el = document.getElementById(`escopo-${i}`)
+            if (el instanceof HTMLTextAreaElement) inserirNoEscopo(el, MODELO_TABELA)
+          }}
+        >
+          + Inserir tabela
+        </button>
+      </div>
 
       <Campo
         rotulo="Linha nos custos"
