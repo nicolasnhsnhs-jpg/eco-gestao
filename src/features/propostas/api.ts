@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Database, Json, Tables, TablesInsert, TablesUpdate } from '@/lib/database.types'
 import { supabase } from '@/lib/supabase'
 
+import { etapasDaProposta } from './etapas'
+
 /*
  * Propostas: o banco decide quem vê o quê (Admin/Financeiro: todas;
  * vendedor: as dele e as dos clientes dele; recepção: nenhuma).
@@ -36,13 +38,16 @@ const RELACOES = `
   endereco:enderecos(id, apelido, logradouro, numero, cidade, uf)
 `
 
+/** Da 2ª etapa em diante (a 1ª é execucao_data/hora): veja etapas.ts. */
+const ETAPAS = 'etapas:proposta_etapas(etapa, data, hora)'
+
 export function usePropostas(filtro: { clienteId?: string } = {}) {
   return useQuery({
     queryKey: ['propostas', 'lista', filtro],
     queryFn: async () => {
       let consulta = supabase
         .from('v_propostas')
-        .select(`*, ${RELACOES}`)
+        .select(`*, ${RELACOES}, ${ETAPAS}`)
         .order('data_envio', { ascending: false })
         .order('numero', { ascending: false })
         .limit(300)
@@ -60,7 +65,7 @@ export type PropostaResumo = NonNullable<ReturnType<typeof usePropostas>['data']
 export async function buscarProposta(id: string) {
   const { data, error } = await supabase
     .from('v_propostas')
-    .select(`*, ${RELACOES}, itens:proposta_itens(*, tipo:tipos_servico(id, nome))`)
+    .select(`*, ${RELACOES}, itens:proposta_itens(*, tipo:tipos_servico(id, nome)), ${ETAPAS}`)
     .eq('id', id)
     .order('ordem', { referencedTable: 'proposta_itens' })
     .maybeSingle()
@@ -170,38 +175,85 @@ export function useSalvarProposta() {
 export function useResponderProposta(id: string) {
   const atualizar = useAtualizarPropostas()
   return useMutation({
-    mutationFn: async (
-      dados: Pick<
-        TablesUpdate<'propostas'>,
-        'status' | 'motivo_recusa' | 'execucao_data' | 'execucao_hora'
-      >,
-    ) => {
+    mutationFn: async ({
+      etapas,
+      ...dados
+    }: Pick<
+      TablesUpdate<'propostas'>,
+      'status' | 'motivo_recusa' | 'execucao_data' | 'execucao_hora'
+    > & {
+      /** Da 2ª etapa em diante; vazio = uma etapa só. Ausente = não mexe nas etapas. */
+      etapas?: { data: string; hora: string | null }[]
+    }) => {
       const { error } = await supabase.from('propostas').update(dados).eq('id', id)
       if (error) throw error
+      if (etapas) {
+        const r = await supabase.rpc('salvar_etapas_proposta', {
+          proposta: id,
+          etapas: etapas as unknown as Json,
+        })
+        if (r.error) throw r.error
+      }
     },
     onSuccess: atualizar,
   })
 }
 
 /**
- * Aprovadas com execução marcada entre dois dias (inclusive), na ordem do dia e do
- * horário: é onde o ADM vê o que precisa virar ordem de serviço.
+ * Aprovadas com execução marcada entre dois dias (inclusive), uma linha por etapa
+ * que cai no período, na ordem do dia e do horário: é onde o ADM vê o que precisa
+ * virar ordem de serviço.
  */
 export function usePropostasAgendadas(de: string, ate: string) {
   return useQuery({
     queryKey: ['propostas', 'agendadas', de, ate],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('v_propostas')
-        .select(`*, ${RELACOES}, itens:proposta_itens(id, descricao, ordem)`)
-        .eq('status', 'aprovada')
-        .gte('execucao_data', de)
-        .lte('execucao_data', ate)
-        .order('execucao_data')
-        .order('execucao_hora', { nullsFirst: false })
-        .order('ordem', { referencedTable: 'proposta_itens' })
-      if (error) throw error
-      return data
+      const campos = `*, ${RELACOES}, itens:proposta_itens(id, descricao, ordem), ${ETAPAS}`
+      // Propostas com a 1ª etapa no período e as que têm outra etapa nele.
+      const [primeira, outras] = await Promise.all([
+        supabase
+          .from('v_propostas')
+          .select(campos)
+          .eq('status', 'aprovada')
+          .gte('execucao_data', de)
+          .lte('execucao_data', ate)
+          .order('ordem', { referencedTable: 'proposta_itens' }),
+        supabase.from('proposta_etapas').select('proposta_id').gte('data', de).lte('data', ate),
+      ])
+      if (primeira.error) throw primeira.error
+      if (outras.error) throw outras.error
+      const propostas = primeira.data
+      const faltam = [...new Set(outras.data.map((e) => e.proposta_id))].filter(
+        (id) => !propostas.some((p) => p.id === id),
+      )
+      if (faltam.length) {
+        const r = await supabase
+          .from('v_propostas')
+          .select(campos)
+          .eq('status', 'aprovada')
+          .in('id', faltam)
+          .order('ordem', { referencedTable: 'proposta_itens' })
+        if (r.error) throw r.error
+        propostas.push(...r.data)
+      }
+      return propostas
+        .flatMap((p) => {
+          const etapas = etapasDaProposta(p)
+          return etapas
+            .filter((e) => e.data >= de && e.data <= ate)
+            .map((e) => ({
+              ...p,
+              etapa: e.etapa,
+              etapas_total: etapas.length,
+              dia: e.data,
+              hora: e.hora,
+            }))
+        })
+        .sort((a, b) =>
+          `${a.dia} ${a.hora ?? '99'} ${a.numero}`.localeCompare(
+            `${b.dia} ${b.hora ?? '99'} ${b.numero}`,
+          ),
+        )
     },
   })
 }
@@ -219,7 +271,7 @@ export function useOsDasPropostas(propostaIds: string[]) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('ordens_servico')
-        .select('id, numero, proposta_id, data_agendada, status')
+        .select('id, numero, proposta_id, data_agendada, status, etapa')
         .in('proposta_id', propostaIds)
         .neq('status', 'cancelada')
         .order('data_agendada', { ascending: false })

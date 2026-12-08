@@ -8,6 +8,7 @@ import { formatarCnpj, formatarCpf, formatarTelefone } from '@/lib/documentos'
 import { UNIDADE } from '@/lib/unidade'
 import { supabase } from '@/lib/supabase'
 
+import { textoEtapa } from '../../propostas/etapas'
 import { enderecoDaFicha, fichaDaOs, type OsCompleta } from '../api'
 import { escreverAgua } from './aguaPdf'
 import { escreverArCondicionado } from './arCondicionadoPdf'
@@ -101,7 +102,9 @@ function documento(valor: string | null | undefined) {
 }
 
 /** Converte qualquer imagem (inclusive WebP) em JPEG, que o PDF aceita. */
-async function abrirImagem(blob: Blob): Promise<CanvasImageSource & { width: number; height: number }> {
+async function abrirImagem(
+  blob: Blob,
+): Promise<CanvasImageSource & { width: number; height: number }> {
   try {
     return await createImageBitmap(blob)
   } catch {
@@ -149,7 +152,11 @@ async function baixarImagens(arquivos: Arquivo[]) {
       imagens.set(arquivos[i].id, await paraJpeg(await resposta.blob()))
     } catch (erro) {
       // Foto que o navegador não abre (ex.: HEIC do iPhone no Chrome) fica de fora em vez de travar o PDF.
-      console.warn('Imagem ignorada no PDF da OS:', arquivos[i].nome_original ?? arquivos[i].id, erro)
+      console.warn(
+        'Imagem ignorada no PDF da OS:',
+        arquivos[i].nome_original ?? arquivos[i].id,
+        erro,
+      )
     }
   }
   return imagens
@@ -392,7 +399,12 @@ export async function gerarPdfOs(os: OsCompleta, arquivos: Arquivo[], pragas?: D
   }
 
   w.secao('Serviço')
-  w.campo('Agendado para', formatarData(os.data_agendada))
+  w.campo(
+    'Agendado para',
+    [formatarData(os.data_agendada), textoEtapa(os.etapa, os.etapas_total)]
+      .filter(Boolean)
+      .join(' · '),
+  )
   w.campo('Descrição', os.descricao)
   w.campo(
     'Operadores',

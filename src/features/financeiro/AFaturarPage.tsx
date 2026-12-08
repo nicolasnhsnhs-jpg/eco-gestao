@@ -12,6 +12,7 @@ import { formatarReais } from '@/lib/dinheiro'
 import { mensagemDeErro } from '@/lib/erros'
 
 import { PedidoCompraAnexado } from '../arquivos/PedidoCompraAnexado'
+import { textoEtapa } from '../propostas/etapas'
 import {
   NOME_SITUACAO_ENVIO,
   useMarcarPropostaFaturada,
@@ -219,8 +220,19 @@ function CartaoAFaturar({ item }: { item: OsAFaturar }) {
     <Card className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-semibold text-verde-escuro">{formatarData(os.data_agendada)}</span>
+        {os.etapas_total && (
+          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-alerta">
+            {textoEtapa(os.etapa, os.etapas_total)}
+          </span>
+        )}
         <span className="ml-auto text-sm text-texto-suave">{os.numero}</span>
       </div>
+      {os.etapas_total && (
+        <p className="text-sm text-alerta">
+          Serviço em {os.etapas_total} etapas, uma O.S por etapa: o valor da proposta é do serviço
+          inteiro.
+        </p>
+      )}
       <p className="font-semibold">
         {nome}
         {ficha.unidade?.apelido && ` · ${ficha.unidade.apelido}`}

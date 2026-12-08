@@ -316,7 +316,7 @@ function LembretesPropostas({ data, podeConferir }: { data: string; podeConferir
       <ul className="flex flex-col gap-2">
         {lista.map((l) => (
           <li
-            key={l.proposta_id}
+            key={`${l.proposta_id}-${l.etapa}`}
             className="flex flex-wrap items-start gap-3 rounded-xl border border-borda bg-white p-3"
           >
             <span className="w-14 shrink-0 pt-0.5 font-bold text-verde-escuro">
@@ -331,6 +331,11 @@ function LembretesPropostas({ data, podeConferir }: { data: string; podeConferir
                 >
                   proposta {l.numero}
                 </Link>
+                {l.etapas > 1 && (
+                  <span className="ml-2 rounded-full bg-lima-claro px-2 py-0.5 text-xs font-bold text-verde-escuro">
+                    Etapa {l.etapa} de {l.etapas}
+                  </span>
+                )}
               </p>
               {l.servicos && <p className="text-sm">{l.servicos}</p>}
               <p className="text-sm text-texto-suave">
@@ -342,7 +347,7 @@ function LembretesPropostas({ data, podeConferir }: { data: string; podeConferir
                 variante="secundario"
                 className="min-h-9"
                 disabled={conferir.isPending}
-                onClick={() => conferir.mutate(l.proposta_id)}
+                onClick={() => conferir.mutate({ proposta: l.proposta_id, etapa: l.etapa })}
               >
                 <Check className="size-4" aria-hidden /> Já lancei, tirar aviso
               </Button>

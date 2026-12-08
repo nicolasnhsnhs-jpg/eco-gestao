@@ -21,6 +21,7 @@ import {
   type PropostaResumo,
   type SituacaoProposta,
 } from './api'
+import { etapasDaProposta } from './etapas'
 
 const sem = (t: string) =>
   t
@@ -28,17 +29,20 @@ const sem = (t: string) =>
     .replace(/\p{Diacritic}/gu, '')
     .toLowerCase()
 
+/** Dia da última etapa (serviço em várias etapas só "passou" depois dela). */
+const ultimoDia = (p: PropostaResumo) => etapasDaProposta(p).at(-1)?.data ?? ''
+
 /** Filtros das aprovadas pelo dia da execução (para o vendedor acompanhar). */
 const FILTROS_EXECUCAO = {
   agendadas: {
     nome: 'Agendadas (a executar)',
     aceita: (p: PropostaResumo, hoje: string) =>
-      p.status === 'aprovada' && !!p.execucao_data && p.execucao_data >= hoje,
+      p.status === 'aprovada' && !!p.execucao_data && ultimoDia(p) >= hoje,
   },
   executadas: {
     nome: 'Agendadas já passadas',
     aceita: (p: PropostaResumo, hoje: string) =>
-      p.status === 'aprovada' && !!p.execucao_data && p.execucao_data < hoje,
+      p.status === 'aprovada' && !!p.execucao_data && ultimoDia(p) < hoje,
   },
   sem_data: {
     nome: 'Aprovadas sem agendamento',
@@ -236,7 +240,7 @@ export function ListaPropostas({
                   {[
                     `Enviada ${formatarData(p.data_envio)}`,
                     p.status === 'aprovada' && p.execucao_data
-                      ? `Execução ${formatarData(p.execucao_data)}${p.execucao_hora ? ` ${p.execucao_hora.slice(0, 5)}` : ''}`
+                      ? `Execução ${formatarData(p.execucao_data)}${p.execucao_hora ? ` ${p.execucao_hora.slice(0, 5)}` : ''}${(p.etapas?.length ?? 0) > 0 ? ` (${p.etapas!.length + 1} etapas)` : ''}`
                       : null,
                     p.vendedor?.nome,
                     p.status === 'enviada' && p.dias_sem_resposta

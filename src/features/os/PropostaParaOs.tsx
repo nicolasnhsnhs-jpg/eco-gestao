@@ -15,6 +15,7 @@ import {
   type PropostaCompleta,
   type PropostaResumo,
 } from '../propostas/api'
+import { etapasDaProposta } from '../propostas/etapas'
 import { nomeFrequencia } from '../propostas/modelos'
 
 /*
@@ -109,6 +110,7 @@ export function EscolherProposta({ aoEscolher }: { aoEscolher: (p: PropostaResum
 
 /** A proposta aberta ao lado da OS: só o que serve para preencher (sem valores). */
 export function PainelProposta({ p, aoFechar }: { p: PropostaCompleta; aoFechar: () => void }) {
+  const etapas = etapasDaProposta(p)
   return (
     <Card className="flex flex-col gap-3 text-sm">
       <div className="flex items-start justify-between gap-2">
@@ -130,12 +132,29 @@ export function PainelProposta({ p, aoFechar }: { p: PropostaCompleta; aoFechar:
         </button>
       </div>
 
-      {p.execucao_data && (
-        <p className="flex items-center gap-2 rounded-lg bg-lima-claro px-3 py-2 font-semibold text-verde-escuro">
-          <CalendarClock className="size-4" aria-hidden />
-          Execução combinada: {formatarData(p.execucao_data)}
-          {p.execucao_hora && ` às ${horaCurta(p.execucao_hora)}`}
-        </p>
+      {etapas.length > 1 ? (
+        <div className="rounded-lg bg-lima-claro px-3 py-2 font-semibold text-verde-escuro">
+          <p className="flex items-center gap-2">
+            <CalendarClock className="size-4" aria-hidden />
+            Execução em {etapas.length} etapas (uma O.S por etapa):
+          </p>
+          <ul className="mt-1 pl-6 font-normal">
+            {etapas.map((e) => (
+              <li key={e.etapa}>
+                Etapa {e.etapa}: {formatarData(e.data)}
+                {e.hora && ` às ${horaCurta(e.hora)}`}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+        p.execucao_data && (
+          <p className="flex items-center gap-2 rounded-lg bg-lima-claro px-3 py-2 font-semibold text-verde-escuro">
+            <CalendarClock className="size-4" aria-hidden />
+            Execução combinada: {formatarData(p.execucao_data)}
+            {p.execucao_hora && ` às ${horaCurta(p.execucao_hora)}`}
+          </p>
+        )
       )}
 
       <dl className="grid gap-2">

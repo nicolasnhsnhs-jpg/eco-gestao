@@ -9,13 +9,14 @@ import { Campo, Input, Select, Textarea } from '@/components/ui/Campo'
 import { Card } from '@/components/ui/Card'
 import { Carregando } from '@/components/ui/Carregando'
 import type { Tables } from '@/lib/database.types'
-import { hojeISO } from '@/lib/datas'
+import { formatarData, hojeISO } from '@/lib/datas'
 import { mensagemDeErro } from '@/lib/erros'
 import { PAPEIS_GESTAO } from '@/lib/papeis'
 
 import { usePerfil } from '../auth/useAuth'
 import { useCliente } from '../clientes/api'
 import { horaCurta, useProposta } from '../propostas/api'
+import { etapasDaProposta, textoEtapa } from '../propostas/etapas'
 import { ClienteSeletor, type ClienteEscolhido } from '../clientes/ClienteSeletor'
 import { useTiposServico } from '../servicos/api'
 import {
@@ -62,9 +63,17 @@ export function OsFormPage() {
     const tipoDaProposta = p.itens.find((i) => i.tipo_servico_id)?.tipo_servico_id
     if (tipoDaProposta) setTipoId(tipoDaProposta)
   }
+  // Serviço em várias etapas: "Emitir OS da etapa N" das propostas agendadas.
+  const etapasP = p ? etapasDaProposta(p) : []
+  const [numeroEtapa, setNumeroEtapa] = useState(Number(parametros.get('etapa')) || 0)
+  const etapa =
+    p && etapasP.length > 1 && aplicada === p.id
+      ? (etapasP.find((e) => e.etapa === numeroEtapa) ?? null)
+      : null
   const fecharProposta = () => {
     setPropostaId('')
     setAplicada('')
+    setNumeroEtapa(0)
   }
 
   const clienteId = cliente?.id ?? parametros.get('cliente') ?? ''
@@ -200,36 +209,66 @@ export function OsFormPage() {
                   ))}
               </Select>
             </Campo>
+
+            {etapasP.length > 1 && (
+              <Campo
+                rotulo="Etapa do serviço"
+                htmlFor="os-etapa"
+                obrigatorio
+                dica={`O serviço desta proposta é feito em ${etapasP.length} etapas: uma O.S por etapa.`}
+              >
+                <Select
+                  id="os-etapa"
+                  value={etapa?.etapa ?? ''}
+                  onChange={(e) => setNumeroEtapa(Number(e.target.value))}
+                >
+                  <option value="">Escolha…</option>
+                  {etapasP.map((e) => (
+                    <option key={e.etapa} value={e.etapa}>
+                      {textoEtapa(e.etapa, etapasP.length)} · {formatarData(e.data)}
+                      {e.hora ? ` às ${horaCurta(e.hora)}` : ''}
+                    </option>
+                  ))}
+                </Select>
+              </Campo>
+            )}
           </Card>
 
-          {clienteId && tipoId && categoria && (enderecos.length === 0 || unidade) && (
-            <>
-              {modelo.isPending && <Carregando />}
-              {modelo.isError && <Aviso tipo="erro">{mensagemDeErro(modelo.error)}</Aviso>}
-              {modelo.isSuccess && (
-                <FormAgendamento
-                  key={`${modelo.data?.id ?? 'novo'}:${p?.id ?? ''}:${categoria}`}
-                  categoria={categoria}
-                  clienteId={clienteId}
-                  enderecoId={unidade || null}
-                  tipoId={tipoId}
-                  modelo={modelo.data}
-                  pragas={tipos.data?.find((t) => t.id === tipoId)?.formulario_os === 'pragas'}
-                  propostaId={p?.id ?? null}
-                  sugestao={
-                    p
-                      ? {
-                          data: p.execucao_data,
-                          hora: p.execucao_hora ? horaCurta(p.execucao_hora) : null,
-                          descricao:
-                            p.itens.find((i) => i.tipo_servico_id === tipoId)?.descricao ?? null,
-                        }
-                      : undefined
-                  }
-                />
-              )}
-            </>
-          )}
+          {clienteId &&
+            tipoId &&
+            categoria &&
+            (etapasP.length < 2 || etapa) &&
+            (enderecos.length === 0 || unidade) && (
+              <>
+                {modelo.isPending && <Carregando />}
+                {modelo.isError && <Aviso tipo="erro">{mensagemDeErro(modelo.error)}</Aviso>}
+                {modelo.isSuccess && (
+                  <FormAgendamento
+                    key={`${modelo.data?.id ?? 'novo'}:${p?.id ?? ''}:${categoria}:${etapa?.etapa ?? ''}`}
+                    categoria={categoria}
+                    clienteId={clienteId}
+                    enderecoId={unidade || null}
+                    tipoId={tipoId}
+                    modelo={modelo.data}
+                    pragas={tipos.data?.find((t) => t.id === tipoId)?.formulario_os === 'pragas'}
+                    propostaId={p?.id ?? null}
+                    etapa={etapa ? { etapa: etapa.etapa, total: etapasP.length } : null}
+                    sugestao={
+                      p
+                        ? {
+                            data: etapa?.data ?? p.execucao_data,
+                            hora: (etapa ? etapa.hora : p.execucao_hora)
+                              ? horaCurta(etapa ? etapa.hora : p.execucao_hora)
+                              : null,
+                            descricao:
+                              p.itens.find((i) => i.tipo_servico_id === tipoId)?.descricao ?? null,
+                          }
+                        : undefined
+                    }
+                  />
+                )}
+              </>
+            )}
         </div>
       </div>
     </>
@@ -244,6 +283,7 @@ function FormAgendamento({
   modelo,
   pragas,
   propostaId,
+  etapa,
   sugestao,
 }: {
   categoria: CategoriaOs
@@ -255,6 +295,8 @@ function FormAgendamento({
   pragas: boolean
   /** Proposta aberta ao lado: fica gravada na OS. */
   propostaId: string | null
+  /** Serviço da proposta em várias etapas: a etapa desta OS. */
+  etapa: { etapa: number; total: number } | null
   /** Da proposta aprovada aberta ao lado: dia/horário combinados e o serviço. */
   sugestao?: { data: string | null; hora: string | null; descricao: string | null }
 }) {
@@ -299,6 +341,7 @@ function FormAgendamento({
         observacoesAdm: observacoes.trim(),
         ocorrencias,
         propostaId,
+        etapa,
         salvarComoPadrao,
         implantacao: pragas && implantacao,
       })
@@ -339,6 +382,12 @@ function FormAgendamento({
           </Aviso>
         )}
         {erro && <Aviso tipo="erro">{erro}</Aviso>}
+
+        {etapa && (
+          <p className="rounded-xl bg-lima-claro px-3 py-2 font-bold text-verde-escuro">
+            {textoEtapa(etapa.etapa, etapa.total)} do serviço
+          </p>
+        )}
 
         {pragas && (
           <label className="flex items-start gap-3 rounded-xl border border-borda p-3">
@@ -469,7 +518,11 @@ function FormAgendamento({
       </Card>
 
       <Button type="submit" disabled={agendar.isPending}>
-        {agendar.isPending ? 'Agendando…' : 'Agendar OS'}
+        {agendar.isPending
+          ? 'Agendando…'
+          : etapa
+            ? `Agendar OS da etapa ${etapa.etapa}`
+            : 'Agendar OS'}
       </Button>
     </form>
   )

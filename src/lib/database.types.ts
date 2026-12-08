@@ -204,6 +204,7 @@ export type Database = {
         Row: {
           data: string
           em: string
+          etapa: number
           hora: string | null
           por: string | null
           proposta_id: string
@@ -212,6 +213,7 @@ export type Database = {
         Insert: {
           data: string
           em?: string
+          etapa?: number
           hora?: string | null
           por?: string | null
           proposta_id: string
@@ -219,6 +221,7 @@ export type Database = {
         Update: {
           data?: string
           em?: string
+          etapa?: number
           hora?: string | null
           por?: string | null
           proposta_id?: string
@@ -234,14 +237,14 @@ export type Database = {
           {
             foreignKeyName: 'agenda_lembretes_conferidos_proposta_id_fkey'
             columns: ['proposta_id']
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: 'propostas'
             referencedColumns: ['id']
           },
           {
             foreignKeyName: 'agenda_lembretes_conferidos_proposta_id_fkey'
             columns: ['proposta_id']
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: 'v_propostas'
             referencedColumns: ['id']
           },
@@ -4263,6 +4266,8 @@ export type Database = {
           descricao: string | null
           endereco_id: string | null
           escopo: Json
+          etapa: number | null
+          etapas_total: number | null
           ficha_cliente: Json
           hora_agendada: string | null
           id: string
@@ -4297,6 +4302,8 @@ export type Database = {
           descricao?: string | null
           endereco_id?: string | null
           escopo?: Json
+          etapa?: number | null
+          etapas_total?: number | null
           ficha_cliente?: Json
           hora_agendada?: string | null
           id?: string
@@ -4330,6 +4337,8 @@ export type Database = {
           descricao?: string | null
           endereco_id?: string | null
           escopo?: Json
+          etapa?: number | null
+          etapas_total?: number | null
           ficha_cliente?: Json
           hora_agendada?: string | null
           id?: string
@@ -6279,6 +6288,43 @@ export type Database = {
             columns: ['criado_por']
             isOneToOne: false
             referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      proposta_etapas: {
+        Row: {
+          data: string
+          etapa: number
+          hora: string | null
+          proposta_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          data: string
+          etapa: number
+          hora?: string | null
+          proposta_id: string
+        }
+        Update: {
+          data?: string
+          etapa?: number
+          hora?: string | null
+          proposta_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'proposta_etapas_proposta_id_fkey'
+            columns: ['proposta_id']
+            isOneToOne: false
+            referencedRelation: 'propostas'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'proposta_etapas_proposta_id_fkey'
+            columns: ['proposta_id']
+            isOneToOne: false
+            referencedRelation: 'v_propostas'
             referencedColumns: ['id']
           },
         ]
@@ -8402,7 +8448,7 @@ export type Database = {
       compartilhar: { Args: { alvo: string; tipo: string }; Returns: string }
       concluir_os: { Args: { os: string }; Returns: undefined }
       conferir_lembrete_agenda: {
-        Args: { proposta: string }
+        Args: { etapa?: number; proposta: string }
         Returns: undefined
       }
       conferir_os: { Args: { os: string }; Returns: undefined }
@@ -8564,6 +8610,7 @@ export type Database = {
           descricao: string
         }[]
       }
+      foto_compartilhada: { Args: { caminho: string }; Returns: boolean }
       gerar_cobrancas_contratos: {
         Args: Record<PropertyKey, never>
         Returns: number
@@ -8593,6 +8640,8 @@ export type Database = {
         Returns: {
           cliente: string
           endereco: string
+          etapa: number
+          etapas: number
           hora: string
           numero: string
           proposta_id: string
@@ -8766,6 +8815,10 @@ export type Database = {
       }
       retirar_proposta_financeiro: {
         Args: { p_proposta: string }
+        Returns: undefined
+      }
+      salvar_etapas_proposta: {
+        Args: { etapas: Json; proposta: string }
         Returns: undefined
       }
       salvar_itens_proposta: {

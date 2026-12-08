@@ -26,6 +26,7 @@ import {
   pendenciasLocais,
   type FotosDaOs,
 } from '../offline/pendencias'
+import { textoEtapa } from '../../propostas/etapas'
 import {
   enderecoDaFicha,
   enviarAssinatura,
@@ -342,6 +343,9 @@ function Execucao({ os }: { os: OsCompleta }) {
       <p className="-mt-3 text-sm text-texto-suave">
         {os.numero} · {formatarData(os.data_agendada)}
         {os.hora_agendada && ` às ${os.hora_agendada.slice(0, 5)}`}
+        {os.etapas_total && (
+          <strong className="text-verde-escuro"> · {textoEtapa(os.etapa, os.etapas_total)}</strong>
+        )}
       </p>
 
       {os.treinamento && (

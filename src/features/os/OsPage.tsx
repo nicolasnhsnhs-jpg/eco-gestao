@@ -23,6 +23,7 @@ import {
 import { ListaArquivos } from '../arquivos/ListaArquivos'
 import { EnviarOsAoCliente } from '../certificados/EnviarOsAoCliente'
 import { usePerfil } from '../auth/useAuth'
+import { textoEtapa } from '../propostas/etapas'
 import {
   COR_STATUS_OS,
   enderecoDaFicha,
@@ -291,6 +292,15 @@ export function OsPage() {
           <Aviso tipo="info">
             OS de teste (treinamento): só para o técnico aprender. Não vai para o cliente, não gera
             PDF nem serviço realizado. Apague em Ordens de serviço → Treinamento.
+          </Aviso>
+        </div>
+      )}
+
+      {o.etapas_total && (
+        <div className="mb-4">
+          <Aviso tipo="info">
+            <strong>{textoEtapa(o.etapa, o.etapas_total)}.</strong> O serviço da proposta é feito em{' '}
+            {o.etapas_total} etapas, com uma O.S para cada uma.
           </Aviso>
         </div>
       )}

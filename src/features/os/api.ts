@@ -113,7 +113,7 @@ export function useOrdensServico(filtro: FiltroOs) {
       let consulta = supabase
         .from('ordens_servico')
         .select(
-          `id, numero, status, data_agendada, hora_agendada, concluida_em, ficha_cliente, cliente_id, treinamento, implantacao, observacoes_adm, ${RELACOES},
+          `id, numero, status, data_agendada, hora_agendada, concluida_em, ficha_cliente, cliente_id, treinamento, implantacao, etapa, etapas_total, observacoes_adm, ${RELACOES},
           conferencia:os_conferencia(certificado, cronograma, liberada_financeiro_em, taxa_faturada),
           modelo:os_modelos(categoria),
           ocorrencias:os_ocorrencias(ocorrencia:ocorrencias(id, texto, criado_em, os_origem_id, sanada_em, foto_caminho))`,
@@ -284,6 +284,8 @@ export type DadosAgendamento = {
   salvarComoPadrao: boolean
   /** OS de implantação: o técnico cadastra em campo os pontos da O.S salva. */
   implantacao?: boolean
+  /** Serviço da proposta feito em várias etapas: qual etapa esta OS é ("2 de 3"). */
+  etapa?: { etapa: number; total: number } | null
 }
 
 /** Cria (ou atualiza) o modelo do cliente/unidade/tipo e gera a OS a partir dele. */
@@ -340,12 +342,13 @@ export function useAgendarOs() {
         observacoes_adm: d.observacoesAdm || undefined,
       })
       if (error) throw error
-      if (d.propostaId || d.implantacao) {
+      if (d.propostaId || d.implantacao || d.etapa) {
         const r = await supabase
           .from('ordens_servico')
           .update({
             ...(d.propostaId ? { proposta_id: d.propostaId } : {}),
             ...(d.implantacao ? { implantacao: true } : {}),
+            ...(d.etapa ? { etapa: d.etapa.etapa, etapas_total: d.etapa.total } : {}),
           })
           .eq('id', osId)
         if (r.error) throw r.error
@@ -1192,7 +1195,7 @@ export function useOsAFaturar() {
         .from('os_conferencia')
         .select(
           `os_id, liberada_financeiro_em, observacoes, tem_pedido_compra, pedido_compra, aguardando_pedido_compra, adicional_descricao, adicional_valor,
-           os:ordens_servico!inner(id, numero, data_agendada, ficha_cliente, cliente_id, treinamento,
+           os:ordens_servico!inner(id, numero, data_agendada, ficha_cliente, cliente_id, treinamento, etapa, etapas_total,
              tipo_servico_id, tipo:tipos_servico(nome), operadores:os_operadores(operador:perfis(id, nome)),
              proposta:propostas(id, numero, valor_total,
                itens:proposta_itens(id, ordem, descricao, quantidade, valor_unitario, tipo_servico_id)))`,

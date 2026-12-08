@@ -382,8 +382,8 @@ export type LembreteAgenda = NonNullable<ReturnType<typeof useLembretesAgenda>['
 export function useConferirLembrete(data: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (proposta: string) => {
-      const { error } = await supabase.rpc('conferir_lembrete_agenda', { proposta })
+    mutationFn: async ({ proposta, etapa }: { proposta: string; etapa: number }) => {
+      const { error } = await supabase.rpc('conferir_lembrete_agenda', { proposta, etapa })
       if (error) throw error
     },
     onSuccess: () =>

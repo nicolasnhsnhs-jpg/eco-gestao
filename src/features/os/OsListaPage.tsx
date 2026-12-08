@@ -14,6 +14,7 @@ import { mensagemDeErro } from '@/lib/erros'
 import { PAPEIS_GESTAO } from '@/lib/papeis'
 
 import { usePerfil } from '../auth/useAuth'
+import { textoEtapa } from '../propostas/etapas'
 import { useTiposServico } from '../servicos/api'
 import {
   COR_STATUS_OS,
@@ -350,6 +351,9 @@ export function CartaoOs({ os, para }: { os: OsResumo; para: string }) {
         <Etiqueta cor={COR_STATUS_OS[os.status]}>{NOME_STATUS_OS[os.status]}</Etiqueta>
         {os.treinamento && <Etiqueta cor="perigo">Teste (treinamento)</Etiqueta>}
         {os.implantacao && <Etiqueta cor="verde">Implantação</Etiqueta>}
+        {os.etapas_total && (
+          <Etiqueta cor="verde">{textoEtapa(os.etapa, os.etapas_total)}</Etiqueta>
+        )}
         <EtiquetasConferencia os={os} />
         <span className="ml-auto text-sm text-texto-suave">{os.numero}</span>
       </div>

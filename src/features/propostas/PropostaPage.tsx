@@ -26,6 +26,7 @@ import {
   type SituacaoProposta,
 } from './api'
 import { EnviarAoFinanceiro } from './EnviarAoFinanceiro'
+import { etapasDaProposta } from './etapas'
 import { JanelaExecucao } from './JanelaExecucao'
 import { descreverPrazos, nomeFrequencia, prazosDe, textoPagamento } from './modelos'
 import { valoresDoContrato } from './pdf/dadosPdf'
@@ -50,6 +51,7 @@ function Detalhe({ p }: { p: PropostaCompleta }) {
   const acabouDeSalvar = parametros.get('salva') === '1'
   const [erro, setErro] = useState<string | null>(null)
   const [janela, setJanela] = useState<'aprovar' | 'alterar' | null>(null)
+  const etapas = etapasDaProposta(p)
   const situacao = (p.situacao ?? p.status) as SituacaoProposta
   const nomeCliente = p.cliente?.nome_fantasia || p.cliente?.nome
 
@@ -144,7 +146,19 @@ function Detalhe({ p }: { p: PropostaCompleta }) {
           <span className="flex flex-wrap items-center justify-between gap-2">
             <span>
               Aprovada em {formatarData(p.data_resposta)}.{' '}
-              {p.execucao_data ? (
+              {etapas.length > 1 ? (
+                <>
+                  <strong>Execução em {etapas.length} etapas:</strong>
+                  <span className="block">
+                    {etapas
+                      .map(
+                        (e) =>
+                          `${e.etapa}ª ${formatarData(e.data)}${e.hora ? ` às ${horaCurta(e.hora)}` : ''}`,
+                      )
+                      .join(' · ')}
+                  </span>
+                </>
+              ) : p.execucao_data ? (
                 <strong>
                   Execução marcada para {formatarData(p.execucao_data)}
                   {p.execucao_hora && ` às ${horaCurta(p.execucao_hora)}`}.
