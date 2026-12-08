@@ -4,6 +4,7 @@ import { useRef, useState } from 'react'
 import { useFieldArray, useForm, useWatch, type UseFormReturn } from 'react-hook-form'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 
+import { AvisoRascunho } from '@/components/AvisoRascunho'
 import { PageHeader } from '@/components/PageHeader'
 import { Aviso } from '@/components/ui/Aviso'
 import { Button } from '@/components/ui/Button'
@@ -20,6 +21,7 @@ import {
 } from '@/lib/documentos'
 import { mensagemDeErro } from '@/lib/erros'
 import { PAPEIS_GESTAO } from '@/lib/papeis'
+import { useRascunhoFormulario } from '@/lib/rascunhoFormulario'
 
 import { usePerfil } from '../auth/useAuth'
 import { useVincularCliente } from '../crm/api'
@@ -84,6 +86,9 @@ function valoresIniciais(cliente: ClienteCompleto): FormCliente {
     vendedor_responsavel_id: cliente.vendedor_responsavel_id ?? '',
     origem: cliente.origem ?? '',
     observacoes: cliente.observacoes ?? '',
+    prazo_fixo: !!cliente.prazos_pagamento_fixo?.length,
+    prazo_fixo_dias: cliente.prazos_pagamento_fixo?.join('/') ?? '',
+    condicao_fixa: cliente.condicao_pagamento_fixa ?? 'boleto bancário',
   }
 }
 
@@ -119,6 +124,17 @@ function FormularioCliente({ cliente }: { cliente?: ClienteCompleto }) {
     resolver: zodResolver(esquemaEndereco),
     defaultValues: ENDERECO_VAZIO,
   })
+  // Cadastro em andamento: sair para ver a agenda e voltar não perde o que foi digitado.
+  const rascunho = useRascunhoFormulario({
+    chave: editando
+      ? `cliente:${cliente.id}:${perfil.id}`
+      : `cliente-novo:${perfil.id}:${conversaCrm ?? ''}`,
+    formularios: editando ? { cliente: form } : { cliente: form, endereco: formEndereco },
+    extras: editando ? undefined : { comEndereco },
+    aoRestaurarExtras: (e) => {
+      if (e) setComEndereco(e.comEndereco)
+    },
+  })
   const { errors, isSubmitting } = form.formState
   const tipo = useWatch({ control: form.control, name: 'tipo_pessoa' })
 
@@ -136,6 +152,7 @@ function FormularioCliente({ cliente }: { cliente?: ClienteCompleto }) {
         await atualizar.mutateAsync(
           podeEscolherVendedor ? { ...resto, vendedor_responsavel_id } : resto,
         )
+        rascunho.encerrar()
         navegar(`/clientes/${cliente.id}`)
         return
       }
@@ -145,6 +162,7 @@ function FormularioCliente({ cliente }: { cliente?: ClienteCompleto }) {
         cliente: clienteParaBanco(dados),
         endereco: comEndereco ? enderecoParaBanco(formEndereco.getValues()) : null,
       })
+      rascunho.encerrar()
       if (conversaCrm) {
         await vincularConversa.mutateAsync({ conversa: conversaCrm, cliente: novoId })
         navegar(`/crm/${conversaCrm}`, { replace: true })
@@ -213,6 +231,11 @@ function FormularioCliente({ cliente }: { cliente?: ClienteCompleto }) {
   return (
     <>
       <PageHeader titulo={editando ? 'Editar cliente' : 'Novo cliente'} />
+      <AvisoRascunho
+        salvoEm={rascunho.restaurado}
+        aoDescartar={rascunho.descartar}
+        oQue={editando ? 'Alteração em andamento' : 'Cadastro em andamento'}
+      />
       <form onSubmit={form.handleSubmit(salvar)} noValidate className="flex flex-col gap-5">
         {errors.root && <Aviso tipo="erro">{errors.root.message}</Aviso>}
 
@@ -398,6 +421,8 @@ function FormularioCliente({ cliente }: { cliente?: ClienteCompleto }) {
             <Textarea id="observacoes" {...form.register('observacoes')} />
           </Campo>
         </Card>
+
+        <PrazoFixo form={form} />
 
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
           <Link
@@ -647,5 +672,99 @@ function EmailsFinanceiro({ form }: { form: UseFormReturn<FormCliente> }) {
         </>
       )}
     </div>
+  )
+}
+
+const PRAZOS_RAPIDOS = ['28', '30', '45', '60', '21/42', '30/60']
+const FORMAS_RAPIDAS = ['boleto bancário', 'depósito bancário', 'pix']
+
+/**
+ * Prazo fixo de pagamento do cliente (ex.: só paga em 60 dias por depósito). Marcado,
+ * a proposta nova desse cliente já vem com o prazo e a forma.
+ */
+function PrazoFixo({ form }: { form: UseFormReturn<FormCliente> }) {
+  const marcado = useWatch({ control: form.control, name: 'prazo_fixo' })
+  const dias = useWatch({ control: form.control, name: 'prazo_fixo_dias' })
+  const forma = useWatch({ control: form.control, name: 'condicao_fixa' })
+  const erro = form.formState.errors.prazo_fixo_dias?.message
+  const mudar = { shouldDirty: true, shouldValidate: true } as const
+  return (
+    <Card className="flex flex-col gap-4">
+      <label className="flex cursor-pointer items-start gap-3">
+        <input
+          type="checkbox"
+          className="mt-0.5 size-5 accent-verde"
+          {...form.register('prazo_fixo')}
+        />
+        <span>
+          <span className="font-semibold">Este cliente tem prazo fixo de pagamento</span>
+          <span className="block text-sm text-texto-suave">
+            Ex.: só paga em 60 dias por depósito, ou em 28 dias no boleto. A proposta nova deste
+            cliente já vem com esse prazo.
+          </span>
+        </span>
+      </label>
+      {marcado && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Campo
+            rotulo="Prazo (dias)"
+            htmlFor="prazo_fixo_dias"
+            obrigatorio
+            erro={erro}
+            dica="Parcelado: 30/60 (duas parcelas)."
+          >
+            <Input
+              id="prazo_fixo_dias"
+              inputMode="numeric"
+              placeholder="60"
+              aria-invalid={!!erro}
+              {...form.register('prazo_fixo_dias')}
+            />
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {PRAZOS_RAPIDOS.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  aria-pressed={dias === p}
+                  onClick={() => form.setValue('prazo_fixo_dias', p, mudar)}
+                  className={
+                    dias === p
+                      ? 'min-h-9 rounded-lg border-2 border-verde bg-verde px-3 text-sm font-semibold text-white'
+                      : 'min-h-9 rounded-lg border-2 border-borda px-3 text-sm font-semibold text-texto-suave hover:border-verde'
+                  }
+                >
+                  {p}
+                </button>
+              ))}
+            </div>
+          </Campo>
+          <Campo rotulo="Forma de pagamento" htmlFor="condicao_fixa">
+            <Input id="condicao_fixa" list="formas-fixas" {...form.register('condicao_fixa')} />
+            <datalist id="formas-fixas">
+              {FORMAS_RAPIDAS.map((f) => (
+                <option key={f} value={f} />
+              ))}
+            </datalist>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {FORMAS_RAPIDAS.map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  aria-pressed={forma === f}
+                  onClick={() => form.setValue('condicao_fixa', f, mudar)}
+                  className={
+                    forma === f
+                      ? 'min-h-9 rounded-lg border-2 border-verde bg-verde px-3 text-sm font-semibold text-white'
+                      : 'min-h-9 rounded-lg border-2 border-borda px-3 text-sm font-semibold text-texto-suave hover:border-verde'
+                  }
+                >
+                  {f}
+                </button>
+              ))}
+            </div>
+          </Campo>
+        </div>
+      )}
+    </Card>
   )
 }

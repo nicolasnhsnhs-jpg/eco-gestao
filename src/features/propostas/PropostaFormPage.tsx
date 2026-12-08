@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useFieldArray, useForm, useWatch, type UseFormReturn } from 'react-hook-form'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 
+import { AvisoRascunho } from '@/components/AvisoRascunho'
 import { Aviso } from '@/components/ui/Aviso'
 import { BotaoIcone } from '@/components/ui/BotaoIcone'
 import { Button } from '@/components/ui/Button'
@@ -17,6 +18,7 @@ import { formatarReais, lerValor, mascaraValor, valorParaCampo } from '@/lib/din
 import { formatarTelefone } from '@/lib/documentos'
 import { juntarEmails } from '@/lib/emails'
 import { mensagemDeErro } from '@/lib/erros'
+import { useRascunhoFormulario } from '@/lib/rascunhoFormulario'
 import { UNIDADE } from '@/lib/unidade'
 import { cn } from '@/lib/utils'
 
@@ -220,14 +222,36 @@ function Formulario({ proposta }: { proposta?: PropostaCompleta }) {
   // e o "A/C" da última proposta dele; sem proposta anterior, o contato principal
   // do cadastro. Roda uma vez por cliente escolhido e não altera o cadastro.
   const anteriores = useAnterioresDoCliente(clienteId, proposta?.id ?? undefined)
-  const pagamentoFixo = anteriores.data?.fixo ?? null
+  // O prazo fixo do cadastro do cliente vale mais que o "fixar" das propostas anteriores.
+  const prazosCadastro =
+    cliente.data?.id === clienteId ? (cliente.data?.prazos_pagamento_fixo ?? null) : null
+  const fixoCadastro: PagamentoFixo | null = prazosCadastro?.length
+    ? {
+        prazo_pagamento_dias: prazosCadastro[0],
+        prazos_pagamento: prazosCadastro.length > 1 ? prazosCadastro : null,
+        condicao_pagamento: cliente.data?.condicao_pagamento_fixa ?? 'boleto bancário',
+        cartao_parcelas: null,
+        cartao_juros: null,
+      }
+    : null
+  const pagamentoFixo = fixoCadastro ?? anteriores.data?.fixo ?? null
   const preenchidoPara = useRef<string | null>(null)
+  // Proposta em andamento: sair para ver outra tela e voltar não perde o que foi digitado.
+  const rascunho = useRascunhoFormulario({
+    chave: `${proposta ? `proposta:${proposta.id}` : `proposta-nova:${parametros.toString()}`}:${perfil.id}`,
+    formularios: { proposta: form },
+    // O que voltou já tem o pagamento e o contato: não preenche de novo pelo cliente.
+    aoRestaurar: () => {
+      preenchidoPara.current = form.getValues('cliente_id') || null
+    },
+  })
   useEffect(() => {
     const c = cliente.data
     if (!c || editando || c.id !== clienteId || anteriores.isPending) return
     if (preenchidoPara.current === c.id) return
     preenchidoPara.current = c.id
-    const { fixo, contato: ultimo } = anteriores.data ?? {}
+    const { fixo: fixoProposta, contato: ultimo } = anteriores.data ?? {}
+    const fixo = fixoCadastro ?? fixoProposta
 
     form.setValue('prazo_pagamento_dias', fixo ? prazosParaCampo(fixo) : '28')
     form.setValue('condicao_pagamento', fixo?.condicao_pagamento ?? 'boleto bancário')
@@ -256,6 +280,8 @@ function Formulario({ proposta }: { proposta?: PropostaCompleta }) {
       'contato_email',
       contato?.email || juntarEmails([c.email, ...(c.emails_extras ?? [])]),
     )
+    // fixoCadastro vem de cliente.data (já na lista).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cliente.data, clienteId, editando, form, anteriores.isPending, anteriores.data])
 
   function aoEscolherCliente(c: ClienteEscolhido | null) {
@@ -304,6 +330,7 @@ function Formulario({ proposta }: { proposta?: PropostaCompleta }) {
           )
         }
       }
+      rascunho.encerrar()
       navegar(`/propostas/${idSalvo}?salva=1`, { replace: true })
     } catch (erro) {
       form.setError('root', { message: mensagemDeErro(erro) })
@@ -341,6 +368,11 @@ function Formulario({ proposta }: { proposta?: PropostaCompleta }) {
         </Button>
       </div>
 
+      <AvisoRascunho
+        salvoEm={rascunho.restaurado}
+        aoDescartar={rascunho.descartar}
+        oQue={editando ? 'Alteração em andamento' : 'Proposta em andamento'}
+      />
       {errors.root && <Aviso tipo="erro">{errors.root.message}</Aviso>}
 
       <div className={mostrarPrevia ? 'grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]' : ''}>
@@ -658,7 +690,12 @@ function Formulario({ proposta }: { proposta?: PropostaCompleta }) {
                 </Button>
               </Campo>
             )}
-            <CamposPagamento form={form} fixo={pagamentoFixo} temCliente={!!clienteId} />
+            <CamposPagamento
+              form={form}
+              fixo={pagamentoFixo}
+              doCadastro={!!fixoCadastro}
+              temCliente={!!clienteId}
+            />
             <CampoValor
               form={form}
               nome="acrescimo_fora_horario"
@@ -1400,11 +1437,14 @@ const FORMAS_MENSAIS = ['aditivo no contrato', 'contrato mensal']
 function CamposPagamento({
   form,
   fixo,
+  doCadastro,
   temCliente,
 }: {
   form: UseFormReturn<FormProposta>
-  /** Pagamento fixo do cliente (de uma proposta anterior), se houver. */
+  /** Pagamento fixo do cliente (do cadastro ou de uma proposta anterior), se houver. */
   fixo: PagamentoFixo | null
+  /** O fixo vem do cadastro do cliente (muda lá, não na proposta). */
+  doCadastro: boolean
   temCliente: boolean
 }) {
   const { errors } = form.formState
@@ -1552,6 +1592,7 @@ function CamposPagamento({
         <PagamentoFixoDoCliente
           form={form}
           fixo={fixo}
+          doCadastro={doCadastro}
           igual={!!fixo && mesmoPagamento(fixo, { condicao, prazo, parcelas, juros })}
         />
       )}
@@ -1590,14 +1631,45 @@ function descreverPagamento(p: PagamentoFixo) {
 function PagamentoFixoDoCliente({
   form,
   fixo,
+  doCadastro,
   igual,
 }: {
   form: UseFormReturn<FormProposta>
   fixo: PagamentoFixo | null
+  doCadastro: boolean
   igual: boolean
 }) {
   const marcado = useWatch({ control: form.control, name: 'pagamento_fixo' })
   const mudar = { shouldDirty: true } as const
+
+  // Prazo fixo do cadastro do cliente: muda lá; aqui só dá para usar outro nesta proposta.
+  if (fixo && doCadastro) {
+    return (
+      <div className="flex items-start gap-2 rounded-xl bg-verde/10 px-3 py-2 text-sm text-verde-escuro">
+        <Pin className="mt-0.5 size-4 shrink-0 text-verde" aria-hidden />
+        <p>
+          {igual ? (
+            <strong>Prazo fixo do cadastro do cliente.</strong>
+          ) : (
+            <>
+              Prazo fixo do cadastro do cliente: <strong>{descreverPagamento(fixo)}</strong>. Esta
+              proposta está com outro prazo.{' '}
+              <button
+                type="button"
+                className="font-semibold text-verde underline"
+                onClick={() => voltarAoFixo(fixo)}
+              >
+                Voltar ao fixo
+              </button>
+            </>
+          )}{' '}
+          <span className="text-texto-suave">
+            Para mudar o fixo, altere no cadastro do cliente.
+          </span>
+        </p>
+      </div>
+    )
+  }
 
   if (fixo && igual) {
     return (

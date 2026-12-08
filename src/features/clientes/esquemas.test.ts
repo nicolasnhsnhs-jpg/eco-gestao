@@ -63,3 +63,30 @@ describe('e-mails do financeiro separados', () => {
     expect(r.error?.issues[0]?.path).toEqual(['emails_financeiro'])
   })
 })
+
+describe('prazo fixo de pagamento do cliente', () => {
+  const base = { ...CLIENTE_VAZIO, nome: 'Cliente Teste' }
+  it('marcado: grava os dias e a forma', () => {
+    const d = esquemaCliente.parse({
+      ...base,
+      prazo_fixo: true,
+      prazo_fixo_dias: '60',
+      condicao_fixa: 'depósito bancário',
+    })
+    expect(clienteParaBanco(d)).toMatchObject({
+      prazos_pagamento_fixo: [60],
+      condicao_pagamento_fixa: 'depósito bancário',
+    })
+    expect(clienteParaBanco({ ...d, prazo_fixo_dias: '30/60' }).prazos_pagamento_fixo).toEqual([
+      30, 60,
+    ])
+  })
+  it('marcado sem dias válidos não passa; desmarcado grava vazio', () => {
+    expect(
+      esquemaCliente.safeParse({ ...base, prazo_fixo: true, prazo_fixo_dias: '' }).success,
+    ).toBe(false)
+    expect(
+      clienteParaBanco(esquemaCliente.parse({ ...base, prazo_fixo_dias: '60' })),
+    ).toMatchObject({ prazos_pagamento_fixo: null, condicao_pagamento_fixa: null })
+  })
+})

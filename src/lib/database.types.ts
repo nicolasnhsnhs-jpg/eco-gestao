@@ -1506,6 +1506,8 @@ export type Database = {
           atualizado_por: string | null
           busca_texto: string
           cpf_cnpj: string | null
+          condicao_pagamento_fixa: string | null
+          prazos_pagamento_fixo: number[] | null
           criado_em: string
           criado_por: string | null
           email: string | null
@@ -1532,6 +1534,8 @@ export type Database = {
           atualizado_por?: string | null
           busca_texto?: string
           cpf_cnpj?: string | null
+          condicao_pagamento_fixa?: string | null
+          prazos_pagamento_fixo?: number[] | null
           criado_em?: string
           criado_por?: string | null
           email?: string | null
@@ -1557,6 +1561,8 @@ export type Database = {
           atualizado_por?: string | null
           busca_texto?: string
           cpf_cnpj?: string | null
+          condicao_pagamento_fixa?: string | null
+          prazos_pagamento_fixo?: number[] | null
           criado_em?: string
           criado_por?: string | null
           email?: string | null

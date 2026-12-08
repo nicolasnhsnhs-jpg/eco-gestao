@@ -4,6 +4,7 @@ import { useForm, useWatch } from 'react-hook-form'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { z } from 'zod'
 
+import { AvisoRascunho } from '@/components/AvisoRascunho'
 import { Aviso } from '@/components/ui/Aviso'
 import { Button } from '@/components/ui/Button'
 import { Campo, Input, Textarea } from '@/components/ui/Campo'
@@ -13,6 +14,7 @@ import { SelectForm } from '@/components/ui/SelectForm'
 import { hojeISO } from '@/lib/datas'
 import { lerValor, mascaraValor, valorParaCampo } from '@/lib/dinheiro'
 import { mensagemDeErro } from '@/lib/erros'
+import { useRascunhoFormulario } from '@/lib/rascunhoFormulario'
 import { PAPEIS_ACESSO_TOTAL, veValorDeContrato } from '@/lib/papeis'
 
 import { usePerfil } from '../auth/useAuth'
@@ -129,6 +131,11 @@ function Formulario({ contrato }: { contrato?: ContratoResumo }) {
           proposta_id: p.get('proposta') ?? '',
         },
   })
+  // Cadastro em andamento: sair para ver outra tela e voltar não perde o que foi digitado.
+  const rascunho = useRascunhoFormulario({
+    chave: `${contrato ? `contrato:${contrato.id}` : `contrato-novo:${p.toString()}`}:${perfil.id}`,
+    formularios: { contrato: form },
+  })
   const { errors, isSubmitting } = form.formState
   const [clienteId, clienteNome, diaVencimento, descricaoAtual] = useWatch({
     control: form.control,
@@ -171,6 +178,7 @@ function Formulario({ contrato }: { contrato?: ContratoResumo }) {
             : {}),
         },
       })
+      rascunho.encerrar()
       navegar(`/contratos/${id}`, { replace: true })
     } catch (erro) {
       form.setError('root', { message: mensagemDeErro(erro) })
@@ -190,6 +198,11 @@ function Formulario({ contrato }: { contrato?: ContratoResumo }) {
         <ArrowLeft className="size-4" aria-hidden /> Voltar
       </button>
       <h1 className="text-2xl font-bold">{editando ? 'Editar contrato' : 'Novo contrato'}</h1>
+      <AvisoRascunho
+        salvoEm={rascunho.restaurado}
+        aoDescartar={rascunho.descartar}
+        oQue={editando ? 'Alteração em andamento' : 'Contrato em andamento'}
+      />
       {errors.root && <Aviso tipo="erro">{errors.root.message}</Aviso>}
 
       <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-5">

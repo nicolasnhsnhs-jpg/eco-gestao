@@ -283,6 +283,15 @@ function Ficha({ cliente }: { cliente: ClienteCompleto }) {
                 <dt className="text-texto-suave">Vendedor responsável</dt>
                 <dd className="font-semibold">{cliente.vendedor?.nome ?? 'Sem vendedor'}</dd>
               </div>
+              {!!cliente.prazos_pagamento_fixo?.length && (
+                <div>
+                  <dt className="text-texto-suave">Prazo fixo de pagamento</dt>
+                  <dd className="font-semibold">
+                    {cliente.prazos_pagamento_fixo.join('/')} dias
+                    {cliente.condicao_pagamento_fixa && ` · ${cliente.condicao_pagamento_fixa}`}
+                  </dd>
+                </div>
+              )}
               {daCarteira && (
                 <div>
                   <dt className="text-texto-suave">Último atendimento</dt>

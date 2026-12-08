@@ -4,6 +4,8 @@ import type { Database } from '@/lib/database.types'
 import { cnpjValido, cpfValido, limparDocumento, soNumeros, telefoneValido } from '@/lib/documentos'
 import { UNIDADE } from '@/lib/unidade'
 
+import { lerPrazos } from '../propostas/modelos'
+
 /*
  * Regras dos formulários de clientes (o que é obrigatório, o que é válido)
  * e a conversão do que foi digitado para o formato do banco.
@@ -121,8 +123,21 @@ export const esquemaCliente = z
     vendedor_responsavel_id: z.string(),
     origem: textoOpcional,
     observacoes: textoOpcional,
+    // Prazo fixo de pagamento: a proposta nova do cliente já vem com ele.
+    prazo_fixo: z.boolean(),
+    prazo_fixo_dias: textoOpcional,
+    condicao_fixa: textoOpcional,
   })
   .superRefine((d, ctx) => {
+    if (d.prazo_fixo) {
+      const prazos = lerPrazos(d.prazo_fixo_dias)
+      if (!prazos?.length)
+        ctx.addIssue({
+          code: 'custom',
+          path: ['prazo_fixo_dias'],
+          message: 'Informe os dias (ex.: 28, 60 ou 30/60), de 0 a 365 e em ordem.',
+        })
+    }
     if (d.separar_financeiro && !d.emails_financeiro.some((e) => e.valor.trim())) {
       ctx.addIssue({
         code: 'custom',
@@ -159,6 +174,9 @@ export const CLIENTE_VAZIO: FormCliente = {
   vendedor_responsavel_id: '',
   origem: '',
   observacoes: '',
+  prazo_fixo: false,
+  prazo_fixo_dias: '',
+  condicao_fixa: 'boleto bancário',
 }
 
 /**
@@ -196,6 +214,8 @@ export function clienteParaBanco(f: FormCliente) {
     vendedor_responsavel_id: ouNulo(f.vendedor_responsavel_id),
     origem: ouNulo(f.origem),
     observacoes: ouNulo(f.observacoes),
+    prazos_pagamento_fixo: f.prazo_fixo ? (lerPrazos(f.prazo_fixo_dias) ?? null) : null,
+    condicao_pagamento_fixa: f.prazo_fixo ? ouNulo(f.condicao_fixa) : null,
   }
 }
 
