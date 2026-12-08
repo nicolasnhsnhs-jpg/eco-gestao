@@ -76,13 +76,16 @@ function Formulario({
   const errosPara = emailsInvalidos(destinatarios)
   const errosOculta = emailsInvalidos(copiaOculta)
   const comErro = errosPara.length > 0 || errosOculta.length > 0
-  // Esta OS primeiro.
+  // Esta OS primeiro (mesmo já enviada, para mandar de novo); das outras, só as que ainda
+  // não foram ao cliente.
   const lista: {
     id: string
     numero: string
     data_agendada: string
     tipo: { nome: string } | null
-  }[] = [...(ordens.data ?? [])]
+    enviada?: boolean
+  }[] = (ordens.data ?? []).filter((o) => !o.enviada || o.id === os.id)
+  const jaEnviadas = (ordens.data ?? []).filter((o) => o.enviada && o.id !== os.id).length
   const atual = lista.findIndex((o) => o.id === os.id)
   if (atual > 0) lista.unshift(...lista.splice(atual, 1))
   if (atual < 0) lista.unshift({ id: os.id, numero: os.numero, data_agendada: '', tipo: null })
@@ -106,6 +109,7 @@ function Formulario({
       void queryClient.invalidateQueries({
         queryKey: ['clientes', os.cliente_id, 'ultimo-envio-documentos'],
       })
+      void queryClient.invalidateQueries({ queryKey: ['os', 'do-cliente', os.cliente_id] })
       setMensagem({
         tipo: 'sucesso',
         texto: `Enviado para ${juntarEmails(r.para)}, com ${r.os.join(', ')}.`,
@@ -140,10 +144,18 @@ function Formulario({
                   .map((t) => ` · ${t}`)
                   .join('')}
                 {o.id === os.id && ' · esta OS'}
+                {o.enviada && ' · já enviada'}
               </span>
             </span>
           </label>
         ))}
+        {jaEnviadas > 0 && (
+          <p className="text-sm text-texto-suave">
+            {jaEnviadas === 1
+              ? '1 OS deste cliente já foi enviada e não aparece aqui.'
+              : `${jaEnviadas} OS deste cliente já foram enviadas e não aparecem aqui.`}
+          </p>
+        )}
         <p className="text-sm text-texto-suave">
           Vai sem certificado. Se o serviço tem certificado, envie pela tela do certificado.
         </p>

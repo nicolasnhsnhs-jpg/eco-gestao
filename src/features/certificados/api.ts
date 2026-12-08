@@ -648,22 +648,46 @@ export function destinatariosPadrao(
   return juntarEmails(separarEmails([emailProposta, ...doCadastro].filter(Boolean).join('; ')))
 }
 
-/** OS do cliente que podem ir junto com o certificado (as mais recentes primeiro). */
+/**
+ * OS do cliente que podem ir junto no e-mail (as mais recentes primeiro). `enviada` diz se
+ * ela já foi ao cliente: está num e-mail do ADM (E-mails enviados) ou na lista "com OS" de
+ * um certificado enviado (envios de antes da aba guardam só no certificado).
+ */
 export function useOsDoCliente(clienteId: string | undefined) {
   return useQuery({
     queryKey: ['os', 'do-cliente', clienteId],
     enabled: !!clienteId,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('ordens_servico')
-        .select('id, numero, status, data_agendada, tipo:tipos_servico(nome)')
-        .eq('cliente_id', clienteId!)
-        .eq('treinamento', false)
-        .in('status', ['concluida', 'conferida'])
-        .order('data_agendada', { ascending: false })
-        .limit(30)
-      if (error) throw error
-      return data
+      const [ordens, emails, certificados] = await Promise.all([
+        supabase
+          .from('ordens_servico')
+          .select('id, numero, status, data_agendada, tipo:tipos_servico(nome)')
+          .eq('cliente_id', clienteId!)
+          .eq('treinamento', false)
+          .in('status', ['concluida', 'conferida'])
+          .order('data_agendada', { ascending: false })
+          .limit(60),
+        supabase
+          .from('emails_enviados')
+          .select('os_ids')
+          .eq('cliente_id', clienteId!)
+          .eq('setor', 'administrativo')
+          .in('tipo', ['os', 'certificado']),
+        supabase
+          .from('certificados')
+          .select('enviado_com_os')
+          .eq('cliente_id', clienteId!)
+          .not('enviado_em', 'is', null),
+      ])
+      if (ordens.error) throw ordens.error
+      if (emails.error) throw emails.error
+      if (certificados.error) throw certificados.error
+      const ids = new Set<string>()
+      const numeros = new Set<string>()
+      for (const e of emails.data) for (const id of e.os_ids ?? []) ids.add(id)
+      for (const c of certificados.data)
+        for (const n of (c.enviado_com_os ?? '').split(',')) if (n.trim()) numeros.add(n.trim())
+      return ordens.data.map((o) => ({ ...o, enviada: ids.has(o.id) || numeros.has(o.numero) }))
     },
   })
 }

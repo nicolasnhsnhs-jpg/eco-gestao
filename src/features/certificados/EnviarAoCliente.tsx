@@ -87,13 +87,16 @@ function Formulario({
   const errosPara = emailsInvalidos(destinatarios)
   const errosOculta = emailsInvalidos(copiaOculta)
   const comErro = errosPara.length > 0 || errosOculta.length > 0
-  // A OS do certificado sempre aparece, mesmo que ainda não esteja concluída.
+  // A OS do certificado sempre aparece, mesmo que ainda não esteja concluída ou já tenha
+  // sido enviada; das outras, só as que ainda não foram ao cliente.
   const lista: {
     id: string
     numero: string
     data_agendada: string
     tipo: { nome: string } | null
-  }[] = [...(ordens.data ?? [])]
+    enviada?: boolean
+  }[] = (ordens.data ?? []).filter((o) => !o.enviada || o.id === c.os_id)
+  const jaEnviadas = (ordens.data ?? []).filter((o) => o.enviada && o.id !== c.os_id).length
   if (c.os && !lista.some((o) => o.id === c.os!.id))
     lista.unshift({ id: c.os.id, numero: c.os.numero, data_agendada: '', tipo: null })
 
@@ -124,6 +127,7 @@ function Formulario({
       void queryClient.invalidateQueries({
         queryKey: ['clientes', c.cliente_id, 'ultimo-envio-documentos'],
       })
+      void queryClient.invalidateQueries({ queryKey: ['os', 'do-cliente', c.cliente_id] })
       setMensagem({
         tipo: 'sucesso',
         texto: `Enviado para ${juntarEmails(r.para)}${r.os.length ? `, com ${r.os.join(', ')}` : ''}.`,
@@ -157,7 +161,11 @@ function Formulario({
           Certificado {c.numero}
         </label>
         {lista.length === 0 && (
-          <p className="text-sm text-texto-suave">Nenhuma OS concluída deste cliente.</p>
+          <p className="text-sm text-texto-suave">
+            {jaEnviadas > 0
+              ? 'As OS concluídas deste cliente já foram enviadas.'
+              : 'Nenhuma OS concluída deste cliente.'}
+          </p>
         )}
         {lista.map((o) => (
           <label key={o.id} className="flex items-center gap-2">
@@ -176,10 +184,18 @@ function Formulario({
                   .map((t) => ` · ${t}`)
                   .join('')}
                 {o.id === c.os_id && ' · deste certificado'}
+                {o.enviada && ' · já enviada'}
               </span>
             </span>
           </label>
         ))}
+        {lista.length > 0 && jaEnviadas > 0 && (
+          <p className="text-sm text-texto-suave">
+            {jaEnviadas === 1
+              ? '1 OS deste cliente já foi enviada e não aparece aqui.'
+              : `${jaEnviadas} OS deste cliente já foram enviadas e não aparecem aqui.`}
+          </p>
+        )}
       </div>
 
       <Campo
