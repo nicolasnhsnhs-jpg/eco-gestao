@@ -3526,6 +3526,233 @@ export type Database = {
           },
         ]
       }
+      licitacoes: {
+        Row: {
+          abertura_proposta: string | null
+          atualizada_em: string
+          dados: Json
+          encerramento_proposta: string | null
+          encontrada_em: string
+          id: string
+          informacao: string
+          link_origem: string
+          link_pncp: string
+          modalidade: string
+          municipio: string
+          numero: string
+          numero_controle_pncp: string
+          objeto: string
+          observacao: string
+          orgao: string
+          orgao_cnpj: string
+          palavras: string[]
+          processo: string
+          publicada_em: string | null
+          registro_precos: boolean
+          resumo: Json
+          resumo_em: string | null
+          situacao: string
+          situacao_em: string | null
+          situacao_pncp: string
+          situacao_por: string | null
+          uf: string
+          unidade: string
+          valor_estimado: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          abertura_proposta?: string | null
+          atualizada_em?: string
+          dados?: Json
+          encerramento_proposta?: string | null
+          encontrada_em?: string
+          id?: string
+          informacao?: string
+          link_origem?: string
+          link_pncp?: string
+          modalidade?: string
+          municipio?: string
+          numero?: string
+          numero_controle_pncp: string
+          objeto?: string
+          observacao?: string
+          orgao?: string
+          orgao_cnpj?: string
+          palavras?: string[]
+          processo?: string
+          publicada_em?: string | null
+          registro_precos?: boolean
+          resumo?: Json
+          resumo_em?: string | null
+          situacao?: string
+          situacao_em?: string | null
+          situacao_pncp?: string
+          situacao_por?: string | null
+          uf?: string
+          unidade?: string
+          valor_estimado?: number | null
+        }
+        Update: {
+          abertura_proposta?: string | null
+          atualizada_em?: string
+          dados?: Json
+          encerramento_proposta?: string | null
+          encontrada_em?: string
+          id?: string
+          informacao?: string
+          link_origem?: string
+          link_pncp?: string
+          modalidade?: string
+          municipio?: string
+          numero?: string
+          numero_controle_pncp?: string
+          objeto?: string
+          observacao?: string
+          orgao?: string
+          orgao_cnpj?: string
+          palavras?: string[]
+          processo?: string
+          publicada_em?: string | null
+          registro_precos?: boolean
+          resumo?: Json
+          resumo_em?: string | null
+          situacao?: string
+          situacao_em?: string | null
+          situacao_pncp?: string
+          situacao_por?: string | null
+          uf?: string
+          unidade?: string
+          valor_estimado?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'licitacoes_situacao_por_fkey'
+            columns: ['situacao_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      licitacoes_busca: {
+        Row: {
+          atualizado_em: string
+          ciclo_concluido_em: string | null
+          ciclo_iniciado_em: string | null
+          erro_em: string | null
+          id: number
+          lidas: number
+          proxima_pagina: number | null
+          rodando_desde: string | null
+          total_paginas: number | null
+          ultimo_erro: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          ciclo_concluido_em?: string | null
+          ciclo_iniciado_em?: string | null
+          erro_em?: string | null
+          id?: number
+          lidas?: number
+          proxima_pagina?: number | null
+          rodando_desde?: string | null
+          total_paginas?: number | null
+          ultimo_erro?: string | null
+        }
+        Update: {
+          atualizado_em?: string
+          ciclo_concluido_em?: string | null
+          ciclo_iniciado_em?: string | null
+          erro_em?: string | null
+          id?: number
+          lidas?: number
+          proxima_pagina?: number | null
+          rodando_desde?: string | null
+          total_paginas?: number | null
+          ultimo_erro?: string | null
+        }
+        Relationships: []
+      }
+      licitacoes_documentos: {
+        Row: {
+          caminho: string
+          criado_em: string
+          criado_por: string | null
+          descricao: string
+          id: string
+          licitacao_id: string
+          nome_arquivo: string
+          tamanho: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          caminho: string
+          criado_em?: string
+          criado_por?: string | null
+          descricao?: string
+          id?: string
+          licitacao_id: string
+          nome_arquivo: string
+          tamanho?: number | null
+        }
+        Update: {
+          caminho?: string
+          criado_em?: string
+          criado_por?: string | null
+          descricao?: string
+          id?: string
+          licitacao_id?: string
+          nome_arquivo?: string
+          tamanho?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'licitacoes_documentos_criado_por_fkey'
+            columns: ['criado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'licitacoes_documentos_licitacao_id_fkey'
+            columns: ['licitacao_id']
+            isOneToOne: false
+            referencedRelation: 'licitacoes'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      licitacoes_palavras: {
+        Row: {
+          criado_em: string
+          criado_por: string | null
+          id: string
+          palavra: string
+        }
+        ComputedFields: never
+        Insert: {
+          criado_em?: string
+          criado_por?: string | null
+          id?: string
+          palavra: string
+        }
+        Update: {
+          criado_em?: string
+          criado_por?: string | null
+          id?: string
+          palavra?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'licitacoes_palavras_criado_por_fkey'
+            columns: ['criado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       links_cadastro: {
         Row: {
           codigo: string
@@ -8851,6 +9078,14 @@ export type Database = {
           servicos: string
           vendedor: string
         }[]
+      }
+      licitacoes_avisar: {
+        Args: { p_chave: string; p_novas: number }
+        Returns: undefined
+      }
+      licitacoes_segredo_confere: {
+        Args: { p_segredo: string }
+        Returns: boolean
       }
       marcar_proposta_faturada: {
         Args: { p_proposta: string }

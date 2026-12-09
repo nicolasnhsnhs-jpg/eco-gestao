@@ -11,6 +11,7 @@ import {
   ClipboardSignature,
   FileCheck2,
   FileText,
+  Gavel,
   Fingerprint,
   HandCoins,
   House,
@@ -227,6 +228,13 @@ export const MENU: readonly ItemMenu[] = [
   },
   { rotulo: 'Minhas comissões', caminho: '/comissoes', icone: HandCoins, papeis: ['vendedor'] },
   { rotulo: 'Avisos', caminho: '/avisos', icone: Bell, papeis: TODOS, barraInferior: TODOS },
+  {
+    // Licitações do ramo achadas no PNCP: só o Administrador.
+    rotulo: 'Licitações',
+    caminho: '/licitacoes',
+    icone: Gavel,
+    papeis: ['admin'],
+  },
   { rotulo: 'Usuários', caminho: '/usuarios', icone: UserCog, papeis: ['admin'] },
 ]
 

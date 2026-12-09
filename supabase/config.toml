@@ -463,3 +463,7 @@ verify_jwt = false
 
 [functions.documentacao]
 verify_jwt = false
+
+# Licitações do PNCP: o pg_cron chama sem login (confere x-licitacoes-segredo); o botão confere o login de admin.
+[functions.licitacoes]
+verify_jwt = false

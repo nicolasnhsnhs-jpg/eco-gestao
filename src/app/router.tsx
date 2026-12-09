@@ -28,6 +28,8 @@ import { AgendaTvPage } from '@/features/agenda/AgendaTvPage'
 import { AdministrativoLayout } from '@/features/administrativo/AdministrativoLayout'
 import { AssinaturaPage } from '@/features/administrativo/assinatura/AssinaturaPage'
 import { EmailsEnviadosPage } from '@/features/emails/EmailsEnviadosPage'
+import { LicitacoesPage } from '@/features/licitacoes/LicitacoesPage'
+import { PregaoPage } from '@/features/licitacoes/PregaoPage'
 import { MultasPage } from '@/features/multas/MultasPage'
 import { GestaoPontoPage } from '@/features/ponto/GestaoPontoPage'
 import { PontoPage } from '@/features/ponto/PontoPage'
@@ -335,6 +337,24 @@ export const router = createBrowserRouter([
         element: (
           <ExigePapel papeis={['admin']}>
             <UsuariosPage />
+          </ExigePapel>
+        ),
+      },
+      {
+        // Licitações do PNCP: só o Administrador (nem o ADM principal, nem o financeiro).
+        path: 'licitacoes',
+        element: (
+          <ExigePapel papeis={['admin']}>
+            <LicitacoesPage />
+          </ExigePapel>
+        ),
+      },
+      {
+        // Resumo do pregão e documentos para rever no dia da disputa.
+        path: 'licitacoes/:id',
+        element: (
+          <ExigePapel papeis={['admin']}>
+            <PregaoPage />
           </ExigePapel>
         ),
       },
