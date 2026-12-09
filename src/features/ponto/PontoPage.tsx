@@ -401,16 +401,36 @@ export function TermoRosto({
 // ---------------------------------------------------------------------------
 type Candidato = { perfilId: string; nome: string; descritor: number[] | null; foto: Foto }
 
+/** Sem toque por este tempo, a câmera fecha e a tela volta ao botão. */
+const PARADO_MS = 30_000
+
+/**
+ * Celular fixo na parede: a tela fica só com o botão grande. A câmera abre no
+ * toque e fecha sozinha depois da batida, da desistência, de 30 s parada ou
+ * quando a tela apaga (assim ninguém bate ponto sem querer passando na frente,
+ * e a câmera não volta preta quando a tela acende de novo).
+ */
 function ModoAparelho() {
   const camera = useRef<CameraRef>(null)
   const bater = useBater()
   const pessoas = usePessoasDoPonto(true)
+  const [cameraAberta, setCameraAberta] = useState(false)
   const [lendo, setLendo] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   const [candidato, setCandidato] = useState<Candidato | null>(null)
   const [escolher, setEscolher] = useState<{ foto: Foto; descritor: number[] | null } | null>(null)
-  const [feita, setFeita] = useState<{ m: Marcacao; nome: string } | null>(null)
+  const [feita, setFeita] = useState<{ m: Marcacao; nome: string; tipo: string } | null>(null)
   const [jaBateu, setJaBateu] = useState<{ c: Candidato; r: BatidaRecente } | null>(null)
+
+  const emAndamento = cameraAberta || !!candidato || !!escolher || !!jaBateu
+
+  function voltarAoInicio() {
+    setCameraAberta(false)
+    setCandidato(null)
+    setEscolher(null)
+    setJaBateu(null)
+    setErro(null)
+  }
 
   // A confirmação some sozinha, para a próxima pessoa.
   useEffect(() => {
@@ -419,10 +439,33 @@ function ModoAparelho() {
     return () => clearTimeout(t)
   }, [feita])
 
-  async function aoBater() {
+  // Ninguém mexeu: fecha a câmera e as perguntas, para a próxima pessoa não
+  // encontrar o "É você?" de outro.
+  useEffect(() => {
+    if (!emAndamento || lendo || bater.isPending) return
+    const t = setTimeout(voltarAoInicio, PARADO_MS)
+    return () => clearTimeout(t)
+  }, [emAndamento, lendo, bater.isPending, cameraAberta, candidato, escolher, jaBateu, erro])
+
+  // Tela apagou: volta ao botão.
+  useEffect(() => {
+    function aoMudar() {
+      if (document.visibilityState === 'hidden') {
+        voltarAoInicio()
+        setFeita(null)
+      }
+    }
+    document.addEventListener('visibilitychange', aoMudar)
+    return () => document.removeEventListener('visibilitychange', aoMudar)
+  }, [])
+
+  async function aoRegistrar() {
     setErro(null)
     const foto = await camera.current?.tirar()
-    if (!foto) return
+    if (!foto) {
+      setErro('A câmera ainda está abrindo. Espere a imagem aparecer e toque de novo.')
+      return
+    }
     setLendo(true)
     try {
       const descritor = await descritorDoRosto(foto.canvas)
@@ -432,6 +475,8 @@ function ModoAparelho() {
       }
       const achados = await identificar(descritor)
       const melhor = achados?.[0]
+      // Foto tirada: a câmera já pode fechar.
+      setCameraAberta(false)
       if (melhor && melhor.distancia <= LIMITE_ROSTO) {
         setCandidato({ perfilId: melhor.perfil_id, nome: melhor.nome, descritor, foto })
       } else {
@@ -464,7 +509,17 @@ function ModoAparelho() {
     bater.mutate(
       { foto: c.foto, perfilId: c.perfilId, paraOutro: true, descritor: c.descritor },
       {
-        onSuccess: (m) => setFeita({ m, nome: c.nome }),
+        onSuccess: async (m) => {
+          // Qual batida foi (entrada, saída para o intervalo…), pela ordem do dia.
+          let tipo = 'Batida'
+          try {
+            const u = await ultimaBatidaHoje(c.perfilId)
+            if (u) tipo = proximaBatida(u.quantas - 1)
+          } catch {
+            // Fica "Batida": o ponto já está registrado.
+          }
+          setFeita({ m, nome: c.nome, tipo })
+        },
         onError: (e) => setErro(mensagemDeErro(e)),
         onSettled: () => {
           setCandidato(null)
@@ -479,7 +534,7 @@ function ModoAparelho() {
       <Confirmacao
         nome={feita.nome}
         momento={feita.m.momento}
-        tipo="Batida"
+        tipo={feita.tipo}
         aoFechar={() => setFeita(null)}
       />
     )
@@ -488,14 +543,40 @@ function ModoAparelho() {
   return (
     <div className="mx-auto flex max-w-sm flex-col gap-4">
       <h1 className="text-center text-2xl font-bold">Bater ponto</h1>
-      <Camera ref={camera} />
+      {cameraAberta ? (
+        <>
+          <Camera ref={camera} />
+          <div className="grid grid-cols-[auto_1fr] gap-2">
+            <Button
+              variante="secundario"
+              className="min-h-14"
+              disabled={lendo}
+              onClick={voltarAoInicio}
+            >
+              Cancelar
+            </Button>
+            <Button className="min-h-14 text-lg" disabled={lendo} onClick={aoRegistrar}>
+              <ScanFace className="size-6" aria-hidden />
+              {lendo ? 'Reconhecendo…' : 'Registrar'}
+            </Button>
+          </div>
+        </>
+      ) : (
+        <Button
+          className="min-h-48 flex-col gap-3 text-2xl"
+          disabled={bater.isPending}
+          onClick={() => {
+            setErro(null)
+            setCameraAberta(true)
+          }}
+        >
+          <Fingerprint className="size-14" aria-hidden />
+          {bater.isPending ? 'Registrando…' : 'Bater ponto'}
+        </Button>
+      )}
       {erro && <Aviso tipo="erro">{erro}</Aviso>}
-      <Button className="min-h-14 text-lg" disabled={lendo || bater.isPending} onClick={aoBater}>
-        <ScanFace className="size-6" aria-hidden />
-        {lendo ? 'Reconhecendo…' : bater.isPending ? 'Registrando…' : 'Bater ponto'}
-      </Button>
 
-      <Modal aberto={!!candidato} aoFechar={() => setCandidato(null)} titulo="É você?">
+      <Modal aberto={!!candidato} aoFechar={voltarAoInicio} titulo="É você?">
         {candidato && (
           <div className="flex flex-col gap-4 text-center">
             <p className="text-2xl font-bold">{candidato.nome}</p>
@@ -520,12 +601,12 @@ function ModoAparelho() {
       <AvisoJaBateu
         recente={jaBateu?.r ?? null}
         nome={jaBateu?.c.nome}
-        aoCancelar={() => setJaBateu(null)}
+        aoCancelar={voltarAoInicio}
         aoBaterDeNovo={() => jaBateu && registrar(jaBateu.c)}
         ocupado={bater.isPending}
       />
 
-      <Modal aberto={!!escolher} aoFechar={() => setEscolher(null)} titulo="Quem está batendo?">
+      <Modal aberto={!!escolher} aoFechar={voltarAoInicio} titulo="Quem está batendo?">
         <p className="mb-3 text-sm text-texto-suave">
           O rosto não foi reconhecido. Escolha o seu nome: a batida vai para o administrativo
           conferir.
