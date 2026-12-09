@@ -126,7 +126,7 @@ describe('entradasDoPapel', () => {
       'Propostas: /propostas /orcamentos',
       '/servicos',
       '/certificados',
-      '/documentacao/enviar',
+      '/documentos',
       '/contratos',
       '/ponto',
       '/comissoes',

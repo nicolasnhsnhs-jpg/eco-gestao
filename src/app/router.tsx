@@ -295,7 +295,7 @@ export const router = createBrowserRouter([
       {
         path: 'documentos',
         element: (
-          <ExigePapel papeis={PAPEIS_GESTAO}>
+          <ExigePapel papeis={COMERCIAL}>
             <Outlet />
           </ExigePapel>
         ),

@@ -11,6 +11,8 @@ import { cpfValido, formatarCpf } from '@/lib/documentos'
 import { mensagemDeErro } from '@/lib/erros'
 import { NOME_DO_PAPEL, type Papel } from '@/lib/papeis'
 
+import { usePerfil } from '../auth/useAuth'
+
 import {
   useDadosOperadores,
   useSalvarDadosOperador,
@@ -107,6 +109,8 @@ function LinhaOperador({
   nomes: Map<string, string>
 }) {
   const salvar = useSalvarDadosOperador()
+  // O vendedor consulta; quem altera é o escritório.
+  const soConsulta = usePerfil().papel === 'vendedor'
   const [f, setF] = useState({
     nome_completo: o.nome_completo,
     cpf: o.cpf ? formatarCpf(o.cpf) : '',
@@ -139,68 +143,79 @@ function LinhaOperador({
           <Etiqueta cor="alerta">Falta {!o.nome_completo ? 'nome completo' : 'CPF'}</Etiqueta>
         )}
       </div>
-      <form
-        className="grid gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-start"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (erroCpf || !mudou) return
-          setSalvo(false)
-          salvar.mutate(
-            { id: o.id, ...f, numero, numeroMudou },
-            { onSuccess: () => setSalvo(true) },
-          )
-        }}
-      >
-        <Input
-          aria-label={`Nome completo de ${o.nome}`}
-          placeholder="Nome completo"
-          value={f.nome_completo}
-          maxLength={120}
-          onChange={(e) => setF({ ...f, nome_completo: e.target.value })}
-        />
-        <div className="flex flex-col gap-1">
-          <Input
-            aria-label={`CPF de ${o.nome}`}
-            placeholder="CPF"
-            inputMode="numeric"
-            value={f.cpf}
-            aria-invalid={!!erroCpf}
-            onChange={(e) => setF({ ...f, cpf: formatarCpf(e.target.value) })}
-          />
-          {erroCpf && (
-            <p className="text-sm text-perigo" role="alert">
-              {erroCpf}
-            </p>
-          )}
-        </div>
-        <Input
-          aria-label={`RG de ${o.nome}`}
-          placeholder="RG (opcional)"
-          value={f.rg}
-          maxLength={30}
-          onChange={(e) => setF({ ...f, rg: e.target.value })}
-        />
-        <Select
-          aria-label={`Número de ${o.nome} na agenda`}
-          value={f.numero}
-          onChange={(e) => setF({ ...f, numero: e.target.value })}
-        >
-          <option value="">Nº na agenda…</option>
-          {agenda.map((t) => {
-            const deOutro = t.usuario_id && t.usuario_id !== o.id ? nomes.get(t.usuario_id) : null
-            return (
-              <option key={t.numero} value={t.numero}>
-                {t.numero} · {t.nome}
-                {!t.ativo ? ' (inativo)' : ''}
-                {deOutro ? ` (hoje: ${deOutro})` : ''}
-              </option>
+      {soConsulta ? (
+        <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
+          <dt className="text-texto-suave">Nome completo</dt>
+          <dd>{o.nome_completo || '—'}</dd>
+          <dt className="text-texto-suave">CPF</dt>
+          <dd>{o.cpf ? formatarCpf(o.cpf) : '—'}</dd>
+          <dt className="text-texto-suave">RG</dt>
+          <dd>{o.rg || '—'}</dd>
+        </dl>
+      ) : (
+        <form
+          className="grid gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-start"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (erroCpf || !mudou) return
+            setSalvo(false)
+            salvar.mutate(
+              { id: o.id, ...f, numero, numeroMudou },
+              { onSuccess: () => setSalvo(true) },
             )
-          })}
-        </Select>
-        <Button type="submit" disabled={!mudou || !!erroCpf || salvar.isPending}>
-          {salvar.isPending ? 'Salvando…' : 'Salvar'}
-        </Button>
-      </form>
+          }}
+        >
+          <Input
+            aria-label={`Nome completo de ${o.nome}`}
+            placeholder="Nome completo"
+            value={f.nome_completo}
+            maxLength={120}
+            onChange={(e) => setF({ ...f, nome_completo: e.target.value })}
+          />
+          <div className="flex flex-col gap-1">
+            <Input
+              aria-label={`CPF de ${o.nome}`}
+              placeholder="CPF"
+              inputMode="numeric"
+              value={f.cpf}
+              aria-invalid={!!erroCpf}
+              onChange={(e) => setF({ ...f, cpf: formatarCpf(e.target.value) })}
+            />
+            {erroCpf && (
+              <p className="text-sm text-perigo" role="alert">
+                {erroCpf}
+              </p>
+            )}
+          </div>
+          <Input
+            aria-label={`RG de ${o.nome}`}
+            placeholder="RG (opcional)"
+            value={f.rg}
+            maxLength={30}
+            onChange={(e) => setF({ ...f, rg: e.target.value })}
+          />
+          <Select
+            aria-label={`Número de ${o.nome} na agenda`}
+            value={f.numero}
+            onChange={(e) => setF({ ...f, numero: e.target.value })}
+          >
+            <option value="">Nº na agenda…</option>
+            {agenda.map((t) => {
+              const deOutro = t.usuario_id && t.usuario_id !== o.id ? nomes.get(t.usuario_id) : null
+              return (
+                <option key={t.numero} value={t.numero}>
+                  {t.numero} · {t.nome}
+                  {!t.ativo ? ' (inativo)' : ''}
+                  {deOutro ? ` (hoje: ${deOutro})` : ''}
+                </option>
+              )
+            })}
+          </Select>
+          <Button type="submit" disabled={!mudou || !!erroCpf || salvar.isPending}>
+            {salvar.isPending ? 'Salvando…' : 'Salvar'}
+          </Button>
+        </form>
+      )}
       {salvo && !mudou && (
         <p className="flex items-center gap-1 text-sm text-verde">
           <Check className="size-4" aria-hidden /> Salvo
