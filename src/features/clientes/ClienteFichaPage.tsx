@@ -18,7 +18,13 @@ import { Button } from '@/components/ui/Button'
 import { Carregando } from '@/components/ui/Carregando'
 import { Etiqueta } from '@/components/ui/Etiqueta'
 import { formatarDataHora } from '@/lib/datas'
-import { formatarDocumento, formatarTelefone, linkWhatsapp } from '@/lib/documentos'
+import {
+  ehCelular,
+  formatarDocumento,
+  formatarTelefone,
+  linkWhatsapp,
+  soNumeros,
+} from '@/lib/documentos'
 import { mensagemDeErro } from '@/lib/erros'
 import { PAPEIS_ACESSO_TOTAL, PAPEIS_GESTAO } from '@/lib/papeis'
 
@@ -177,12 +183,28 @@ function Ficha({ cliente }: { cliente: ClienteCompleto }) {
                   </a>
                 </div>
               )}
-              {[cliente.telefone, ...cliente.telefones_extras].filter(Boolean).map((t) => (
-                <a key={t} href={`tel:${t}`} className="inline-flex items-center gap-2">
-                  <Phone className="size-4 text-verde" aria-hidden />
-                  {formatarTelefone(t)}
-                </a>
-              ))}
+              {[cliente.telefone, ...cliente.telefones_extras]
+                .filter(
+                  (t): t is string => !!t && soNumeros(t) !== soNumeros(cliente.whatsapp ?? ''),
+                )
+                .map((t) => (
+                  <div key={t} className="flex flex-wrap items-center gap-3">
+                    <a href={`tel:${t}`} className="inline-flex items-center gap-2">
+                      <Phone className="size-4 text-verde" aria-hidden />
+                      {formatarTelefone(t)}
+                    </a>
+                    {ehCelular(t) && (
+                      <a
+                        href={linkWhatsapp(t)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="rounded-lg bg-[#25D366] px-3 py-1 text-sm font-semibold text-white"
+                      >
+                        WhatsApp
+                      </a>
+                    )}
+                  </div>
+                ))}
               {[cliente.email, ...cliente.emails_extras].filter(Boolean).map((e) => (
                 <a
                   key={e}
