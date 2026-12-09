@@ -12,7 +12,7 @@ import type { DadosPet, DadosPt, Medicao, TipoPermissao } from './permissaoModel
  * função permissao_preencher), na PET também as medições de gás, e assina em Pendências.
  */
 
-const CAMPOS = `*, participantes:permissao_participantes(perfil_id, nome, funcao, ordem, assinatura_caminho, assinada_em)`
+const CAMPOS = `*, participantes:permissao_participantes(perfil_id, nome, cpf, funcao, ordem, assinatura_caminho, assinada_em)`
 
 export type FiltroPermissoes = {
   tipo?: TipoPermissao

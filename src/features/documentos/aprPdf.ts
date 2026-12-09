@@ -25,7 +25,7 @@ import {
  *   dados do serviço | dados da empresa
  *   tabela das etapas (continua nas páginas seguintes, com o cabeçalho repetido)
  *   EPIs obrigatórios · emergência · direito de recusa · observações
- *   ciência dos trabalhadores: nome, função, assinatura e quando assinou
+ *   ciência dos trabalhadores: nome (e CPF), função, assinatura e quando assinou
  *   rodapé da empresa e "página x de y" em todas as páginas
  */
 
@@ -431,7 +431,12 @@ export async function gerarPdfApr(a: Apr): Promise<Blob> {
   for (const pessoa of pessoas) {
     if (espaco(LINHA_ASS)) cabecalhoAss()
     const meioLinha = y - LINHA_ASS / 2 - 3
-    texto(p, pessoa.nome, xAss[0] + 8, meioLinha, 9, f.medio, COR.texto)
+    if (pessoa.cpf) {
+      texto(p, pessoa.nome, xAss[0] + 8, meioLinha + 5, 9, f.medio, COR.texto)
+      texto(p, `CPF ${pessoa.cpf}`, xAss[0] + 8, meioLinha - 6, 7.5, f.normal, COR.suave)
+    } else {
+      texto(p, pessoa.nome, xAss[0] + 8, meioLinha, 9, f.medio, COR.texto)
+    }
     texto(p, pessoa.funcao, xAss[1] + 8, meioLinha, 8.5, f.normal, COR.texto)
     const bytes = pessoa.assinatura_caminho ? assinaturas[pessoa.assinatura_caminho] : undefined
     if (bytes) {

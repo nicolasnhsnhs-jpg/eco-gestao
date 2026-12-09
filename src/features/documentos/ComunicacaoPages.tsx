@@ -262,7 +262,8 @@ function Formulario({ comunicacao }: { comunicacao: Comunicacao | null }) {
       tecnicos: c.tecnicos.map((t, j) => {
         if (j !== i) return t
         const novo = { ...t, ...patch }
-        // Nome de um técnico conhecido: RG e CPF da última comunicação.
+        // Nome de um técnico conhecido: RG e CPF do cadastro (Documentos > Operadores) ou
+        // da última comunicação.
         if (patch.nome !== undefined) {
           const conhecido = tecnicoPeloNome(tecnicosConhecidos.data, patch.nome)
           if (conhecido) {
@@ -273,6 +274,13 @@ function Formulario({ comunicacao }: { comunicacao: Comunicacao | null }) {
         return novo
       }),
     })
+  }
+
+  /** Saiu do campo com o nome curto ("Wendel"): troca pelo nome completo do cadastro. */
+  function completarNomeTecnico(i: number) {
+    const t = c.tecnicos[i]
+    const conhecido = t && tecnicoPeloNome(tecnicosConhecidos.data, t.nome)
+    if (conhecido && conhecido.nome !== t.nome.trim()) mudarTecnico(i, { nome: conhecido.nome })
   }
 
   async function enviar(baixar: boolean) {
@@ -489,11 +497,12 @@ function Formulario({ comunicacao }: { comunicacao: Comunicacao | null }) {
               Técnicos autorizados
             </h2>
             <p className="text-sm text-texto-suave">
-              Escolha pelo nome: o RG e o CPF usados da última vez já vêm preenchidos.
+              Escolha pelo nome: o nome completo, o CPF e o RG vêm do cadastro em Documentos &gt;
+              Operadores (ou da última comunicação).
             </p>
             <datalist id="com-tecnicos">
               {tecnicosConhecidos.data?.map((t) => (
-                <option key={t.nome} value={t.nome} />
+                <option key={t.nome} value={t.nome} label={t.apelido} />
               ))}
             </datalist>
             {c.tecnicos.map((t, i) => (
@@ -504,6 +513,7 @@ function Formulario({ comunicacao }: { comunicacao: Comunicacao | null }) {
                   list="com-tecnicos"
                   value={t.nome}
                   onChange={(e) => mudarTecnico(i, { nome: e.target.value })}
+                  onBlur={() => completarNomeTecnico(i)}
                 />
                 <Input
                   aria-label={`RG do técnico ${i + 1}`}

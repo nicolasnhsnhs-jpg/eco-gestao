@@ -11,6 +11,7 @@ import { PresencaPage } from '@/features/agenda/PresencaPage'
 import { CronogramaPage } from '@/features/cronograma/CronogramaPage'
 import { AprFormPage, AprPage, AprsPage, DocumentosLayout } from '@/features/documentos/AprPages'
 import { ComunicacaoFormPage, ComunicacoesPage } from '@/features/documentos/ComunicacaoPages'
+import { OperadoresPage } from '@/features/documentos/OperadoresPage'
 import { AssinarAprPage, PendenciasPage } from '@/features/documentos/PendenciasPages'
 import { AssinarPermissaoPage } from '@/features/documentos/PermissaoAssinarPage'
 import {
@@ -300,6 +301,7 @@ export const router = createBrowserRouter([
               { index: true, element: <AprsPage /> },
               { path: 'comunicacoes', element: <ComunicacoesPage /> },
               { path: 'permissoes', element: <PermissoesPage /> },
+              { path: 'operadores', element: <OperadoresPage /> },
             ],
           },
           { path: 'permissoes/nova/:tipo', element: <PermissaoFormPage /> },

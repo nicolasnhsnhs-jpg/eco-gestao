@@ -50,6 +50,7 @@ export function DocumentosLayout() {
     { rotulo: 'Emissão de APR', caminho: '/documentos', fim: true },
     { rotulo: 'Comunicação de serviço', caminho: '/documentos/comunicacoes', fim: false },
     { rotulo: 'PET e PT', caminho: '/documentos/permissoes', fim: false },
+    { rotulo: 'Operadores', caminho: '/documentos/operadores', fim: false },
   ]
   return (
     <>

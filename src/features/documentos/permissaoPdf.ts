@@ -475,6 +475,7 @@ export async function gerarPdfPermissao(a: Permissao): Promise<Blob> {
     y -= hd
     await tabelaAssinaturas([
       { titulo: 'Nome', peso: 2.6, valor: (i) => pessoas[i].nome },
+      { titulo: 'CPF', peso: 1.3, valor: (i) => pessoas[i].cpf ?? '' },
       { titulo: 'Função', peso: 1.5, valor: (i) => pessoas[i].funcao },
       { titulo: 'Empresa', peso: 2, valor: () => empresa },
       { titulo: 'Assinatura', peso: 2, valor: () => null },
@@ -541,6 +542,7 @@ export async function gerarPdfPermissao(a: Permissao): Promise<Blob> {
     const tipos = d.tipos_servico.join(', ')
     await tabelaAssinaturas([
       { titulo: 'Nome', peso: 2.6, valor: (i) => pessoas[i].nome },
+      { titulo: 'CPF', peso: 1.3, valor: (i) => pessoas[i].cpf ?? '' },
       { titulo: 'Tipo de serviço', peso: 1.2, valor: () => tipos },
       { titulo: 'Função', peso: 1.5, valor: (i) => pessoas[i].funcao },
       { titulo: 'Assinatura', peso: 2, valor: () => null },

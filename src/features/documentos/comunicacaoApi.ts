@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import type { Json } from '@/lib/database.types'
+import { formatarCpf } from '@/lib/documentos'
 import { supabase } from '@/lib/supabase'
 
 import {
@@ -101,16 +102,22 @@ export function useApagarComunicacao() {
 const chaveNome = (nome: string) =>
   nome.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim()
 
+/** Técnico para escolher; `apelido` é o nome curto do usuário, quando o cadastro tem o completo. */
+export type TecnicoConhecido = TecnicoComunicacao & { apelido?: string }
+
 /**
- * Técnicos para escolher: os da agenda e os que já foram em outras comunicações,
- * com o RG e o CPF da última vez (não precisa digitar de novo).
+ * Técnicos para escolher: primeiro o cadastro de Documentos > Operadores (nome completo,
+ * CPF e RG), depois os que já foram em outras comunicações (RG e CPF da última vez) e
+ * os da agenda.
  */
 export function useTecnicosConhecidos() {
   return useQuery({
     queryKey: ['comunicacoes', 'tecnicos'],
     staleTime: 5 * 60_000,
     queryFn: async () => {
-      const [agenda, anteriores] = await Promise.all([
+      const [cadastro, pessoas, agenda, anteriores] = await Promise.all([
+        supabase.from('funcionarios_documentos').select('perfil_id, nome_completo, cpf, rg'),
+        supabase.from('perfis').select('id, nome').eq('ativo', true),
         supabase.from('agenda_tecnicos').select('nome').eq('ativo', true).order('nome'),
         supabase
           .from('comunicacoes_servico')
@@ -118,30 +125,52 @@ export function useTecnicosConhecidos() {
           .order('criado_em', { ascending: false })
           .limit(200),
       ])
+      if (cadastro.error) throw cadastro.error
+      if (pessoas.error) throw pessoas.error
       if (agenda.error) throw agenda.error
       if (anteriores.error) throw anteriores.error
-      const porNome = new Map<string, TecnicoComunicacao>()
-      for (const c of anteriores.data)
-        for (const t of lerConteudo(c.conteudo).tecnicos) {
-          const k = chaveNome(t.nome)
-          if (k && !porNome.has(k)) porNome.set(k, t)
-        }
-      for (const t of agenda.data) {
+      const lista: TecnicoConhecido[] = []
+      const usados = new Set<string>()
+      const incluir = (t: TecnicoConhecido) => {
         const k = chaveNome(t.nome)
-        if (k && !porNome.has(k)) porNome.set(k, { nome: t.nome.trim(), rg: '', cpf: '' })
+        if (!k || usados.has(k)) return
+        usados.add(k)
+        if (t.apelido) usados.add(chaveNome(t.apelido))
+        lista.push(t)
       }
-      return [...porNome.values()].sort((a, b) => a.nome.localeCompare(b.nome))
+      const nomes = new Map(pessoas.data.map((p) => [p.id, p.nome]))
+      for (const d of cadastro.data) {
+        const curto = nomes.get(d.perfil_id)
+        if (!curto) continue
+        const completo = d.nome_completo.trim() || curto
+        incluir({
+          nome: completo,
+          apelido: chaveNome(curto) !== chaveNome(completo) ? curto : undefined,
+          rg: d.rg ?? '',
+          cpf: d.cpf ? formatarCpf(d.cpf) : '',
+        })
+      }
+      for (const c of anteriores.data) for (const t of lerConteudo(c.conteudo).tecnicos) incluir(t)
+      for (const t of agenda.data) incluir({ nome: t.nome.trim(), rg: '', cpf: '' })
+      return lista.sort((a, b) => a.nome.localeCompare(b.nome))
     },
   })
 }
 
-/** O técnico conhecido com esse nome (sem diferenciar acento e maiúsculas). */
+/**
+ * O técnico conhecido com esse nome (sem diferenciar acento e maiúsculas). Vale também
+ * o nome curto do usuário ("Wendel" acha o cadastro "Wendel da Silva").
+ */
 export function tecnicoPeloNome(
-  lista: readonly TecnicoComunicacao[] | undefined,
+  lista: readonly TecnicoConhecido[] | undefined,
   nome: string,
-): TecnicoComunicacao | undefined {
+): TecnicoConhecido | undefined {
   const k = chaveNome(nome)
-  return k ? lista?.find((t) => chaveNome(t.nome) === k) : undefined
+  if (!k || !lista) return undefined
+  return (
+    lista.find((t) => chaveNome(t.nome) === k) ??
+    lista.find((t) => t.apelido && chaveNome(t.apelido) === k)
+  )
 }
 
 /** Veículos da frota para sugerir ("ONIX · Placa JCI9E13"). */

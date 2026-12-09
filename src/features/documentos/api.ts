@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import type { Json } from '@/lib/database.types'
+import { formatarCpf } from '@/lib/documentos'
 import { supabase } from '@/lib/supabase'
 
 import type { EtapaApr, ModeloApr } from './aprModelos'
@@ -10,7 +11,7 @@ import type { EtapaApr, ModeloApr } from './aprModelos'
  * O escritório emite; cada técnico escolhido assina no celular (Pendências).
  */
 
-const CAMPOS = `*, participantes:apr_participantes(perfil_id, nome, funcao, ordem, assinatura_caminho, assinada_em)`
+const CAMPOS = `*, participantes:apr_participantes(perfil_id, nome, cpf, funcao, ordem, assinatura_caminho, assinada_em)`
 
 export type FiltroAprs = { status?: 'pendente' | 'concluida' | 'cancelada' }
 
@@ -71,20 +72,35 @@ export function useMinhasAprsPendentes(perfilId: string | undefined) {
   })
 }
 
-/** Usuários que podem assinar: operadores (técnicos) e o restante da equipe ativa. */
+/**
+ * Usuários que podem assinar: operadores (técnicos) e o restante da equipe ativa, com o
+ * nome completo e o CPF do cadastro de Documentos > Operadores (para a prévia do PDF).
+ */
 export function useEquipeApr() {
   return useQuery({
     queryKey: ['equipe', 'apr'],
     staleTime: 5 * 60_000,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('perfis')
-        .select('id, nome, papel')
-        .eq('ativo', true)
-        .in('papel', ['operador', 'admin', 'administrativo'])
-        .order('nome')
-      if (error) throw error
-      return data
+      const [pessoas, dados] = await Promise.all([
+        supabase
+          .from('perfis')
+          .select('id, nome, papel')
+          .eq('ativo', true)
+          .in('papel', ['operador', 'admin', 'administrativo'])
+          .order('nome'),
+        supabase.from('funcionarios_documentos').select('perfil_id, nome_completo, cpf'),
+      ])
+      if (pessoas.error) throw pessoas.error
+      if (dados.error) throw dados.error
+      const porPerfil = new Map(dados.data.map((d) => [d.perfil_id, d]))
+      return pessoas.data.map((p) => {
+        const d = porPerfil.get(p.id)
+        return {
+          ...p,
+          nomeDocumento: d?.nome_completo.trim() || p.nome,
+          cpf: d?.cpf ? formatarCpf(d.cpf) : null,
+        }
+      })
     },
   })
 }

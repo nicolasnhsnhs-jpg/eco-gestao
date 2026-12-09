@@ -3,10 +3,17 @@
  * ao que vai para o banco e passa para o mesmo gerador do PDF de verdade.
  */
 
-type Pessoa = { id: string; nome: string; papel: string }
+type Pessoa = {
+  id: string
+  nome: string
+  papel: string
+  nomeDocumento?: string
+  cpf?: string | null
+}
 type Participante = {
   perfil_id: string
   nome: string
+  cpf: string | null
   funcao: string
   ordem: number
   assinatura_caminho: string | null
@@ -30,7 +37,8 @@ export function participantesDaPrevia(
     return [
       {
         perfil_id: id,
-        nome: pessoa.nome,
+        nome: pessoa.nomeDocumento || pessoa.nome,
+        cpf: pessoa.cpf ?? null,
         funcao: pessoa.papel === 'operador' ? 'Operador Técnico' : 'Supervisor',
         ordem: i + 1,
         assinatura_caminho: null,

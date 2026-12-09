@@ -441,6 +441,7 @@ export type Database = {
           apr_id: string
           assinada_em: string | null
           assinatura_caminho: string | null
+          cpf: string | null
           funcao: string
           nome: string
           ordem: number
@@ -451,6 +452,7 @@ export type Database = {
           apr_id: string
           assinada_em?: string | null
           assinatura_caminho?: string | null
+          cpf?: string | null
           funcao?: string
           nome: string
           ordem?: number
@@ -460,6 +462,7 @@ export type Database = {
           apr_id?: string
           assinada_em?: string | null
           assinatura_caminho?: string | null
+          cpf?: string | null
           funcao?: string
           nome?: string
           ordem?: number
@@ -3009,6 +3012,62 @@ export type Database = {
           },
         ]
       }
+      funcionarios_documentos: {
+        Row: {
+          atualizado_em: string
+          atualizado_por: string | null
+          cpf: string | null
+          criado_em: string
+          criado_por: string | null
+          nome_completo: string
+          perfil_id: string
+          rg: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          atualizado_por?: string | null
+          cpf?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          nome_completo?: string
+          perfil_id: string
+          rg?: string | null
+        }
+        Update: {
+          atualizado_em?: string
+          atualizado_por?: string | null
+          cpf?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          nome_completo?: string
+          perfil_id?: string
+          rg?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'funcionarios_documentos_atualizado_por_fkey'
+            columns: ['atualizado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'funcionarios_documentos_criado_por_fkey'
+            columns: ['criado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'funcionarios_documentos_perfil_id_fkey'
+            columns: ['perfil_id']
+            isOneToOne: true
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       investimentos: {
         Row: {
           ativo: boolean
@@ -5449,6 +5508,7 @@ export type Database = {
         Row: {
           assinada_em: string | null
           assinatura_caminho: string | null
+          cpf: string | null
           funcao: string
           nome: string
           ordem: number
@@ -5459,6 +5519,7 @@ export type Database = {
         Insert: {
           assinada_em?: string | null
           assinatura_caminho?: string | null
+          cpf?: string | null
           funcao?: string
           nome: string
           ordem?: number
@@ -5468,6 +5529,7 @@ export type Database = {
         Update: {
           assinada_em?: string | null
           assinatura_caminho?: string | null
+          cpf?: string | null
           funcao?: string
           nome?: string
           ordem?: number
@@ -8562,6 +8624,19 @@ export type Database = {
       dia_util: {
         Args: { ano: number; mes: number; n?: number }
         Returns: string
+      }
+      documentos_ligar_tecnico: {
+        Args: { p_numero: number; p_usuario: string }
+        Returns: undefined
+      }
+      documentos_tecnicos_agenda: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          ativo: boolean
+          nome: string
+          numero: number
+          usuario_id: string
+        }[]
       }
       drive_enviar_antigos: {
         Args: Record<PropertyKey, never>
