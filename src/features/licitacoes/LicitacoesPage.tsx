@@ -96,7 +96,7 @@ export function LicitacoesPage() {
     <div>
       <PageHeader
         titulo="Licitações"
-        descricao={`Licitações do ramo com proposta aberta no ${UNIDADE.uf}, achadas no PNCP (Portal de Compras Públicas, Banrisul, BLL, Compras.gov e os outros publicam lá).`}
+        descricao={`Licitações do ramo com proposta aberta (encerrando em até 30 dias) no ${UNIDADE.uf}, achadas no PNCP (Portal de Compras Públicas, Banrisul, BLL, Compras.gov e os outros publicam lá).`}
         acoes={
           <Button
             disabled={buscar.isPending || busca.data?.proxima_pagina != null}
@@ -169,7 +169,7 @@ export function LicitacoesPage() {
       ) : lista.length === 0 ? (
         <Card className="py-10 text-center text-texto-suave">
           {todas.length === 0
-            ? 'Nenhuma licitação ainda. A primeira busca no PNCP leva uns 40 minutos para ler tudo.'
+            ? 'Nenhuma licitação ainda. A busca no PNCP roda todo dia às 6h e fica pronta por volta das 7h.'
             : 'Nenhuma licitação neste filtro.'}
         </Card>
       ) : (

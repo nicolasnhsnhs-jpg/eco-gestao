@@ -156,3 +156,13 @@ describe('resumo do pregão', () => {
     for (const s of SECOES.filter((s) => s.pedido)) expect(texto).toContain(`## ${s.titulo}`)
   })
 })
+
+describe('busca no PNCP', () => {
+  it('pede só as propostas que encerram em até 30 dias', async () => {
+    const { urlPagina } = await import('../../../supabase/functions/_shared/licitacoesPncp')
+    const url = new URL(urlPagina('RS', 2, new Date('2026-12-09T12:00:00Z')))
+    expect(url.searchParams.get('dataFinal')).toBe('20270108')
+    expect(url.searchParams.get('uf')).toBe('RS')
+    expect(url.searchParams.get('pagina')).toBe('2')
+  })
+})

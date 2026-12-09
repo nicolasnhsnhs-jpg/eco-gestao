@@ -139,9 +139,15 @@ export function dataAmd(d: Date): string {
   return d.toISOString().slice(0, 10).replace(/-/g, '')
 }
 
-/** Endereço de uma página da consulta (propostas abertas que encerram em até 2 anos). */
+/**
+ * Até quantos dias para a frente a proposta pode encerrar (pedido de 09/12: no máximo
+ * um mês, para não sobrecarregar; credenciamento aberto por anos fica de fora).
+ */
+export const DIAS_PARA_FRENTE = 30
+
+/** Endereço de uma página da consulta (propostas abertas que encerram em até 30 dias). */
 export function urlPagina(uf: string, pagina: number, hoje = new Date()): string {
-  const limite = new Date(hoje.getTime() + 730 * 24 * 60 * 60 * 1000)
+  const limite = new Date(hoje.getTime() + DIAS_PARA_FRENTE * 24 * 60 * 60 * 1000)
   const q = new URLSearchParams({
     dataFinal: dataAmd(limite),
     uf,
