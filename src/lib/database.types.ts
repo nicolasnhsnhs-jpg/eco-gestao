@@ -990,6 +990,7 @@ export type Database = {
           chave_unica: string
           criado_em: string
           destinatario_id: string | null
+          documentacao_id: string | null
           id: string
           lancamento_id: string | null
           lido_em: string | null
@@ -1010,6 +1011,7 @@ export type Database = {
           chave_unica: string
           criado_em?: string
           destinatario_id?: string | null
+          documentacao_id?: string | null
           id?: string
           lancamento_id?: string | null
           lido_em?: string | null
@@ -1029,6 +1031,7 @@ export type Database = {
           chave_unica?: string
           criado_em?: string
           destinatario_id?: string | null
+          documentacao_id?: string | null
           id?: string
           lancamento_id?: string | null
           lido_em?: string | null
@@ -1062,6 +1065,13 @@ export type Database = {
             columns: ['destinatario_id']
             isOneToOne: false
             referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'avisos_documentacao_id_fkey'
+            columns: ['documentacao_id']
+            isOneToOne: false
+            referencedRelation: 'documentacao'
             referencedColumns: ['id']
           },
           {
@@ -2570,6 +2580,93 @@ export type Database = {
             isOneToOne: false
             referencedRelation: 'perfis'
             referencedColumns: ['id']
+          },
+        ]
+      }
+      documentacao: {
+        Row: {
+          atualizado_em: string
+          atualizado_por: string | null
+          caminho: string
+          criado_em: string
+          criado_por: string | null
+          envia_cliente: boolean
+          id: string
+          nome_arquivo: string
+          observacao: string
+          pasta: string
+          substituido_em: string | null
+          substituido_por: string | null
+          tamanho: number | null
+          tecnico_numero: number | null
+          tipo: string
+          validade: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          atualizado_por?: string | null
+          caminho: string
+          criado_em?: string
+          criado_por?: string | null
+          envia_cliente?: boolean
+          id?: string
+          nome_arquivo: string
+          observacao?: string
+          pasta?: string
+          substituido_em?: string | null
+          substituido_por?: string | null
+          tamanho?: number | null
+          tecnico_numero?: number | null
+          tipo: string
+          validade?: string | null
+        }
+        Update: {
+          atualizado_em?: string
+          atualizado_por?: string | null
+          caminho?: string
+          criado_em?: string
+          criado_por?: string | null
+          envia_cliente?: boolean
+          id?: string
+          nome_arquivo?: string
+          observacao?: string
+          pasta?: string
+          substituido_em?: string | null
+          substituido_por?: string | null
+          tamanho?: number | null
+          tecnico_numero?: number | null
+          tipo?: string
+          validade?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'documentacao_atualizado_por_fkey'
+            columns: ['atualizado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'documentacao_criado_por_fkey'
+            columns: ['criado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'documentacao_substituido_por_fkey'
+            columns: ['substituido_por']
+            isOneToOne: false
+            referencedRelation: 'documentacao'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'documentacao_tecnico_numero_fkey'
+            columns: ['tecnico_numero']
+            isOneToOne: false
+            referencedRelation: 'agenda_tecnicos'
+            referencedColumns: ['numero']
           },
         ]
       }
@@ -8624,6 +8721,29 @@ export type Database = {
       dia_util: {
         Args: { ano: number; mes: number; n?: number }
         Returns: string
+      }
+      documentacao_servicos_agendados: {
+        Args: { p_cliente: string; p_os?: string }
+        Returns: {
+          cliente_id: string
+          cliente_nome: string
+          data_agendada: string
+          hora_agendada: string
+          id: string
+          local: string
+          numero: string
+          operadores: string[]
+          servico: string
+        }[]
+      }
+      documentacao_tecnicos: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          ativo: boolean
+          nome: string
+          numero: number
+          usuario_id: string
+        }[]
       }
       documentos_ligar_tecnico: {
         Args: { p_numero: number; p_usuario: string }

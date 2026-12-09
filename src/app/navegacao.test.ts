@@ -76,12 +76,25 @@ describe('menuDoPapel', () => {
       expect(caminhos(papel)).not.toContain('/orcamentos')
   })
 
-  it('recepção tem início, clientes, ordens de serviço e avisos', () => {
-    expect(caminhos('recepcao')).toEqual(['/', '/clientes', '/os', '/ponto', '/avisos'])
+  it('recepção tem início, clientes, ordens de serviço, documentação e avisos', () => {
+    expect(caminhos('recepcao')).toEqual([
+      '/',
+      '/clientes',
+      '/os',
+      '/documentacao/enviar',
+      '/ponto',
+      '/avisos',
+    ])
   })
 
   it('operador tem as OS dele (no início), a agenda do dia (só olha) e os avisos', () => {
-    expect(caminhos('operador')).toEqual(['/', '/agenda-do-dia', '/pendencias', '/ponto', '/avisos'])
+    expect(caminhos('operador')).toEqual([
+      '/',
+      '/agenda-do-dia',
+      '/pendencias',
+      '/ponto',
+      '/avisos',
+    ])
   })
 
   it('o menu Ponto some enquanto o ponto não está valendo', () => {
@@ -113,6 +126,7 @@ describe('entradasDoPapel', () => {
       'Propostas: /propostas /orcamentos',
       '/servicos',
       '/certificados',
+      '/documentacao/enviar',
       '/contratos',
       '/ponto',
       '/comissoes',
@@ -121,7 +135,14 @@ describe('entradasDoPapel', () => {
   })
 
   it('grupo com um item só vira item solto', () => {
-    expect(resumo('recepcao')).toEqual(['/', '/clientes', '/os', '/ponto', '/avisos'])
+    expect(resumo('recepcao')).toEqual([
+      '/',
+      '/clientes',
+      '/os',
+      '/documentacao/enviar',
+      '/ponto',
+      '/avisos',
+    ])
     expect(resumo('financeiro')).toContain('/propostas')
   })
 })

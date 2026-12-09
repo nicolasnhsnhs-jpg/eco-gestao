@@ -51,6 +51,8 @@ export function DocumentosLayout() {
     { rotulo: 'Comunicação de serviço', caminho: '/documentos/comunicacoes', fim: false },
     { rotulo: 'PET e PT', caminho: '/documentos/permissoes', fim: false },
     { rotulo: 'Operadores', caminho: '/documentos/operadores', fim: false },
+    { rotulo: 'Funcionários', caminho: '/documentos/funcionarios', fim: false },
+    { rotulo: 'Empresa', caminho: '/documentos/empresa', fim: false },
   ]
   return (
     <>

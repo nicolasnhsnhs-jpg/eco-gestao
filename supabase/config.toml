@@ -460,3 +460,6 @@ verify_jwt = false
 
 [functions.multas]
 verify_jwt = false
+
+[functions.documentacao]
+verify_jwt = false

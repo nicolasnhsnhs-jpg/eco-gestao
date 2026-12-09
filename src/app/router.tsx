@@ -11,6 +11,11 @@ import { PresencaPage } from '@/features/agenda/PresencaPage'
 import { CronogramaPage } from '@/features/cronograma/CronogramaPage'
 import { AprFormPage, AprPage, AprsPage, DocumentosLayout } from '@/features/documentos/AprPages'
 import { ComunicacaoFormPage, ComunicacoesPage } from '@/features/documentos/ComunicacaoPages'
+import {
+  DocumentacaoEmpresaPage,
+  DocumentacaoFuncionariosPage,
+} from '@/features/documentacao/DocumentacaoPages'
+import { EnviarDocumentacaoPage } from '@/features/documentacao/EnviarDocumentacaoPage'
 import { OperadoresPage } from '@/features/documentos/OperadoresPage'
 import { AssinarAprPage, PendenciasPage } from '@/features/documentos/PendenciasPages'
 import { AssinarPermissaoPage } from '@/features/documentos/PermissaoAssinarPage'
@@ -302,6 +307,8 @@ export const router = createBrowserRouter([
               { path: 'comunicacoes', element: <ComunicacoesPage /> },
               { path: 'permissoes', element: <PermissoesPage /> },
               { path: 'operadores', element: <OperadoresPage /> },
+              { path: 'funcionarios', element: <DocumentacaoFuncionariosPage /> },
+              { path: 'empresa', element: <DocumentacaoEmpresaPage /> },
             ],
           },
           { path: 'permissoes/nova/:tipo', element: <PermissaoFormPage /> },
@@ -313,6 +320,15 @@ export const router = createBrowserRouter([
           { path: 'apr/:id', element: <AprPage /> },
           { path: 'apr/:id/editar', element: <AprFormPage /> },
         ],
+      },
+      {
+        // Mandar a documentação dos técnicos/empresa ao cliente: SAC, ADM e vendedores.
+        path: 'documentacao/enviar',
+        element: (
+          <ExigePapel papeis={[...PAPEIS_GESTAO, 'vendedor', 'recepcao']}>
+            <EnviarDocumentacaoPage />
+          </ExigePapel>
+        ),
       },
       {
         path: 'usuarios',

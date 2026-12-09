@@ -177,6 +177,15 @@ export const MENU: readonly ItemMenu[] = [
     grupo: 'administrativo',
   },
   {
+    // Documentação dos técnicos e da empresa para o cliente (a gestão manda pela aba
+    // Documentos; o vendedor e o SAC, por aqui).
+    rotulo: 'Enviar documentação',
+    caminho: '/documentacao/enviar',
+    icone: FileCheck2,
+    papeis: ['vendedor', 'recepcao'],
+    grupo: 'administrativo',
+  },
+  {
     rotulo: 'Contratos',
     caminho: '/contratos',
     icone: BriefcaseBusiness,

@@ -6,7 +6,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 
 export type RegistroEmail = {
   setor: 'financeiro' | 'administrativo' | 'comercial'
-  tipo: 'nota' | 'proposta' | 'certificado' | 'os' | 'cronograma'
+  tipo: 'nota' | 'proposta' | 'certificado' | 'os' | 'cronograma' | 'documentacao'
   clienteId: string | null
   clienteNome: string
   para: string[]
