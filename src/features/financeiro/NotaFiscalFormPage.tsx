@@ -148,7 +148,9 @@ export function NotaFiscalFormPage() {
   if (nota.isPending) return <Carregando />
   if (nota.isError) return <Aviso tipo="erro">{mensagemDeErro(nota.error)}</Aviso>
   if (!nota.data) return <Aviso tipo="erro">Nota fiscal não encontrada.</Aviso>
-  return <Formulario nota={nota.data} />
+  // A situação muda fora do formulário (emitir, cancelar no Sistema Nacional): o formulário
+  // recomeça com os dados novos, senão o Salvar gravaria por cima a situação antiga.
+  return <Formulario key={`${nota.data.id}:${nota.data.status}`} nota={nota.data} />
 }
 
 function valoresIniciais(nota: NotaFiscalCompleta | undefined, p: URLSearchParams): Dados {
@@ -333,7 +335,9 @@ function Formulario({ nota }: { nota?: NotaFiscalCompleta }) {
       id: nota?.id,
       dados: {
         tipo: d.tipo,
-        status: d.status as StatusNota,
+        // Nota emitida pelo sistema: a situação só muda pela emissão ou pelo cancelamento no
+        // Sistema Nacional. Gravar a do formulário desfez o cancelamento da NF 4838 (RS).
+        ...(nota?.emitida_sistema ? {} : { status: d.status as StatusNota }),
         cliente_id: d.cliente_id,
         contrato_id: d.tipo === 'contrato' ? ouNulo(d.contrato_id) : null,
         lancamento_id: ouNulo(d.lancamento_id),
@@ -533,7 +537,17 @@ function Formulario({ nota }: { nota?: NotaFiscalCompleta }) {
               </SelectForm>
             </Campo>
             <Campo rotulo="Situação" htmlFor="status">
-              <SelectForm id="status" control={form.control} name="status">
+              <SelectForm
+                id="status"
+                control={form.control}
+                name="status"
+                disabled={!!nota?.emitida_sistema}
+                title={
+                  nota?.emitida_sistema
+                    ? 'Emitida pelo sistema: para cancelar, use "Cancelar no Sistema Nacional".'
+                    : undefined
+                }
+              >
                 <option value="rascunho">Rascunho (a emitir)</option>
                 <option value="emitida">Emitida</option>
                 <option value="cancelada">Cancelada</option>
