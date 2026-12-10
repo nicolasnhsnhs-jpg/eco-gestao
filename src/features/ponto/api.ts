@@ -372,7 +372,7 @@ export function useDecidirAjuste() {
 }
 
 // ---------------------------------------------------------------------------
-// Gestão (Administrador / Financeiro)
+// Gestão (só o Administrador)
 // ---------------------------------------------------------------------------
 export function usePessoasAtivas() {
   const conexao = useConexao()

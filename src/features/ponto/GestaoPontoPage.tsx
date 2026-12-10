@@ -64,7 +64,7 @@ const LIBERADO: Record<string, string> = {
   liberacao: 'Liberação',
 }
 
-/** Gestão do ponto: Administrador, Financeiro e ADM principal. */
+/** Gestão do ponto: só o Administrador. */
 export function GestaoPontoPage() {
   const [aba, setAba] = useState<Aba>('hoje')
   const pendentes = useAjustesPendentes(true)

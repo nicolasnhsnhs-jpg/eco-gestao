@@ -27,8 +27,7 @@ const PARADO_MS = 3 * 60_000
 
 /**
  * Celular fixo do ponto: cadastrar o ponto e o rosto de quem já tem cadastro no
- * sistema. Só abre com o login de um gestor do ponto (Administrador, Financeiro ou
- * ADM principal), que vale só nesta tela: não fica guardado no aparelho, não troca
+ * sistema. Só abre com o login do Administrador, que vale só nesta tela: não fica guardado no aparelho, não troca
  * o login do celular e sai ao fechar, ao apagar a tela ou depois de 3 min parado.
  * Pessoa nova não se cria aqui: primeiro o cadastro no sistema.
  */
@@ -124,7 +123,7 @@ function SenhaDoGestor({ aoLiberar }: { aoLiberar: (c: Conexao, nome: string) =>
         !gerePonto({ papel: perfil.papel as Papel, adm_principal: perfil.adm_principal })
       ) {
         await c.auth.signOut({ scope: 'local' })
-        setErro('Só o Administrador, o Financeiro ou o ADM principal liberam o cadastro.')
+        setErro('Só o Administrador libera o cadastro.')
         return
       }
       setSenha('')
@@ -141,12 +140,11 @@ function SenhaDoGestor({ aoLiberar }: { aoLiberar: (c: Conexao, nome: string) =>
       <div>
         <h1 className="text-xl font-bold">Cadastrar usuário no ponto</h1>
         <p className="text-sm text-texto-suave">
-          Para liberar, o gestor do ponto (Administrador, Financeiro ou ADM principal) entra com o
-          login dele. Não fica salvo no aparelho.
+          Para liberar, o Administrador entra com o login dele. Não fica salvo no aparelho.
         </p>
       </div>
       {erro && <Aviso tipo="erro">{erro}</Aviso>}
-      <Campo rotulo="E-mail ou login do gestor" htmlFor="gestor-login">
+      <Campo rotulo="E-mail do Administrador" htmlFor="gestor-login">
         <Input
           id="gestor-login"
           type="text"

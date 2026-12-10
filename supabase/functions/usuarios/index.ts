@@ -9,8 +9,7 @@
 //   - aprovar / recusar: decide quem se cadastrou por um link de cadastro;
 //   - criarCelularPonto: cria o login do celular fixo do ponto (login "ponto.xxx",
 //     senha definida ali) e já marca como celular da empresa.
-// Só o administrador consegue chamar estas ações (criarCelularPonto: a gestão do
-// ponto, que é Administrador, Financeiro ou ADM principal). As duas exceções, sem login, são
+// Só o administrador consegue chamar estas ações. As duas exceções, sem login, são
 // verLink e solicitarAcesso: quem recebeu um link de cadastro cria a própria conta,
 // que nasce bloqueada até o administrador aprovar.
 
@@ -105,31 +104,19 @@ Deno.serve(async (req) => {
   // 2. Ele é um administrador ativo?
   const { data: perfil } = await admin
     .from('perfis')
-    .select('papel, ativo, adm_principal')
+    .select('papel, ativo')
     .eq('id', quem.user.id)
     .single()
-
-  // O celular fixo do ponto pode ser criado pela gestão do ponto (igual ao banco:
-  // privado.gere_ponto = Administrador, Financeiro ou ADM principal).
-  if (pedido.acao === 'criarCelularPonto') {
-    const gestao =
-      !!perfil?.ativo &&
-      (perfil.papel === 'admin' ||
-        perfil.papel === 'financeiro' ||
-        (perfil.papel === 'administrativo' && !!perfil.adm_principal))
-    if (!gestao) {
-      return resposta(403, {
-        erro: 'Só o Administrador, o Financeiro ou o ADM principal criam o celular do ponto.',
-      })
-    }
-    return await criarCelularPonto(admin, pedido, quem.user.id)
-  }
 
   if (!perfil?.ativo || perfil.papel !== 'admin') {
     return resposta(403, { erro: 'Somente o administrador pode gerenciar usuários.' })
   }
 
   // 3. Executa a ação.
+  if (pedido.acao === 'criarCelularPonto') {
+    return await criarCelularPonto(admin, pedido, quem.user.id)
+  }
+
   if (pedido.acao === 'convidar') {
     const email = pedido.email?.trim().toLowerCase()
     const nome = pedido.nome?.trim()

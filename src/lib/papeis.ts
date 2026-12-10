@@ -111,13 +111,10 @@ export const podeApagar = (p: PerfilAdm) => !admNormal(p)
 export const veValores = (p: PerfilAdm) => !admNormal(p)
 
 /**
- * Gestão do ponto (vê os horários de todos, ajusta, fecha o mês): Administrador,
- * Financeiro e ADM principal. O funcionário só bate (o banco também barra).
+ * Gestão do ponto (vê os horários de todos, ajusta, fecha o mês): só o
+ * Administrador. O funcionário só bate (o banco também barra: privado.gere_ponto).
  */
-export const gerePonto = (p: PerfilAdm) =>
-  p.papel === 'admin' ||
-  p.papel === 'financeiro' ||
-  (p.papel === 'administrativo' && !!p.adm_principal)
+export const gerePonto = (p: PerfilAdm) => p.papel === 'admin'
 
 /** Aba Multas (veículos): só o Administrador e o ADM principal (o banco também barra). */
 export const veMultas = (p: PerfilAdm) =>
