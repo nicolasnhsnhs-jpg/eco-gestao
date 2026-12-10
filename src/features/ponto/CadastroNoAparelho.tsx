@@ -189,8 +189,12 @@ function ListaDePessoas() {
     () => new Map((funcionarios.data ?? []).map((f) => [f.perfil_id, f])),
     [funcionarios.data],
   )
-  const lista = (pessoas.data ?? [])
-    .filter((p) => p.ativo)
+  // Só os pendentes: quem já cadastrou o rosto sai da lista (trocar rosto fica na
+  // Gestão do ponto, no computador).
+  const ativas = (pessoas.data ?? []).filter((p) => p.ativo)
+  const comRosto = ativas.filter((p) => noPonto.get(p.id)?.rosto).length
+  const lista = ativas
+    .filter((p) => !noPonto.get(p.id)?.rosto)
     .filter((p) => !busca.trim() || p.nome.toLowerCase().includes(busca.trim().toLowerCase()))
 
   if (pessoas.isError) return <Aviso tipo="erro">{mensagemDeErro(pessoas.error)}</Aviso>
@@ -200,7 +204,14 @@ function ListaDePessoas() {
   return (
     <section className="flex flex-col gap-3">
       <p className="text-sm text-texto-suave">
-        Só aparece quem já tem cadastro no sistema. Pessoa nova: cadastre no sistema primeiro.
+        Pendentes de cadastrar o rosto. Só aparece quem já tem cadastro no sistema: pessoa nova,
+        cadastre no sistema primeiro.
+        {comRosto > 0 && (
+          <span className="block">
+            {comRosto} {comRosto === 1 ? 'pessoa já tem' : 'pessoas já têm'} o rosto cadastrado
+            (para trocar: Gestão do ponto).
+          </span>
+        )}
       </p>
       <div className="relative">
         <Search
@@ -277,7 +288,11 @@ function ListaDePessoas() {
           )
         })}
         {lista.length === 0 && (
-          <li className="text-sm text-texto-suave">Ninguém com esse nome no sistema.</li>
+          <li className="text-sm text-texto-suave">
+            {busca.trim()
+              ? 'Ninguém pendente com esse nome.'
+              : 'Todo mundo já tem o rosto cadastrado.'}
+          </li>
         )}
       </ul>
 
