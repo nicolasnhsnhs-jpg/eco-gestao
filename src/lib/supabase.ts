@@ -20,23 +20,6 @@ export const supabase = createClient<Database>(url, chave, {
 })
 
 /**
- * Conexão à parte, com um login que não fica guardado no aparelho nem troca o login
- * principal (ex.: o gestor que libera o cadastro do rosto no celular fixo do ponto).
- * Some quando a tela fecha.
- */
-export function criarConexaoAvulsa() {
-  return createClient<Database>(url!, chave!, {
-    global: { fetch: fetchComPrazoNoLogin },
-    auth: {
-      persistSession: false,
-      autoRefreshToken: false,
-      detectSessionInUrl: false,
-      storageKey: 'sb-conexao-avulsa',
-    },
-  })
-}
-
-/**
  * Renovar o login tem prazo: com sinal fraco ou Wi-Fi do cliente sem internet, o
  * celular "está conectado" mas a resposta nunca chega, e sem prazo o pedido fica
  * pendurado (e o app rodando sem abrir). Passado o prazo, o Supabase trata como

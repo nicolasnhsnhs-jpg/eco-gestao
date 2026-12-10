@@ -1,49 +1,34 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { ArrowLeft, KeyRound, ScanFace, Search, UserRound } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { ArrowLeft, ScanFace, Search, UserRound } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 
 import { Aviso } from '@/components/ui/Aviso'
 import { Button } from '@/components/ui/Button'
-import { Campo, Input } from '@/components/ui/Campo'
+import { Input } from '@/components/ui/Campo'
 import { Carregando } from '@/components/ui/Carregando'
-import { Etiqueta } from '@/components/ui/Etiqueta'
+import { Modal } from '@/components/ui/Modal'
 import { mensagemDeErro } from '@/lib/erros'
-import { DOMINIO_OPERADOR, gerePonto, NOME_DO_PAPEL, type Papel } from '@/lib/papeis'
-import { criarConexaoAvulsa } from '@/lib/supabase'
+import { NOME_DO_PAPEL, type Papel } from '@/lib/papeis'
+import { cn } from '@/lib/utils'
 
-import { ConexaoPonto, useAparelhos, useFuncionariosPonto, usePessoasAtivas } from './api'
-import {
-  CadastrarRostoDe,
-  EditarFuncionario,
-  jornadaPadrao,
-  MODELOS,
-  type Edicao,
-} from './CadastroPontoAba'
+import { useCadastrarNoAparelho, usePendentesNoAparelho } from './api'
+import { Camera, type CameraRef } from './Camera'
+import { MODELOS } from './CadastroPontoAba'
+import { TermoRosto } from './PontoPage'
 
-type Conexao = ReturnType<typeof criarConexaoAvulsa>
-
-/** Sem mexer por este tempo, o cadastro fecha e pede a senha de novo. */
+/** Sem mexer por este tempo, o cadastro fecha e volta ao botão do ponto. */
 const PARADO_MS = 3 * 60_000
 
+type Modelo = 'administrativo' | 'operacional'
+type Pessoa = { perfil_id: string; nome: string; papel: string; no_ponto: boolean }
+
 /**
- * Celular fixo do ponto: cadastrar o ponto e o rosto de quem já tem cadastro no
- * sistema. Só abre com o login do Administrador, que vale só nesta tela: não fica guardado no aparelho, não troca
- * o login do celular e sai ao fechar, ao apagar a tela ou depois de 3 min parado.
- * Pessoa nova não se cria aqui: primeiro o cadastro no sistema.
+ * Celular fixo do ponto: cadastrar o rosto de quem já tem cadastro no sistema e
+ * ainda não tem rosto. Não pede senha (o aparelho fica longe do Administrador); o
+ * banco só deixa cadastrar quem ainda não tem rosto, então ninguém troca o rosto de
+ * outra pessoa por aqui: trocar fica na Gestão do ponto. Pessoa nova não se cria
+ * aqui: primeiro o cadastro no sistema.
  */
 export function CadastroNoAparelho({ aoSair }: { aoSair: () => void }) {
-  const [conexao, setConexao] = useState<Conexao | null>(null)
-  const [nomeGestor, setNomeGestor] = useState('')
-  // Consultas do gestor num cache à parte, que não fica guardado no aparelho.
-  const [cache] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: 1 } } }))
-
-  // Ao sair, encerra o login do gestor só neste aparelho (scope local: os outros
-  // aparelhos dele continuam logados).
-  useEffect(() => {
-    if (!conexao) return
-    return () => void conexao.auth.signOut({ scope: 'local' }).catch(() => {})
-  }, [conexao])
-
   useEffect(() => {
     function aoMudar() {
       if (document.visibilityState === 'hidden') aoSair()
@@ -75,145 +60,31 @@ export function CadastroNoAparelho({ aoSair }: { aoSair: () => void }) {
           <ArrowLeft className="size-5" aria-hidden /> Voltar ao ponto
         </Button>
       </div>
-      {conexao ? (
-        <ConexaoPonto.Provider value={conexao}>
-          <QueryClientProvider client={cache}>
-            <p className="text-sm text-texto-suave">
-              Liberado por <b>{nomeGestor}</b>. Fecha sozinho depois de 3 min parado.
-            </p>
-            <ListaDePessoas />
-          </QueryClientProvider>
-        </ConexaoPonto.Provider>
-      ) : (
-        <SenhaDoGestor
-          aoLiberar={(c, nome) => {
-            setNomeGestor(nome)
-            setConexao(c)
-          }}
-        />
-      )}
+      <h1 className="text-xl font-bold">Cadastrar usuário no ponto</h1>
+      <ListaDePendentes />
     </div>
   )
 }
 
-function SenhaDoGestor({ aoLiberar }: { aoLiberar: (c: Conexao, nome: string) => void }) {
-  const [login, setLogin] = useState('')
-  const [senha, setSenha] = useState('')
-  const [erro, setErro] = useState<string | null>(null)
-  const [entrando, setEntrando] = useState(false)
-
-  async function liberar(e: React.FormEvent) {
-    e.preventDefault()
-    setErro(null)
-    setEntrando(true)
-    const c = criarConexaoAvulsa()
-    try {
-      const valor = login.trim().toLowerCase()
-      const email = valor.includes('@') ? valor : `${valor}@${DOMINIO_OPERADOR}`
-      const { data, error } = await c.auth.signInWithPassword({ email, password: senha })
-      if (error) throw error
-      const { data: perfil, error: e2 } = await c
-        .from('perfis')
-        .select('nome, papel, adm_principal, ativo')
-        .eq('id', data.user.id)
-        .single()
-      if (e2) throw e2
-      if (
-        !perfil.ativo ||
-        !gerePonto({ papel: perfil.papel as Papel, adm_principal: perfil.adm_principal })
-      ) {
-        await c.auth.signOut({ scope: 'local' })
-        setErro('Só o Administrador libera o cadastro.')
-        return
-      }
-      setSenha('')
-      aoLiberar(c, perfil.nome)
-    } catch (e) {
-      setErro(mensagemDeErro(e))
-    } finally {
-      setEntrando(false)
-    }
-  }
-
-  return (
-    <form className="flex flex-col gap-4" onSubmit={liberar}>
-      <div>
-        <h1 className="text-xl font-bold">Cadastrar usuário no ponto</h1>
-        <p className="text-sm text-texto-suave">
-          Para liberar, o Administrador entra com o login dele. Não fica salvo no aparelho.
-        </p>
-      </div>
-      {erro && <Aviso tipo="erro">{erro}</Aviso>}
-      <Campo rotulo="E-mail do Administrador" htmlFor="gestor-login">
-        <Input
-          id="gestor-login"
-          type="text"
-          autoComplete="off"
-          autoCapitalize="none"
-          inputMode="email"
-          value={login}
-          onChange={(e) => setLogin(e.target.value)}
-          required
-        />
-      </Campo>
-      <Campo rotulo="Senha" htmlFor="gestor-senha">
-        <Input
-          id="gestor-senha"
-          type="password"
-          autoComplete="off"
-          value={senha}
-          onChange={(e) => setSenha(e.target.value)}
-          required
-        />
-      </Campo>
-      <Button type="submit" className="min-h-12" disabled={entrando}>
-        <KeyRound className="size-5" aria-hidden /> {entrando ? 'Conferindo…' : 'Liberar'}
-      </Button>
-    </form>
-  )
-}
-
-/** Todas as pessoas ativas do sistema, com a situação no ponto. */
-function ListaDePessoas() {
-  const pessoas = usePessoasAtivas()
-  const funcionarios = useFuncionariosPonto()
-  const aparelhos = useAparelhos()
+function ListaDePendentes() {
+  const pendentes = usePendentesNoAparelho()
   const [busca, setBusca] = useState('')
-  const [editando, setEditando] = useState<{ inicial: Edicao; nome: string; novo: boolean } | null>(
-    null,
-  )
-  const [rosto, setRosto] = useState<{ id: string; nome: string } | null>(null)
+  const [pessoa, setPessoa] = useState<Pessoa | null>(null)
+  const [feito, setFeito] = useState<string | null>(null)
 
-  const noPonto = useMemo(
-    () => new Map((funcionarios.data ?? []).map((f) => [f.perfil_id, f])),
-    [funcionarios.data],
-  )
-  // Só os pendentes: quem já cadastrou o rosto sai da lista (trocar rosto fica na
-  // Gestão do ponto, no computador).
-  // O próprio celular do ponto não bate ponto: fica fora.
-  const celulares = new Set((aparelhos.data ?? []).map((a) => a.perfil_id))
-  const ativas = (pessoas.data ?? []).filter((p) => p.ativo && !celulares.has(p.id))
-  const comRosto = ativas.filter((p) => noPonto.get(p.id)?.rosto).length
-  const lista = ativas
-    .filter((p) => !noPonto.get(p.id)?.rosto)
-    .filter((p) => !busca.trim() || p.nome.toLowerCase().includes(busca.trim().toLowerCase()))
+  if (pendentes.isError) return <Aviso tipo="erro">{mensagemDeErro(pendentes.error)}</Aviso>
+  if (pendentes.isPending) return <Carregando />
 
-  if (pessoas.isError) return <Aviso tipo="erro">{mensagemDeErro(pessoas.error)}</Aviso>
-  if (funcionarios.isError) return <Aviso tipo="erro">{mensagemDeErro(funcionarios.error)}</Aviso>
-  if (pessoas.isPending || funcionarios.isPending) return <Carregando />
+  const termo = busca.trim().toLowerCase()
+  const lista = pendentes.data.filter((p) => !termo || p.nome.toLowerCase().includes(termo))
 
   return (
     <section className="flex flex-col gap-3">
       <p className="text-sm text-texto-suave">
-        Pendentes de cadastrar o rosto. Só aparece quem já tem cadastro no sistema: pessoa nova,
-        cadastre no sistema primeiro.
-        {comRosto > 0 && (
-          <span className="block">
-            {comRosto} {comRosto === 1 ? 'pessoa já tem' : 'pessoas já têm'} o rosto cadastrado
-            (para trocar: Gestão do ponto).
-          </span>
-        )}
+        Toque no seu nome para cadastrar o rosto. Só aparece quem já tem cadastro no sistema e ainda
+        não cadastrou o rosto.
       </p>
+      {feito && <Aviso tipo="sucesso">Rosto de {feito} cadastrado. Já pode bater o ponto.</Aviso>}
       <div className="relative">
         <Search
           className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-texto-suave"
@@ -228,89 +99,119 @@ function ListaDePessoas() {
         />
       </div>
       <ul className="flex flex-col gap-2">
-        {lista.map((p) => {
-          const f = noPonto.get(p.id)
-          return (
-            <li key={p.id} className="rounded-xl border border-borda p-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <UserRound className="size-4 text-texto-suave" aria-hidden />
-                <span className="font-semibold">{p.nome}</span>
-                <span className="text-xs text-texto-suave">
-                  {NOME_DO_PAPEL[p.papel as Papel] ?? p.papel}
-                </span>
-                {!f ? (
-                  <Etiqueta>Fora do ponto</Etiqueta>
-                ) : !f.ativo ? (
-                  <Etiqueta>Não bate ponto</Etiqueta>
-                ) : f.rosto ? (
-                  <Etiqueta cor="verde">Rosto ok</Etiqueta>
-                ) : (
-                  <Etiqueta cor="alerta">Sem rosto</Etiqueta>
-                )}
-              </div>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {f ? (
-                  <>
-                    <Button
-                      className="min-h-10 text-sm"
-                      onClick={() => setRosto({ id: p.id, nome: p.nome })}
-                    >
-                      <ScanFace className="size-4" aria-hidden />{' '}
-                      {f.rosto ? 'Trocar rosto' : 'Cadastrar rosto'}
-                    </Button>
-                    <Button
-                      variante="secundario"
-                      className="min-h-10 text-sm"
-                      onClick={() => setEditando({ inicial: f, nome: p.nome, novo: false })}
-                    >
-                      Horário e dados
-                    </Button>
-                  </>
-                ) : (
-                  <Button
-                    className="min-h-10 text-sm"
-                    onClick={() =>
-                      setEditando({
-                        inicial: {
-                          perfil_id: p.id,
-                          ...MODELOS.operacional,
-                          jornada: jornadaPadrao(MODELOS.operacional),
-                        },
-                        nome: p.nome,
-                        novo: true,
-                      })
-                    }
-                  >
-                    Colocar no ponto
-                  </Button>
-                )}
-              </div>
-            </li>
-          )
-        })}
+        {lista.map((p) => (
+          <li key={p.perfil_id}>
+            <button
+              type="button"
+              className="flex min-h-14 w-full items-center gap-3 rounded-xl border border-borda p-3 text-left hover:bg-fundo-suave"
+              onClick={() => {
+                setFeito(null)
+                setPessoa(p)
+              }}
+            >
+              <UserRound className="size-5 text-texto-suave" aria-hidden />
+              <span className="flex-1 font-semibold">{p.nome}</span>
+              <span className="text-xs text-texto-suave">
+                {NOME_DO_PAPEL[p.papel as Papel] ?? p.papel}
+              </span>
+            </button>
+          </li>
+        ))}
         {lista.length === 0 && (
           <li className="text-sm text-texto-suave">
-            {busca.trim()
-              ? 'Ninguém pendente com esse nome.'
-              : 'Todo mundo já tem o rosto cadastrado.'}
+            {termo ? 'Ninguém pendente com esse nome.' : 'Todo mundo já tem o rosto cadastrado.'}
           </li>
         )}
       </ul>
 
-      {editando && (
-        <EditarFuncionario
-          inicial={editando.inicial}
-          nome={editando.nome}
-          aoFechar={() => setEditando(null)}
-          aoSalvar={() => {
-            const e = editando
-            setEditando(null)
-            // Acabou de entrar no ponto: já segue para a foto do rosto.
-            if (e.novo) setRosto({ id: e.inicial.perfil_id, nome: e.nome })
+      {pessoa && (
+        <CadastrarPessoa
+          pessoa={pessoa}
+          aoFechar={() => setPessoa(null)}
+          aoCadastrar={() => {
+            setFeito(pessoa.nome)
+            setPessoa(null)
           }}
         />
       )}
-      {rosto && <CadastrarRostoDe pessoa={rosto} aoFechar={() => setRosto(null)} />}
     </section>
+  )
+}
+
+function CadastrarPessoa({
+  pessoa,
+  aoFechar,
+  aoCadastrar,
+}: {
+  pessoa: Pessoa
+  aoFechar: () => void
+  aoCadastrar: () => void
+}) {
+  const camera = useRef<CameraRef>(null)
+  const cadastrar = useCadastrarNoAparelho()
+  const [modelo, setModelo] = useState<Modelo | null>(
+    pessoa.no_ponto ? 'operacional' : pessoa.papel === 'operador' ? 'operacional' : null,
+  )
+  const [aceito, setAceito] = useState(false)
+  const [erroFoto, setErroFoto] = useState<string | null>(null)
+
+  return (
+    <Modal aberto aoFechar={aoFechar} titulo={pessoa.nome}>
+      <div className="flex flex-col gap-3">
+        {/* Quem já está no ponto mantém o horário da gestão: só escolhe quem entra agora. */}
+        {!pessoa.no_ponto && (
+          <div>
+            <p className="mb-2 text-sm font-semibold">Seu horário</p>
+            <div className="grid grid-cols-2 gap-2">
+              {(['administrativo', 'operacional'] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setModelo(m)}
+                  className={cn(
+                    'rounded-xl border p-3 text-left text-sm',
+                    modelo === m ? 'border-verde bg-lima-claro font-semibold' : 'border-borda',
+                  )}
+                >
+                  {MODELOS[m].rotulo}
+                  <span className="block text-xs text-texto-suave">
+                    {MODELOS[m].entrada}–{MODELOS[m].saida_intervalo} · {MODELOS[m].volta_intervalo}
+                    –{MODELOS[m].saida}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        <Camera ref={camera} />
+        <TermoRosto aceito={aceito} setAceito={setAceito} />
+        {(erroFoto || cadastrar.isError) && (
+          <Aviso tipo="erro">{erroFoto ?? mensagemDeErro(cadastrar.error)}</Aviso>
+        )}
+        <Button
+          className="min-h-12"
+          disabled={!aceito || !modelo || cadastrar.isPending}
+          onClick={async () => {
+            setErroFoto(null)
+            const foto = await camera.current?.tirar()
+            if (!foto) {
+              setErroFoto('A câmera ainda está abrindo. Espere a imagem aparecer e toque de novo.')
+              return
+            }
+            cadastrar.mutate(
+              { perfilId: pessoa.perfil_id, modelo: modelo!, foto },
+              { onSuccess: aoCadastrar },
+            )
+          }}
+        >
+          <ScanFace className="size-5" aria-hidden />{' '}
+          {cadastrar.isPending
+            ? 'Cadastrando…'
+            : !modelo
+              ? 'Escolha o horário'
+              : 'Tirar foto e cadastrar'}
+        </Button>
+      </div>
+    </Modal>
   )
 }

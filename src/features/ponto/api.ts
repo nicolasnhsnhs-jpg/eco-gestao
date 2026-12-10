@@ -352,6 +352,46 @@ export function useCadastrarRosto() {
   })
 }
 
+// ---------------------------------------------------------------------------
+// Cadastro no celular fixo (sem login da gestão: o banco só deixa cadastrar quem
+// ainda não tem rosto, com um dos horários padrão)
+// ---------------------------------------------------------------------------
+export function usePendentesNoAparelho() {
+  return useQuery({
+    queryKey: [...CHAVE, 'aparelho-pendentes'],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('ponto_aparelho_pendentes')
+      if (error) throw error
+      return data
+    },
+  })
+}
+
+export function useCadastrarNoAparelho() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: {
+      perfilId: string
+      modelo: 'administrativo' | 'operacional'
+      foto: Foto
+    }) => {
+      const descritor = await descritorDoRosto(v.foto.canvas)
+      if (!descritor) {
+        throw new Error('Não achei um rosto na foto. Tire de novo, de frente e com boa luz.')
+      }
+      const caminho = await enviarFoto(v.perfilId, v.foto, 'cadastro')
+      const { error } = await supabase.rpc('ponto_aparelho_cadastrar', {
+        p_perfil: v.perfilId,
+        p_modelo: v.modelo,
+        p_descritor: descritor,
+        p_foto: caminho,
+      })
+      if (error) throw error
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: CHAVE }),
+  })
+}
+
 export function useApagarRosto() {
   const qc = useQueryClient()
   const conexao = useConexao()

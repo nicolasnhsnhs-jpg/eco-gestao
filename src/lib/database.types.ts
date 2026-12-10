@@ -9252,6 +9252,14 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      ponto_aparelho_cadastrar: {
+        Args: { p_descritor: number[]; p_foto: string; p_modelo: string; p_perfil: string }
+        Returns: undefined
+      }
+      ponto_aparelho_pendentes: {
+        Args: Record<PropertyKey, never>
+        Returns: { nome: string; no_ponto: boolean; papel: string; perfil_id: string }[]
+      }
       ponto_cadastrar_rosto: {
         Args: { p_descritor: number[]; p_foto: string; p_perfil: string }
         Returns: undefined

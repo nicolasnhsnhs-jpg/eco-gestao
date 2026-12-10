@@ -587,7 +587,7 @@ function ModoAparelho({ desativado }: { desativado: boolean }) {
       )}
       {erro && <Aviso tipo="erro">{erro}</Aviso>}
 
-      {/* Discreto, no canto: cadastrar o ponto e o rosto (pede a senha do gestor). */}
+      {/* Discreto, no canto: cadastrar o rosto de quem ainda não tem (sem senha). */}
       {!cameraAberta && (
         <button
           type="button"
