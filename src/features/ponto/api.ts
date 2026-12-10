@@ -1,3 +1,4 @@
+import { FunctionsHttpError } from '@supabase/supabase-js'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createContext, useContext } from 'react'
 
@@ -451,12 +452,37 @@ export function useApagarLocal() {
 }
 
 export function useAparelhos() {
+  const conexao = useConexao()
   return useQuery({
     queryKey: [...CHAVE, 'aparelhos'],
     queryFn: async () => {
-      const { data, error } = await supabase.from('ponto_aparelhos').select('*')
+      const { data, error } = await conexao.from('ponto_aparelhos').select('*')
       if (error) throw error
       return data
+    },
+  })
+}
+
+/** Cria o login do celular fixo (função "usuarios") e já marca como celular da empresa. */
+export function useCriarCelularPonto() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { nome: string; login: string; senha: string }) => {
+      const { data, error } = await supabase.functions.invoke('usuarios', {
+        body: { acao: 'criarCelularPonto', ...v },
+      })
+      if (error) {
+        if (error instanceof FunctionsHttpError) {
+          const d = (await error.context.json().catch(() => null)) as { erro?: string } | null
+          throw new Error(d?.erro ?? 'Não foi possível criar o usuário do celular.')
+        }
+        throw error
+      }
+      return data as { login: string }
+    },
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: CHAVE })
+      void qc.invalidateQueries({ queryKey: ['usuarios'] })
     },
   })
 }

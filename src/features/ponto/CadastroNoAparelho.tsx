@@ -11,7 +11,7 @@ import { mensagemDeErro } from '@/lib/erros'
 import { DOMINIO_OPERADOR, gerePonto, NOME_DO_PAPEL, type Papel } from '@/lib/papeis'
 import { criarConexaoAvulsa } from '@/lib/supabase'
 
-import { ConexaoPonto, useFuncionariosPonto, usePessoasAtivas } from './api'
+import { ConexaoPonto, useAparelhos, useFuncionariosPonto, usePessoasAtivas } from './api'
 import {
   CadastrarRostoDe,
   EditarFuncionario,
@@ -179,6 +179,7 @@ function SenhaDoGestor({ aoLiberar }: { aoLiberar: (c: Conexao, nome: string) =>
 function ListaDePessoas() {
   const pessoas = usePessoasAtivas()
   const funcionarios = useFuncionariosPonto()
+  const aparelhos = useAparelhos()
   const [busca, setBusca] = useState('')
   const [editando, setEditando] = useState<{ inicial: Edicao; nome: string; novo: boolean } | null>(
     null,
@@ -191,7 +192,9 @@ function ListaDePessoas() {
   )
   // Só os pendentes: quem já cadastrou o rosto sai da lista (trocar rosto fica na
   // Gestão do ponto, no computador).
-  const ativas = (pessoas.data ?? []).filter((p) => p.ativo)
+  // O próprio celular do ponto não bate ponto: fica fora.
+  const celulares = new Set((aparelhos.data ?? []).map((a) => a.perfil_id))
+  const ativas = (pessoas.data ?? []).filter((p) => p.ativo && !celulares.has(p.id))
   const comRosto = ativas.filter((p) => noPonto.get(p.id)?.rosto).length
   const lista = ativas
     .filter((p) => !noPonto.get(p.id)?.rosto)

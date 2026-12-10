@@ -19,6 +19,7 @@ import {
   useApagarLocal,
   useApagarRosto,
   useCadastrarRosto,
+  useCriarCelularPonto,
   useFuncionariosPonto,
   useLiberacoes,
   useLocais,
@@ -79,7 +80,11 @@ function Funcionarios() {
   const apagarRosto = useApagarRosto()
   const nomes = new Map((pessoas.data ?? []).map((p) => [p.id, p]))
   const cadastrados = new Set((funcionarios.data ?? []).map((f) => f.perfil_id))
-  const fora = (pessoas.data ?? []).filter((p) => p.ativo && !cadastrados.has(p.id))
+  const aparelhos = useAparelhos()
+  const celulares = new Set((aparelhos.data ?? []).map((a) => a.perfil_id))
+  const fora = (pessoas.data ?? []).filter(
+    (p) => p.ativo && !cadastrados.has(p.id) && !celulares.has(p.id),
+  )
 
   return (
     <section className="flex flex-col gap-3">
@@ -667,6 +672,7 @@ function Aparelhos() {
   const aparelhos = useAparelhos()
   const pessoas = usePessoasAtivas()
   const mudar = useMudarAparelho()
+  const [criando, setCriando] = useState(false)
   const nomes = new Map((pessoas.data ?? []).map((p) => [p.id, p.nome]))
   const ligados = new Set((aparelhos.data ?? []).map((a) => a.perfil_id))
   return (
@@ -674,10 +680,14 @@ function Aparelhos() {
       <div>
         <h2 className="text-lg font-bold">Celular fixo da empresa</h2>
         <p className="text-sm text-texto-suave">
-          Crie um usuário só para o celular fixo (ex.: "Ponto escritório"), entre com ele no celular
-          e marque aqui. Nele, o app abre direto no ponto e reconhece quem é pelo rosto.
+          Crie aqui o usuário do celular fixo (ex.: "Ponto escritório RS") e entre com ele no
+          celular. Nele, o app abre direto no ponto e reconhece quem é pelo rosto.
         </p>
       </div>
+      <Button className="min-h-10 self-start text-sm" onClick={() => setCriando(true)}>
+        <Smartphone className="size-4" aria-hidden /> Criar usuário do celular fixo
+      </Button>
+      {criando && <CriarCelularPonto aoFechar={() => setCriando(false)} />}
       {mudar.isError && <Aviso tipo="erro">{mensagemDeErro(mudar.error)}</Aviso>}
       {aparelhos.data?.map((a) => (
         <Card key={a.perfil_id} className="flex items-center gap-3">
@@ -698,7 +708,7 @@ function Aparelhos() {
         value=""
         onChange={(e) => e.target.value && mudar.mutate({ perfilId: e.target.value, ligar: true })}
       >
-        <option value="">+ Marcar usuário como celular da empresa…</option>
+        <option value="">+ Marcar outro usuário como celular da empresa…</option>
         {pessoas.data
           ?.filter((p) => p.ativo && !ligados.has(p.id))
           .map((p) => (
@@ -708,6 +718,81 @@ function Aparelhos() {
           ))}
       </Select>
     </section>
+  )
+}
+
+/** Cria o login do celular fixo ("ponto.xxx") e já marca como celular da empresa. */
+function CriarCelularPonto({ aoFechar }: { aoFechar: () => void }) {
+  const criar = useCriarCelularPonto()
+  const [nome, setNome] = useState('Ponto escritório')
+  const [login, setLogin] = useState('escritorio')
+  const [senha, setSenha] = useState('')
+  const [pronto, setPronto] = useState<string | null>(null)
+  const loginLimpo = login
+    .trim()
+    .toLowerCase()
+    .replace(/^ponto\./, '')
+
+  return (
+    <Modal aberto aoFechar={aoFechar} titulo="Usuário do celular fixo">
+      {pronto ? (
+        <div className="flex flex-col gap-3">
+          <Aviso tipo="sucesso">Usuário criado e já marcado como celular da empresa.</Aviso>
+          <p className="text-sm">
+            No celular, entre no sistema com o login <b className="font-mono">{pronto}</b> e a senha
+            que você definiu. Depois abra a tela do ponto (no quiosque, deixe o endereço terminando
+            em <b className="font-mono">/ponto</b>).
+          </p>
+          <Button onClick={aoFechar}>Fechar</Button>
+        </div>
+      ) : (
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={(e) => {
+            e.preventDefault()
+            criar.mutate(
+              { nome, login: loginLimpo, senha },
+              { onSuccess: (r) => setPronto(r.login) },
+            )
+          }}
+        >
+          <p className="text-sm text-texto-suave">
+            É um usuário só para o celular da parede: não é técnico e não aparece nas listas de
+            técnicos. Não manda e-mail.
+          </p>
+          <Campo rotulo="Nome" dica="Ex.: Ponto escritório RS">
+            <Input value={nome} onChange={(e) => setNome(e.target.value)} required />
+          </Campo>
+          <Campo rotulo="Login" dica={`Entra no celular como ponto.${loginLimpo || '…'}`}>
+            <div className="flex items-center gap-1">
+              <span className="font-mono text-sm text-texto-suave">ponto.</span>
+              <Input
+                value={loginLimpo}
+                autoCapitalize="none"
+                autoComplete="off"
+                onChange={(e) => setLogin(e.target.value)}
+                required
+              />
+            </div>
+          </Campo>
+          <Campo rotulo="Senha" dica="Pelo menos 8 caracteres. Anote: é a do celular.">
+            <Input
+              type="text"
+              autoComplete="off"
+              autoCapitalize="none"
+              value={senha}
+              onChange={(e) => setSenha(e.target.value)}
+              minLength={8}
+              required
+            />
+          </Campo>
+          {criar.isError && <Aviso tipo="erro">{mensagemDeErro(criar.error)}</Aviso>}
+          <Button type="submit" disabled={criar.isPending}>
+            {criar.isPending ? 'Criando…' : 'Criar e marcar como celular da empresa'}
+          </Button>
+        </form>
+      )}
+    </Modal>
   )
 }
 

@@ -6,8 +6,11 @@
 //   - definirSenha: troca a senha de um operador que esqueceu a dele;
 //   - desativar / reativar: bloqueia ou libera o login;
 //   - alterarEmail / reenviarAcesso: troca o e-mail e manda o link para criar a senha;
-//   - aprovar / recusar: decide quem se cadastrou por um link de cadastro.
-// Só o administrador consegue chamar estas ações. As duas exceções, sem login, são
+//   - aprovar / recusar: decide quem se cadastrou por um link de cadastro;
+//   - criarCelularPonto: cria o login do celular fixo do ponto (login "ponto.xxx",
+//     senha definida ali) e já marca como celular da empresa.
+// Só o administrador consegue chamar estas ações (criarCelularPonto: a gestão do
+// ponto, que é Administrador, Financeiro ou ADM principal). As duas exceções, sem login, são
 // verLink e solicitarAcesso: quem recebeu um link de cadastro cria a própria conta,
 // que nasce bloqueada até o administrador aprovar.
 
@@ -38,6 +41,7 @@ type Pedido =
   | { acao: 'reenviarAcesso'; usuarioId: string; redirecionarPara: string }
   | { acao: 'aprovar'; usuarioId: string; papel: Papel }
   | { acao: 'recusar'; usuarioId: string }
+  | { acao: 'criarCelularPonto'; nome: string; login: string; senha: string }
 
 type PedidoPublico =
   | { acao: 'verLink'; codigo: string }
@@ -101,9 +105,26 @@ Deno.serve(async (req) => {
   // 2. Ele é um administrador ativo?
   const { data: perfil } = await admin
     .from('perfis')
-    .select('papel, ativo')
+    .select('papel, ativo, adm_principal')
     .eq('id', quem.user.id)
     .single()
+
+  // O celular fixo do ponto pode ser criado pela gestão do ponto (igual ao banco:
+  // privado.gere_ponto = Administrador, Financeiro ou ADM principal).
+  if (pedido.acao === 'criarCelularPonto') {
+    const gestao =
+      !!perfil?.ativo &&
+      (perfil.papel === 'admin' ||
+        perfil.papel === 'financeiro' ||
+        (perfil.papel === 'administrativo' && !!perfil.adm_principal))
+    if (!gestao) {
+      return resposta(403, {
+        erro: 'Só o Administrador, o Financeiro ou o ADM principal criam o celular do ponto.',
+      })
+    }
+    return await criarCelularPonto(admin, pedido, quem.user.id)
+  }
+
   if (!perfil?.ativo || perfil.papel !== 'admin') {
     return resposta(403, { erro: 'Somente o administrador pode gerenciar usuários.' })
   }
@@ -291,6 +312,58 @@ Deno.serve(async (req) => {
 
   return resposta(400, { erro: 'Ação desconhecida.' })
 })
+
+/**
+ * Login do celular fixo do ponto. É um usuário de perfil "operador" (o que menos vê
+ * no sistema), com login "ponto.xxx" (o sistema esconde esses logins das listas de
+ * técnicos), e já entra em ponto_aparelhos: no celular, o app abre na tela do ponto.
+ */
+async function criarCelularPonto(
+  admin: ReturnType<typeof createClient>,
+  pedido: { nome: string; login: string; senha: string },
+  criadoPor: string,
+): Promise<Response> {
+  const nome = pedido.nome?.trim().replace(/\s+/g, ' ')
+  let login = pedido.login?.trim().toLowerCase() ?? ''
+  if (!login.startsWith('ponto.')) login = `ponto.${login}`
+  if (!nome || nome.length < 2 || nome.length > 80) {
+    return resposta(400, { erro: 'Informe o nome do celular (ex.: Ponto escritório RS).' })
+  }
+  if (!/^ponto\.[a-z0-9][a-z0-9.]{1,30}$/.test(login)) {
+    return resposta(400, { erro: 'O login usa só letras minúsculas, números e ponto.' })
+  }
+  if (!pedido.senha || pedido.senha.length < SENHA_MINIMA || pedido.senha.length > 72) {
+    return resposta(400, { erro: `A senha precisa ter pelo menos ${SENHA_MINIMA} caracteres.` })
+  }
+
+  const { data, error } = await admin.auth.admin.createUser({
+    email: `${login}@${DOMINIO_OPERADOR}`,
+    password: pedido.senha,
+    email_confirm: true,
+    user_metadata: { nome },
+    app_metadata: { papel: 'operador' },
+  })
+  if (error) {
+    const jaExiste = /already|registered|exists/i.test(error.message)
+    return resposta(400, { erro: jaExiste ? 'Este login já está em uso.' : error.message })
+  }
+
+  const desfazer = async (mensagem: string) => {
+    await admin.auth.admin.deleteUser(data.user.id)
+    return resposta(500, { erro: mensagem })
+  }
+  const { error: erroPerfil } = await admin
+    .from('perfis')
+    .update({ papel: 'operador', nome })
+    .eq('id', data.user.id)
+  if (erroPerfil) return await desfazer(erroPerfil.message)
+  const { error: erroAparelho } = await admin
+    .from('ponto_aparelhos')
+    .insert({ perfil_id: data.user.id, nome, criado_por: criadoPor })
+  if (erroAparelho) return await desfazer(erroAparelho.message)
+
+  return resposta(200, { ok: true, usuarioId: data.user.id, login })
+}
 
 /** Link de cadastro: confere se ainda vale e, no pedido, cria a conta já bloqueada. */
 async function atenderLinkDeCadastro(

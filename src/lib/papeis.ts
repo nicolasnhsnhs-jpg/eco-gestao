@@ -83,6 +83,12 @@ export const PAPEIS_FORA_DO_COMERCIAL: readonly Papel[] = ['recepcao', 'operador
  */
 export const DOMINIO_OPERADOR = UNIDADE.dominioOperador
 
+/**
+ * Logins do celular fixo do ponto ("ponto.xxx@<domínio dos operadores>"): são
+ * usuários "operador", mas não são técnicos e ficam fora das listas de técnicos.
+ */
+export const LOGIN_CELULAR_PONTO = `ponto.%@${DOMINIO_OPERADOR}`
+
 /** O ADM cuida dos contratos, mas não vê quanto cada cliente paga. */
 export function veValorDeContrato(papel: Papel): boolean {
   return papel !== 'administrativo'

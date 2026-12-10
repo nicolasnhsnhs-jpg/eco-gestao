@@ -10,6 +10,7 @@ import {
 import type { Database, Enums, Json, Tables, TablesUpdate } from '@/lib/database.types'
 import { hojeISO } from '@/lib/datas'
 import { paraCentavos } from '@/lib/dinheiro'
+import { LOGIN_CELULAR_PONTO } from '@/lib/papeis'
 import { supabase } from '@/lib/supabase'
 
 import { enfileirar } from './offline/fila'
@@ -187,6 +188,7 @@ export function useOperadores() {
         .select('id, nome')
         .eq('papel', 'operador')
         .eq('ativo', true)
+        .not('email', 'like', LOGIN_CELULAR_PONTO)
         .order('nome')
       if (error) throw error
       return data

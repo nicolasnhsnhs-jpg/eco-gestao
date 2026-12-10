@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import type { Json } from '@/lib/database.types'
 import { formatarCpf } from '@/lib/documentos'
+import { LOGIN_CELULAR_PONTO } from '@/lib/papeis'
 import { supabase } from '@/lib/supabase'
 
 import type { EtapaApr, ModeloApr } from './aprModelos'
@@ -87,6 +88,7 @@ export function useEquipeApr() {
           .select('id, nome, papel')
           .eq('ativo', true)
           .in('papel', ['operador', 'admin', 'administrativo'])
+          .not('email', 'like', LOGIN_CELULAR_PONTO)
           .order('nome'),
         supabase.from('funcionarios_documentos').select('perfil_id, nome_completo, cpf'),
       ])
