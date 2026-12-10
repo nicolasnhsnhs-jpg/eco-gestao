@@ -59,6 +59,9 @@ export function PontoPage() {
     </Link>
   )
 
+  // Celular fixo: mesmo desativado, abre o modo aparelho para cadastrar os rostos.
+  if (eu.data.aparelho) return <ModoAparelho desativado={!ativo.data} />
+
   // Ainda não está valendo: o funcionário não bate; a gestão entra para cadastrar e ativar.
   if (!ativo.data) {
     if (!gerePonto(perfil)) {
@@ -81,8 +84,6 @@ export function PontoPage() {
       </>
     )
   }
-
-  if (eu.data.aparelho) return <ModoAparelho />
 
   if (!eu.data.cadastro?.ativo) {
     return (
@@ -411,7 +412,7 @@ const PARADO_MS = 30_000
  * quando a tela apaga (assim ninguém bate ponto sem querer passando na frente,
  * e a câmera não volta preta quando a tela acende de novo).
  */
-function ModoAparelho() {
+function ModoAparelho({ desativado }: { desativado: boolean }) {
   const camera = useRef<CameraRef>(null)
   const bater = useBater()
   const pessoas = usePessoasDoPonto(true)
@@ -548,7 +549,12 @@ function ModoAparelho() {
   return (
     <div className="mx-auto flex max-w-sm flex-col gap-4">
       <h1 className="text-center text-2xl font-bold">Bater ponto</h1>
-      {cameraAberta ? (
+      {desativado ? (
+        <Card className="py-8 text-center text-texto-suave">
+          O ponto ainda não começou a valer. Já dá para cadastrar os rostos em “Cadastrar usuário”,
+          aqui embaixo.
+        </Card>
+      ) : cameraAberta ? (
         <>
           <Camera ref={camera} />
           <div className="grid grid-cols-[auto_1fr] gap-2">
