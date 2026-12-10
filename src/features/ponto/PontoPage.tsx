@@ -1,5 +1,5 @@
-import { CircleCheck, Fingerprint, MapPin, ScanFace, UserRound } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { CircleCheck, Fingerprint, MapPin, ScanFace, UserPlus, UserRound } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 
 import { PageHeader } from '@/components/PageHeader'
@@ -26,6 +26,7 @@ import {
   ultimaBatidaHoje,
   type Marcacao,
 } from './api'
+import { CadastroNoAparelho } from './CadastroNoAparelho'
 import { Camera, type CameraRef, type Foto } from './Camera'
 import { proximaBatida } from './regras'
 import { carregarRosto, descritorDoRosto, LIMITE_ROSTO } from './rosto'
@@ -421,6 +422,8 @@ function ModoAparelho() {
   const [escolher, setEscolher] = useState<{ foto: Foto; descritor: number[] | null } | null>(null)
   const [feita, setFeita] = useState<{ m: Marcacao; nome: string; tipo: string } | null>(null)
   const [jaBateu, setJaBateu] = useState<{ c: Candidato; r: BatidaRecente } | null>(null)
+  const [cadastrando, setCadastrando] = useState(false)
+  const sairDoCadastro = useCallback(() => setCadastrando(false), [])
 
   const emAndamento = cameraAberta || !!candidato || !!escolher || !!jaBateu
 
@@ -529,6 +532,8 @@ function ModoAparelho() {
     )
   }
 
+  if (cadastrando) return <CadastroNoAparelho aoSair={sairDoCadastro} />
+
   if (feita) {
     return (
       <Confirmacao
@@ -575,6 +580,20 @@ function ModoAparelho() {
         </Button>
       )}
       {erro && <Aviso tipo="erro">{erro}</Aviso>}
+
+      {/* Discreto, no canto: cadastrar o ponto e o rosto (pede a senha do gestor). */}
+      {!cameraAberta && (
+        <button
+          type="button"
+          className="mt-8 inline-flex items-center gap-1 self-end text-xs text-texto-suave underline"
+          onClick={() => {
+            voltarAoInicio()
+            setCadastrando(true)
+          }}
+        >
+          <UserPlus className="size-3.5" aria-hidden /> Cadastrar usuário
+        </button>
+      )}
 
       <Modal aberto={!!candidato} aoFechar={voltarAoInicio} titulo="É você?">
         {candidato && (

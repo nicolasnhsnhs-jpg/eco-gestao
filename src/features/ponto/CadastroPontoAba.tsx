@@ -36,7 +36,7 @@ import { TermoRosto } from './PontoPage'
 import { hhmm, minutosDe } from './regras'
 
 /** Horários padrão da empresa (segunda a sexta). */
-const MODELOS = {
+export const MODELOS = {
   operacional: {
     rotulo: 'Operacional',
     entrada: '07:30',
@@ -69,7 +69,7 @@ export function CadastroPontoAba() {
 // ---------------------------------------------------------------------------
 // Funcionários
 // ---------------------------------------------------------------------------
-type Edicao = Partial<FuncionarioPonto> & { perfil_id: string }
+export type Edicao = Partial<FuncionarioPonto> & { perfil_id: string }
 
 function Funcionarios() {
   const funcionarios = useFuncionariosPonto()
@@ -186,7 +186,7 @@ function Funcionarios() {
   )
 }
 
-function jornadaPadrao(
+export function jornadaPadrao(
   h: { entrada: string; saida_intervalo: string; volta_intervalo: string; saida: string },
   dias = [1, 2, 3, 4, 5],
 ) {
@@ -199,14 +199,17 @@ function jornadaPadrao(
   )
 }
 
-function EditarFuncionario({
+export function EditarFuncionario({
   inicial,
   nome,
   aoFechar,
+  aoSalvar = aoFechar,
 }: {
   inicial: Edicao
   nome: string
   aoFechar: () => void
+  /** Depois de salvar (padrão: fecha). */
+  aoSalvar?: () => void
 }) {
   const salvar = useSalvarFuncionario()
   const [f, setF] = useState({
@@ -251,7 +254,7 @@ function EditarFuncionario({
               limite_extra_min: f.limite_extra_min,
               ativo: f.ativo,
             },
-            { onSuccess: aoFechar },
+            { onSuccess: aoSalvar },
           )
         }}
       >
@@ -372,7 +375,7 @@ function EditarFuncionario({
   )
 }
 
-function CadastrarRostoDe({
+export function CadastrarRostoDe({
   pessoa,
   aoFechar,
 }: {

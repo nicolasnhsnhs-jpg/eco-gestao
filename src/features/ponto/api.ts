@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { createContext, useContext } from 'react'
 
 import { usePerfil } from '@/features/auth/useAuth'
 import type { Tables, TablesInsert } from '@/lib/database.types'
@@ -20,6 +21,13 @@ export type Liberacao = Tables<'ponto_liberacoes'>
 export type PessoaPonto = { id: string; nome: string; papel: string; ativo: boolean }
 
 const CHAVE = ['ponto'] as const
+
+/**
+ * Conexão usada pelas telas de cadastro (funcionários e rosto). Normalmente a do
+ * sistema; no celular fixo, a do gestor que digitou a senha para liberar o cadastro.
+ */
+export const ConexaoPonto = createContext(supabase)
+const useConexao = () => useContext(ConexaoPonto)
 
 // ---------------------------------------------------------------------------
 // Ponto valendo ou não (a gestão ativa quando começar a valer)
@@ -237,9 +245,14 @@ export function useUrlFoto(caminho: string | null | undefined) {
 // ---------------------------------------------------------------------------
 // Bater o ponto
 // ---------------------------------------------------------------------------
-async function enviarFoto(perfilId: string, foto: Foto, prefixo: string): Promise<string> {
+async function enviarFoto(
+  perfilId: string,
+  foto: Foto,
+  prefixo: string,
+  conexao: typeof supabase = supabase,
+): Promise<string> {
   const caminho = `${perfilId}/${prefixo}-${Date.now()}-${crypto.randomUUID().slice(0, 8)}.jpg`
-  const { error } = await supabase.storage
+  const { error } = await conexao.storage
     .from('ponto')
     .upload(caminho, foto.blob, { contentType: 'image/jpeg', upsert: false })
   if (error) throw error
@@ -298,14 +311,15 @@ export function usePessoasDoPonto(ativo: boolean) {
 
 export function useCadastrarRosto() {
   const qc = useQueryClient()
+  const conexao = useConexao()
   return useMutation({
     mutationFn: async (v: { perfilId: string; foto: Foto }) => {
       const descritor = await descritorDoRosto(v.foto.canvas)
       if (!descritor) {
         throw new Error('Não achei um rosto na foto. Tire de novo, de frente e com boa luz.')
       }
-      const caminho = await enviarFoto(v.perfilId, v.foto, 'cadastro')
-      const { error } = await supabase.rpc('ponto_cadastrar_rosto', {
+      const caminho = await enviarFoto(v.perfilId, v.foto, 'cadastro', conexao)
+      const { error } = await conexao.rpc('ponto_cadastrar_rosto', {
         p_perfil: v.perfilId,
         p_descritor: descritor,
         p_foto: caminho,
@@ -318,9 +332,10 @@ export function useCadastrarRosto() {
 
 export function useApagarRosto() {
   const qc = useQueryClient()
+  const conexao = useConexao()
   return useMutation({
     mutationFn: async (perfilId: string) => {
-      const { error } = await supabase.rpc('ponto_apagar_rosto', { p_perfil: perfilId })
+      const { error } = await conexao.rpc('ponto_apagar_rosto', { p_perfil: perfilId })
       if (error) throw error
     },
     onSettled: () => qc.invalidateQueries({ queryKey: CHAVE }),
@@ -359,10 +374,11 @@ export function useDecidirAjuste() {
 // Gestão (Administrador / Financeiro)
 // ---------------------------------------------------------------------------
 export function usePessoasAtivas() {
+  const conexao = useConexao()
   return useQuery({
     queryKey: [...CHAVE, 'perfis'],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const { data, error } = await conexao
         .from('perfis')
         .select('id, nome, papel, ativo')
         .order('nome')
@@ -373,12 +389,13 @@ export function usePessoasAtivas() {
 }
 
 export function useFuncionariosPonto() {
+  const conexao = useConexao()
   return useQuery({
     queryKey: [...CHAVE, 'funcionarios'],
     queryFn: async () => {
       const [f, r] = await Promise.all([
-        supabase.from('ponto_funcionarios').select('*'),
-        supabase.rpc('ponto_rostos_situacao'),
+        conexao.from('ponto_funcionarios').select('*'),
+        conexao.rpc('ponto_rostos_situacao'),
       ])
       if (f.error) throw f.error
       if (r.error) throw r.error
@@ -390,9 +407,10 @@ export function useFuncionariosPonto() {
 
 export function useSalvarFuncionario() {
   const qc = useQueryClient()
+  const conexao = useConexao()
   return useMutation({
     mutationFn: async (v: TablesInsert<'ponto_funcionarios'>) => {
-      const { error } = await supabase.from('ponto_funcionarios').upsert(v)
+      const { error } = await conexao.from('ponto_funcionarios').upsert(v)
       if (error) throw error
     },
     onSettled: () => qc.invalidateQueries({ queryKey: CHAVE }),
