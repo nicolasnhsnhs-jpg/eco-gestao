@@ -122,7 +122,10 @@ export const Camera = forwardRef<CameraRef>(function Camera(_props, ref) {
         ref={video}
         playsInline
         muted
-        className="size-full -scale-x-100 object-cover"
+        className="size-full object-cover"
+        // Espelho com transform comum: o Chrome antigo do A12 ignora a classe -scale-x-100
+        // (propriedade "scale", Chrome 104+), e a imagem nunca virava.
+        style={{ transform: 'scaleX(-1)' }}
         aria-label="Câmera para a selfie"
       />
       <div
