@@ -62,6 +62,7 @@ const LIBERADO: Record<string, string> = {
   ip: 'Internet da empresa',
   viagem: 'Em viagem (agenda)',
   liberacao: 'Liberação',
+  intervalo: 'Almoço (qualquer lugar)',
 }
 
 /** Gestão do ponto: só o Administrador. */
