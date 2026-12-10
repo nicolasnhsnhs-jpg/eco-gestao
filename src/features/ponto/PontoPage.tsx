@@ -363,38 +363,48 @@ function CadastrarMeuRosto() {
         Antes de bater o ponto pela primeira vez, cadastre o seu rosto. É ele que confirma que é
         você em cada batida.
       </Aviso>
-      <Camera ref={camera} />
-      <TermoRosto aceito={aceito} setAceito={setAceito} />
-      {cadastrar.isError && <Aviso tipo="erro">{mensagemDeErro(cadastrar.error)}</Aviso>}
-      <Button className="min-h-12" disabled={!aceito || cadastrar.isPending} onClick={aoCadastrar}>
-        <ScanFace className="size-5" aria-hidden />
-        {cadastrar.isPending ? 'Cadastrando…' : 'Cadastrar meu rosto'}
-      </Button>
+      {!aceito ? (
+        <TermoRosto aoConcordar={() => setAceito(true)} />
+      ) : (
+        <>
+          <Camera ref={camera} />
+          {cadastrar.isError && <Aviso tipo="erro">{mensagemDeErro(cadastrar.error)}</Aviso>}
+          <Button className="min-h-12" disabled={cadastrar.isPending} onClick={aoCadastrar}>
+            <ScanFace className="size-5" aria-hidden />
+            {cadastrar.isPending ? 'Cadastrando…' : 'Tirar foto e cadastrar'}
+          </Button>
+        </>
+      )}
     </div>
   )
 }
 
+/**
+ * Termo da LGPD, antes de abrir a câmera: a pessoa lê e toca em "Concordo"; só
+ * então a câmera abre, já com o botão de tirar a foto.
+ */
 export function TermoRosto({
-  aceito,
-  setAceito,
+  aoConcordar,
+  desabilitado = false,
 }: {
-  aceito: boolean
-  setAceito: (v: boolean) => void
+  aoConcordar: () => void
+  desabilitado?: boolean
 }) {
+  // Enquanto a pessoa lê, já prepara o reconhecimento (a foto sai mais rápido).
+  useEffect(() => {
+    void carregarRosto().catch(() => {})
+  }, [])
   return (
-    <label className="flex gap-2 rounded-xl border border-borda bg-fundo-suave p-3 text-sm">
-      <input
-        type="checkbox"
-        className="mt-0.5 size-4 shrink-0 accent-verde"
-        checked={aceito}
-        onChange={(e) => setAceito(e.target.checked)}
-      />
-      <span>
+    <div className="flex flex-col gap-3">
+      <p className="rounded-xl border border-borda bg-fundo-suave p-3 text-sm">
         Autorizo a empresa a guardar a minha foto e os dados do meu rosto{' '}
         <b>só para o controle de ponto</b> (Lei 13.709/2018, LGPD). Eles não são passados a ninguém
         e são apagados quando eu sair da empresa, guardado o prazo exigido pela lei trabalhista.
-      </span>
-    </label>
+      </p>
+      <Button className="min-h-12" disabled={desabilitado} onClick={aoConcordar}>
+        <ScanFace className="size-5" aria-hidden /> Concordo e abrir a câmera
+      </Button>
+    </div>
   )
 }
 

@@ -159,7 +159,7 @@ function CadastrarPessoa({
     <Modal aberto aoFechar={aoFechar} titulo={pessoa.nome}>
       <div className="flex flex-col gap-3">
         {/* Quem já está no ponto mantém o horário da gestão: só escolhe quem entra agora. */}
-        {!pessoa.no_ponto && (
+        {!aceito && !pessoa.no_ponto && (
           <div>
             <p className="mb-2 text-sm font-semibold">Seu horário</p>
             <div className="grid grid-cols-2 gap-2">
@@ -183,34 +183,37 @@ function CadastrarPessoa({
             </div>
           </div>
         )}
-        <Camera ref={camera} />
-        <TermoRosto aceito={aceito} setAceito={setAceito} />
-        {(erroFoto || cadastrar.isError) && (
-          <Aviso tipo="erro">{erroFoto ?? mensagemDeErro(cadastrar.error)}</Aviso>
+        {!aceito ? (
+          <TermoRosto aoConcordar={() => setAceito(true)} desabilitado={!modelo} />
+        ) : (
+          <>
+            <Camera ref={camera} />
+            {(erroFoto || cadastrar.isError) && (
+              <Aviso tipo="erro">{erroFoto ?? mensagemDeErro(cadastrar.error)}</Aviso>
+            )}
+            <Button
+              className="min-h-12"
+              disabled={cadastrar.isPending}
+              onClick={async () => {
+                setErroFoto(null)
+                const foto = await camera.current?.tirar()
+                if (!foto) {
+                  setErroFoto(
+                    'A câmera ainda está abrindo. Espere a imagem aparecer e toque de novo.',
+                  )
+                  return
+                }
+                cadastrar.mutate(
+                  { perfilId: pessoa.perfil_id, modelo: modelo!, foto },
+                  { onSuccess: aoCadastrar },
+                )
+              }}
+            >
+              <ScanFace className="size-5" aria-hidden />{' '}
+              {cadastrar.isPending ? 'Cadastrando…' : 'Tirar foto e cadastrar'}
+            </Button>
+          </>
         )}
-        <Button
-          className="min-h-12"
-          disabled={!aceito || !modelo || cadastrar.isPending}
-          onClick={async () => {
-            setErroFoto(null)
-            const foto = await camera.current?.tirar()
-            if (!foto) {
-              setErroFoto('A câmera ainda está abrindo. Espere a imagem aparecer e toque de novo.')
-              return
-            }
-            cadastrar.mutate(
-              { perfilId: pessoa.perfil_id, modelo: modelo!, foto },
-              { onSuccess: aoCadastrar },
-            )
-          }}
-        >
-          <ScanFace className="size-5" aria-hidden />{' '}
-          {cadastrar.isPending
-            ? 'Cadastrando…'
-            : !modelo
-              ? 'Escolha o horário'
-              : 'Tirar foto e cadastrar'}
-        </Button>
       </div>
     </Modal>
   )

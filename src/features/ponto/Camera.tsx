@@ -14,8 +14,8 @@ export type CameraRef = {
   tirar: () => Promise<Foto | null>
 }
 
-/** Intervalo entre uma conferência do rosto e a próxima (aviso ao vivo). */
-const GUIA_MS = 350
+/** Intervalo entre uma conferência do rosto e a próxima (aviso ao vivo; leve para o A12). */
+const GUIA_MS = 800
 
 /**
  * Câmera da frente ao vivo, para a selfie do ponto. A imagem aparece como a foto
@@ -64,12 +64,15 @@ export const Camera = forwardRef<CameraRef>(function Camera(_props, ref) {
     let anterior: PosicaoRosto | null = null
     async function conferir() {
       const v = video.current
-      if (v && v.readyState >= 2) {
+      if (v && v.readyState >= 2 && document.visibilityState === 'visible') {
         try {
           const atual = await posicaoDoRosto(v)
           if (parado) return
-          setGuia(orientacaoDoRosto(atual, anterior))
-          anterior = atual
+          // undefined: pulou (o reconhecimento estava rodando); mantém o aviso.
+          if (atual !== undefined) {
+            setGuia(orientacaoDoRosto(atual, anterior))
+            anterior = atual
+          }
         } catch {
           // Sem o reconhecimento (ainda baixando ou falhou): fica sem aviso.
         }

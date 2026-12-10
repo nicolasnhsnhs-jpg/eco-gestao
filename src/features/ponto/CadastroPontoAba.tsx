@@ -393,19 +393,25 @@ export function CadastrarRostoDe({
   return (
     <Modal aberto aoFechar={aoFechar} titulo={`Rosto de ${pessoa.nome}`}>
       <div className="flex flex-col gap-3">
-        <Camera ref={camera} />
-        <TermoRosto aceito={aceito} setAceito={setAceito} />
-        {cadastrar.isError && <Aviso tipo="erro">{mensagemDeErro(cadastrar.error)}</Aviso>}
-        <Button
-          disabled={!aceito || cadastrar.isPending}
-          onClick={async () => {
-            const foto = await camera.current?.tirar()
-            if (foto) cadastrar.mutate({ perfilId: pessoa.id, foto }, { onSuccess: aoFechar })
-          }}
-        >
-          <ScanFace className="size-4" aria-hidden />{' '}
-          {cadastrar.isPending ? 'Cadastrando…' : 'Tirar foto e cadastrar'}
-        </Button>
+        {!aceito ? (
+          <TermoRosto aoConcordar={() => setAceito(true)} />
+        ) : (
+          <>
+            <Camera ref={camera} />
+            {cadastrar.isError && <Aviso tipo="erro">{mensagemDeErro(cadastrar.error)}</Aviso>}
+            <Button
+              className="min-h-12"
+              disabled={cadastrar.isPending}
+              onClick={async () => {
+                const foto = await camera.current?.tirar()
+                if (foto) cadastrar.mutate({ perfilId: pessoa.id, foto }, { onSuccess: aoFechar })
+              }}
+            >
+              <ScanFace className="size-4" aria-hidden />{' '}
+              {cadastrar.isPending ? 'Cadastrando…' : 'Tirar foto e cadastrar'}
+            </Button>
+          </>
+        )}
       </div>
     </Modal>
   )

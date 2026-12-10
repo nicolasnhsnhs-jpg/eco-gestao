@@ -336,11 +336,14 @@ export function useCadastrarRosto() {
   const conexao = useConexao()
   return useMutation({
     mutationFn: async (v: { perfilId: string; foto: Foto }) => {
-      const descritor = await descritorDoRosto(v.foto.canvas)
+      // Reconhece e envia a foto ao mesmo tempo (mais rápido no celular).
+      const [descritor, caminho] = await Promise.all([
+        descritorDoRosto(v.foto.canvas),
+        enviarFoto(v.perfilId, v.foto, 'cadastro', conexao),
+      ])
       if (!descritor) {
         throw new Error('Não achei um rosto na foto. Tire de novo, de frente e com boa luz.')
       }
-      const caminho = await enviarFoto(v.perfilId, v.foto, 'cadastro', conexao)
       const { error } = await conexao.rpc('ponto_cadastrar_rosto', {
         p_perfil: v.perfilId,
         p_descritor: descritor,
@@ -375,11 +378,13 @@ export function useCadastrarNoAparelho() {
       modelo: 'administrativo' | 'operacional'
       foto: Foto
     }) => {
-      const descritor = await descritorDoRosto(v.foto.canvas)
+      const [descritor, caminho] = await Promise.all([
+        descritorDoRosto(v.foto.canvas),
+        enviarFoto(v.perfilId, v.foto, 'cadastro'),
+      ])
       if (!descritor) {
         throw new Error('Não achei um rosto na foto. Tire de novo, de frente e com boa luz.')
       }
-      const caminho = await enviarFoto(v.perfilId, v.foto, 'cadastro')
       const { error } = await supabase.rpc('ponto_aparelho_cadastrar', {
         p_perfil: v.perfilId,
         p_modelo: v.modelo,
