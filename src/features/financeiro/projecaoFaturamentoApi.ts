@@ -80,6 +80,8 @@ export function useOsNaoFaturadasDoMes(inicio: string, fim: string) {
           .select('proposta_id')
           .in('proposta_id', propostaIds.slice(i, i + 200))
           .not('faturada_em', 'is', null)
+          // Taxa faturada (ex.: deslocamento) não fatura o serviço: a OS segue na projeção.
+          .neq('situacao', 'taxa')
         if (error) throw error
         for (const p of data) faturadas.add(p.proposta_id)
       }

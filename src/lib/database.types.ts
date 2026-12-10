@@ -6785,6 +6785,9 @@ export type Database = {
           observacoes: string | null
           proposta_id: string
           situacao: string
+          taxa_descricao: string | null
+          taxa_tipo: string | null
+          taxa_valor: number | null
           valor_faturado: number | null
         }
         ComputedFields: never
@@ -6797,6 +6800,9 @@ export type Database = {
           observacoes?: string | null
           proposta_id: string
           situacao: string
+          taxa_descricao?: string | null
+          taxa_tipo?: string | null
+          taxa_valor?: number | null
           valor_faturado?: number | null
         }
         Update: {
@@ -6808,6 +6814,9 @@ export type Database = {
           observacoes?: string | null
           proposta_id?: string
           situacao?: string
+          taxa_descricao?: string | null
+          taxa_tipo?: string | null
+          taxa_valor?: number | null
           valor_faturado?: number | null
         }
         Relationships: [
@@ -9068,6 +9077,9 @@ export type Database = {
           p_observacoes?: string
           p_proposta: string
           p_situacao: string
+          p_taxa_descricao?: string
+          p_taxa_tipo?: string
+          p_taxa_valor?: number
         }
         Returns: undefined
       }
@@ -9213,6 +9225,24 @@ export type Database = {
         Returns: undefined
       }
       ponto_apagar_rosto: { Args: { p_perfil: string }; Returns: undefined }
+      ponto_aparelho_cadastrar: {
+        Args: {
+          p_descritor: number[]
+          p_foto: string
+          p_modelo: string
+          p_perfil: string
+        }
+        Returns: undefined
+      }
+      ponto_aparelho_pendentes: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          no_ponto: boolean
+          nome: string
+          papel: string
+          perfil_id: string
+        }[]
+      }
       ponto_ativo: { Args: Record<PropertyKey, never>; Returns: boolean }
       ponto_bater: {
         Args: {
@@ -9251,14 +9281,6 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
-      }
-      ponto_aparelho_cadastrar: {
-        Args: { p_descritor: number[]; p_foto: string; p_modelo: string; p_perfil: string }
-        Returns: undefined
-      }
-      ponto_aparelho_pendentes: {
-        Args: Record<PropertyKey, never>
-        Returns: { nome: string; no_ponto: boolean; papel: string; perfil_id: string }[]
       }
       ponto_cadastrar_rosto: {
         Args: { p_descritor: number[]; p_foto: string; p_perfil: string }

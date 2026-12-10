@@ -117,6 +117,8 @@ export type PropostaEnviadaParaNota = {
   /** Data em que o serviço foi realizado; null = faturar antes de realizar. */
   dataServico: string | null
   pedidoCompra: string | null
+  /** "Cobrar taxa": a nota é só da taxa (ex.: "Taxa de deslocamento"); dataServico = a visita. */
+  taxa?: string | null
 }
 
 /**
@@ -124,6 +126,14 @@ export type PropostaEnviadaParaNota = {
  * a data (quando já foi realizado), a proposta e o pedido de compra.
  */
 export function descricaoDaPropostaEnviada(d: PropostaEnviadaParaNota) {
+  if (d.taxa) {
+    const numero = d.proposta.numero ? ` nº ${d.proposta.numero}` : ''
+    const partes = [
+      `${d.taxa.replace(/[.;]+$/, '')}${d.dataServico ? ` referente à visita de ${formatarData(d.dataServico)}` : ''}, conforme proposta${numero}.`,
+    ]
+    if (d.pedidoCompra?.trim()) partes.push(`Pedido de compra nº ${d.pedidoCompra.trim()}.`)
+    return partes.join(' ')
+  }
   const servicos = [...d.proposta.itens]
     .sort((a, b) => a.ordem - b.ordem)
     .map((i) =>

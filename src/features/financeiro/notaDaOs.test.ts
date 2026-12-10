@@ -104,4 +104,14 @@ describe('nota da proposta enviada ao financeiro', () => {
       "Desinsetização; Limpeza de caixa d'água. Conforme proposta nº 2026/045. Pedido de compra nº 4500.",
     )
   })
+  it('cobrar taxa: só a taxa, com a data da visita', () => {
+    expect(
+      descricaoDaPropostaEnviada({
+        proposta,
+        dataServico: '2026-12-09',
+        pedidoCompra: null,
+        taxa: 'Taxa de deslocamento',
+      }),
+    ).toBe('Taxa de deslocamento referente à visita de 09/12/2026, conforme proposta nº 2026/045.')
+  })
 })

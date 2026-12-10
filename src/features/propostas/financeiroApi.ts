@@ -8,11 +8,31 @@ import { supabase } from '@/lib/supabase'
  * A faturar junto com as OS. Migração 20270225120000.
  */
 
-export type SituacaoEnvio = 'realizado' | 'faturar_antes'
+export type SituacaoEnvio = 'realizado' | 'faturar_antes' | 'taxa'
 
 export const NOME_SITUACAO_ENVIO: Record<SituacaoEnvio, string> = {
   realizado: 'Serviço realizado',
   faturar_antes: 'Faturar antes de realizar',
+  taxa: 'Cobrar taxa',
+}
+
+/** "Cobrar taxa": deslocamento (a equipe foi e não fez o serviço) ou outra. Migração 20270316120000. */
+export type TipoTaxa = 'deslocamento' | 'outra'
+
+/** Nome da taxa enviada: "Taxa de deslocamento" ou "Taxa: <o que o escritório escreveu>". */
+export function nomeDaTaxa(e: { taxa_tipo: string | null; taxa_descricao: string | null }) {
+  return e.taxa_tipo === 'outra' && e.taxa_descricao
+    ? `Taxa: ${e.taxa_descricao}`
+    : 'Taxa de deslocamento'
+}
+
+/** O que a situação mostra: na taxa, o nome dela; a data vem à parte. */
+export function rotuloDoEnvio(e: {
+  situacao: string
+  taxa_tipo: string | null
+  taxa_descricao: string | null
+}) {
+  return e.situacao === 'taxa' ? nomeDaTaxa(e) : NOME_SITUACAO_ENVIO[e.situacao as SituacaoEnvio]
 }
 
 /** O envio desta proposta ao financeiro (null = não foi enviada). */
@@ -44,12 +64,16 @@ export function useEnviarPropostaFinanceiro(propostaId: string) {
       situacao: SituacaoEnvio
       data: string | null
       observacoes: string
+      taxa?: { tipo: TipoTaxa; descricao: string; valor: number } | null
     }) => {
       const { error } = await supabase.rpc('enviar_proposta_financeiro', {
         p_proposta: propostaId,
         p_situacao: d.situacao,
         p_data: d.data ?? undefined,
         p_observacoes: d.observacoes,
+        p_taxa_tipo: d.taxa?.tipo,
+        p_taxa_descricao: d.taxa?.descricao || undefined,
+        p_taxa_valor: d.taxa?.valor,
       })
       if (error) throw error
     },

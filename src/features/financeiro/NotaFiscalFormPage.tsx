@@ -22,11 +22,11 @@ import { useContratos } from '../contratos/api'
 import { textoPagamento, descreverPrazos, prazosDe } from '../propostas/modelos'
 import { fichaDaOs, useFaturarOs, useOsParaNota, type OsParaNotaCompleta } from '../os/api'
 import {
-  NOME_SITUACAO_ENVIO,
+  nomeDaTaxa,
+  rotuloDoEnvio,
   useFaturarProposta,
   usePropostaParaNota,
   type PropostaParaNota,
-  type SituacaoEnvio,
 } from '../propostas/financeiroApi'
 import { BoletoNota } from './BoletoNota'
 import { CampoCodigoNfse } from './CampoCodigoNfse'
@@ -317,7 +317,10 @@ function Formulario({ nota }: { nota?: NotaFiscalCompleta }) {
     form.setValue('tipo', 'avulsa')
     form.setValue('cliente_id', prop.cliente_id)
     form.setValue('cliente_nome', prop.cliente?.nome || prop.cliente?.nome_fantasia || '')
-    form.setValue('valor_servico', valorParaCampo(Number(prop.valor_total)))
+    form.setValue(
+      'valor_servico',
+      valorParaCampo(Number(d.situacao === 'taxa' ? d.taxa_valor : prop.valor_total)),
+    )
     form.setValue('descricao', descricaoDaPropostaEnviada(paraNotaDaProposta(d)))
     form.setValue('vencimento', vencimentoDaProposta(prop))
     form.setValue('forma_pagamento', formaDaProposta(prop.condicao_pagamento))
@@ -1368,8 +1371,9 @@ function paraNotaDaProposta(d: PropostaParaNota) {
   const p = d.proposta
   return {
     proposta: p,
-    dataServico: d.situacao === 'realizado' ? d.data_servico : null,
+    dataServico: d.situacao === 'faturar_antes' ? null : d.data_servico,
     pedidoCompra: p.tem_pedido_compra && !p.aguardando_pedido_compra ? p.pedido_compra : null,
+    taxa: d.situacao === 'taxa' ? nomeDaTaxa(d) : null,
   }
 }
 
@@ -1394,9 +1398,15 @@ function PropostaEnviadaAoLado({ d }: { d: PropostaParaNota }) {
         </a>
       </div>
       <p className="font-semibold">
-        {NOME_SITUACAO_ENVIO[d.situacao as SituacaoEnvio]}
-        {d.data_servico && ` em ${formatarData(d.data_servico)}`}
+        {rotuloDoEnvio(d)}
+        {d.data_servico &&
+          ` ${d.situacao === 'taxa' ? 'da visita de' : 'em'} ${formatarData(d.data_servico)}`}
       </p>
+      {d.situacao === 'taxa' && d.taxa_valor != null && (
+        <p className="rounded-xl border-2 border-alerta bg-alerta/10 p-2 font-bold">
+          Nota só da taxa: {formatarReais(d.taxa_valor)} (a proposta abaixo é para referência)
+        </p>
+      )}
       <dl className="flex flex-col gap-1">
         <div className={linha}>
           <dt className="text-texto-suave">Cliente</dt>

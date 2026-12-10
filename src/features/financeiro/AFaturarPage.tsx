@@ -14,11 +14,10 @@ import { mensagemDeErro } from '@/lib/erros'
 import { PedidoCompraAnexado } from '../arquivos/PedidoCompraAnexado'
 import { textoEtapa } from '../propostas/etapas'
 import {
-  NOME_SITUACAO_ENVIO,
+  rotuloDoEnvio,
   useMarcarPropostaFaturada,
   usePropostasAFaturar,
   type PropostaAFaturar,
-  type SituacaoEnvio,
 } from '../propostas/financeiroApi'
 import {
   fichaDaOs,
@@ -88,7 +87,8 @@ function CartaoPropostaAFaturar({ item }: { item: PropostaAFaturar }) {
   const p = item.proposta
   const nome = p.cliente?.nome_fantasia || p.cliente?.nome || ''
   const itens = [...p.itens].sort((a, b) => a.ordem - b.ordem)
-  const antes = item.situacao === 'faturar_antes'
+  const antes = item.situacao !== 'realizado'
+  const taxa = item.situacao === 'taxa'
 
   return (
     <Card className="flex flex-col gap-2">
@@ -100,8 +100,9 @@ function CartaoPropostaAFaturar({ item }: { item: PropostaAFaturar }) {
               : 'rounded-lg bg-lima-claro px-2 py-0.5 text-sm font-bold text-verde-escuro'
           }
         >
-          {NOME_SITUACAO_ENVIO[item.situacao as SituacaoEnvio]}
-          {item.data_servico && ` em ${formatarData(item.data_servico)}`}
+          {rotuloDoEnvio(item)}
+          {item.data_servico &&
+            ` ${taxa ? 'da visita de' : 'em'} ${formatarData(item.data_servico)}`}
         </span>
         <span className="ml-auto text-sm text-texto-suave">Proposta nº {p.numero}</span>
       </div>
@@ -119,9 +120,18 @@ function CartaoPropostaAFaturar({ item }: { item: PropostaAFaturar }) {
           </div>
         )
       )}
+      {taxa && item.taxa_valor != null && (
+        <div className="flex flex-wrap items-baseline gap-2 rounded-xl border-2 border-alerta bg-alerta/10 p-3">
+          <span className="font-bold">Cobrar só a taxa</span>
+          <span className="ml-auto text-xl font-bold">{formatarReais(item.taxa_valor)}</span>
+        </div>
+      )}
       <div className="flex flex-col gap-1 rounded-xl border-2 border-verde/40 bg-lima-claro p-3">
         <div className="flex flex-wrap items-baseline gap-2">
-          <span className="font-semibold text-verde-escuro">Proposta nº {p.numero}</span>
+          <span className="font-semibold text-verde-escuro">
+            Proposta nº {p.numero}
+            {taxa && <span className="font-normal text-texto-suave"> (referência)</span>}
+          </span>
           <span className="ml-auto text-lg font-bold">{formatarReais(p.valor_total)}</span>
         </div>
         {itens.map((i) => (
