@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   avisoDeBatida,
+  orientacaoDoRosto,
   calcularDia,
   hhmm,
   minutosDe,
@@ -92,5 +93,34 @@ describe('ponto', () => {
     expect(hhmm(-30)).toBe('-00:30')
     expect(proximaBatida(0)).toBe('Entrada')
     expect(proximaBatida(3)).toBe('Saída')
+  })
+})
+
+describe('orientacaoDoRosto', () => {
+  const centro = { x: 0.3, y: 0.25, largura: 0.4, altura: 0.4 }
+  it('sem rosto pede para ficar de frente', () => {
+    expect(orientacaoDoRosto(null, null).ok).toBe(false)
+    expect(orientacaoDoRosto(null, null).texto).toMatch(/rosto/)
+  })
+  it('longe pede para chegar perto; perto demais pede para afastar', () => {
+    expect(orientacaoDoRosto({ x: 0.4, y: 0.35, largura: 0.2, altura: 0.2 }, null).texto).toMatch(
+      /perto/,
+    )
+    expect(orientacaoDoRosto({ x: 0.1, y: 0.05, largura: 0.8, altura: 0.8 }, null).texto).toMatch(
+      /Afaste/,
+    )
+  })
+  it('fora do meio pede para centralizar', () => {
+    expect(orientacaoDoRosto({ ...centro, x: 0.02 }, null).texto).toMatch(/meio/)
+  })
+  it('na primeira vez ou mexendo pede para ficar parado', () => {
+    expect(orientacaoDoRosto(centro, null).texto).toMatch(/parado/)
+    expect(orientacaoDoRosto(centro, { ...centro, x: 0.36 }).texto).toMatch(/parado/)
+  })
+  it('parado e no lugar: pronto', () => {
+    expect(orientacaoDoRosto(centro, { ...centro, x: 0.31 })).toEqual({
+      texto: 'Pronto! Pode tocar no botão.',
+      ok: true,
+    })
   })
 })

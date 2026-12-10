@@ -333,3 +333,34 @@ export function montarDias(
     }
   })
 }
+
+/** Aviso ao vivo da câmera do rosto: o que a pessoa tem que fazer. */
+export type Orientacao = { texto: string; ok: boolean }
+
+type Caixa = { x: number; y: number; largura: number; altura: number }
+
+/**
+ * Compara a posição do rosto com o círculo da câmera (no meio do quadro) e com a
+ * posição anterior (para saber se a pessoa está parada).
+ */
+export function orientacaoDoRosto(atual: Caixa | null, anterior: Caixa | null): Orientacao {
+  if (!atual)
+    return { texto: 'Não estou vendo um rosto. Fique de frente para a câmera.', ok: false }
+  if (atual.largura < 0.28) return { texto: 'Chegue mais perto.', ok: false }
+  if (atual.largura > 0.7) return { texto: 'Afaste um pouco.', ok: false }
+  const cx = atual.x + atual.largura / 2
+  const cy = atual.y + atual.altura / 2
+  if (Math.abs(cx - 0.5) > 0.15 || Math.abs(cy - 0.45) > 0.18) {
+    return { texto: 'Coloque o rosto no meio do círculo.', ok: false }
+  }
+  if (anterior) {
+    const mexeu =
+      Math.abs(cx - (anterior.x + anterior.largura / 2)) > 0.04 ||
+      Math.abs(cy - (anterior.y + anterior.altura / 2)) > 0.04 ||
+      Math.abs(atual.largura - anterior.largura) > 0.05
+    if (mexeu) return { texto: 'Fique parado…', ok: false }
+  } else {
+    return { texto: 'Fique parado…', ok: false }
+  }
+  return { texto: 'Pronto! Pode tocar no botão.', ok: true }
+}

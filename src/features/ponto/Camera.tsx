@@ -2,6 +2,10 @@ import { Camera as IconeCamera, RefreshCw } from 'lucide-react'
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 
 import { Aviso } from '@/components/ui/Aviso'
+import { cn } from '@/lib/utils'
+
+import { orientacaoDoRosto, type Orientacao } from './regras'
+import { posicaoDoRosto, type PosicaoRosto } from './rosto'
 
 export type Foto = { blob: Blob; canvas: HTMLCanvasElement; url: string }
 
@@ -10,14 +14,19 @@ export type CameraRef = {
   tirar: () => Promise<Foto | null>
 }
 
+/** Intervalo entre uma conferência do rosto e a próxima (aviso ao vivo). */
+const GUIA_MS = 350
+
 /**
- * Câmera da frente ao vivo, para a selfie do ponto. A imagem aparece espelhada
- * (como no espelho), mas a foto sai normal.
+ * Câmera da frente ao vivo, para a selfie do ponto. A imagem aparece como a foto
+ * vai sair (sem espelhar). Embaixo, um aviso ao vivo diz o que fazer: chegar mais
+ * perto, afastar, centralizar, ficar parado ou "Pronto".
  */
 export const Camera = forwardRef<CameraRef>(function Camera(_props, ref) {
   const video = useRef<HTMLVideoElement>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [tentativa, setTentativa] = useState(0)
+  const [guia, setGuia] = useState<Orientacao | null>(null)
 
   useEffect(() => {
     let stream: MediaStream | null = null
@@ -45,6 +54,32 @@ export const Camera = forwardRef<CameraRef>(function Camera(_props, ref) {
     return () => {
       cancelado = true
       stream?.getTracks().forEach((t) => t.stop())
+    }
+  }, [tentativa])
+
+  // Aviso ao vivo: confere o rosto a cada instante (uma conferência por vez).
+  useEffect(() => {
+    let parado = false
+    let t: ReturnType<typeof setTimeout>
+    let anterior: PosicaoRosto | null = null
+    async function conferir() {
+      const v = video.current
+      if (v && v.readyState >= 2) {
+        try {
+          const atual = await posicaoDoRosto(v)
+          if (parado) return
+          setGuia(orientacaoDoRosto(atual, anterior))
+          anterior = atual
+        } catch {
+          // Sem o reconhecimento (ainda baixando ou falhou): fica sem aviso.
+        }
+      }
+      if (!parado) t = setTimeout(conferir, GUIA_MS)
+    }
+    t = setTimeout(conferir, GUIA_MS)
+    return () => {
+      parado = true
+      clearTimeout(t)
     }
   }, [tentativa])
 
@@ -84,12 +119,34 @@ export const Camera = forwardRef<CameraRef>(function Camera(_props, ref) {
         ref={video}
         playsInline
         muted
-        className="size-full -scale-x-100 object-cover"
+        className="size-full object-cover"
         aria-label="Câmera para a selfie"
       />
-      <div className="pointer-events-none absolute inset-x-10 top-[12%] bottom-[22%] rounded-[50%] border-2 border-dashed border-white/70" />
-      <p className="absolute inset-x-0 bottom-2 flex items-center justify-center gap-1 text-xs text-white/90">
-        <IconeCamera className="size-3.5" aria-hidden /> Rosto dentro do círculo, de frente
+      <div
+        className={cn(
+          'pointer-events-none absolute inset-x-10 top-[12%] bottom-[22%] rounded-[50%] border-4 border-dashed transition-colors',
+          guia?.ok ? 'border-green-400' : 'border-white/70',
+        )}
+      />
+      <p
+        role="status"
+        aria-live="polite"
+        className={cn(
+          'absolute inset-x-2 bottom-2 flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-center text-sm font-semibold',
+          !guia
+            ? 'text-white/90'
+            : guia.ok
+              ? 'bg-green-500 text-white'
+              : 'bg-yellow-300 text-yellow-950',
+        )}
+      >
+        {guia ? (
+          guia.texto
+        ) : (
+          <>
+            <IconeCamera className="size-3.5" aria-hidden /> Rosto dentro do círculo, de frente
+          </>
+        )}
       </p>
     </div>
   )

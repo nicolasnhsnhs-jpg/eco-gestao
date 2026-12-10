@@ -48,5 +48,26 @@ export async function descritorDoRosto(
   return r ? Array.from(r.descriptor) : null
 }
 
+/** Onde está o rosto na imagem (0 a 1, relativo ao quadro), para guiar a pessoa. */
+export type PosicaoRosto = { x: number; y: number; largura: number; altura: number }
+
+/** Detecção rápida, só a caixa do rosto (sem o descritor), para o aviso ao vivo. */
+export async function posicaoDoRosto(video: HTMLVideoElement): Promise<PosicaoRosto | null> {
+  if (!video.videoWidth || !video.videoHeight) return null
+  const faceapi = await carregarRosto()
+  const r = await faceapi.detectSingleFace(
+    video,
+    new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 }),
+  )
+  if (!r) return null
+  const { x, y, width, height } = r.box
+  return {
+    x: x / video.videoWidth,
+    y: y / video.videoHeight,
+    largura: width / video.videoWidth,
+    altura: height / video.videoHeight,
+  }
+}
+
 /** Mesma pessoa? (distância entre descritores; o banco usa o mesmo limite) */
 export const LIMITE_ROSTO = 0.5
