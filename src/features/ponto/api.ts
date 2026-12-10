@@ -87,6 +87,27 @@ export type MeuPonto = {
   liberadoFora: boolean
 }
 
+/**
+ * Esta conta é a de um celular fixo do ponto? Então o sistema mostra só a tela do
+ * ponto, sem o menu (a conta é "operador" só por ser o perfil que menos vê).
+ */
+export function useSouCelularPonto() {
+  const perfil = usePerfil()
+  return useQuery({
+    queryKey: [...CHAVE, 'sou-celular', perfil.id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('ponto_aparelhos')
+        .select('perfil_id')
+        .eq('perfil_id', perfil.id)
+        .maybeSingle()
+      if (error) throw error
+      return !!data
+    },
+    staleTime: Infinity,
+  })
+}
+
 export function useMeuPonto() {
   const perfil = usePerfil()
   return useQuery({

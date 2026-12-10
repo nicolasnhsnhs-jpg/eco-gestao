@@ -1,6 +1,6 @@
 import { ChevronDown, LogOut, Menu, RefreshCw, X } from 'lucide-react'
 import { useState } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router'
+import { Navigate, NavLink, Outlet, useLocation } from 'react-router'
 
 import { Button } from '@/components/ui/Button'
 import { useAuth, usePerfil } from '@/features/auth/useAuth'
@@ -10,7 +10,7 @@ import { removerAoSair } from '@/features/crm/push'
 import { podeUsarCrm } from '@/features/crm/regras'
 import { useNotificacoesApp } from '@/features/crm/useNotificacoesApp'
 import { TarjaEnvio } from '@/features/os/offline/TarjaEnvio'
-import { usePontoAtivo } from '@/features/ponto/api'
+import { usePontoAtivo, useSouCelularPonto } from '@/features/ponto/api'
 import { TarjaPonto } from '@/features/ponto/TarjaPonto'
 import { gerePonto, NOME_DO_PAPEL, veMultas } from '@/lib/papeis'
 import { UNIDADE } from '@/lib/unidade'
@@ -38,6 +38,24 @@ export function AppLayout() {
   // Um canal de tempo real só, aberto aqui: o contador do menu e as telas do CRM se atualizam juntos.
   useTempoRealCrm(crm)
   useNotificacoesApp(crm)
+  const celularPonto = useSouCelularPonto()
+  const { pathname } = useLocation()
+
+  // Celular fixo do ponto: só a tela do ponto, sem menu nem atalhos.
+  if (celularPonto.data) {
+    if (pathname !== '/ponto') return <Navigate to="/ponto" replace />
+    return (
+      <div className="min-h-dvh">
+        <header className="flex h-16 items-center justify-center border-b border-borda bg-white px-4">
+          <Logo />
+        </header>
+        <main className="px-4 pt-6 pb-10">
+          <TarjaNovaVersao />
+          <Outlet />
+        </main>
+      </div>
+    )
+  }
 
   return (
     <div className="min-h-dvh lg:flex">
