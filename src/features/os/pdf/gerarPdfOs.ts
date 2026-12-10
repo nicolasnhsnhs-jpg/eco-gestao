@@ -121,9 +121,22 @@ async function abrirImagem(
   }
 }
 
-async function paraJpeg(blob: Blob, larguraMaxima = 1200) {
+/**
+ * Tamanho das fotos no PDF. As fotos saem pequenas na página (3 por linha), então 1000 px
+ * já sobra; se mesmo assim o PDF passar do limite (OS com dezenas de fotos), refaz mais leve.
+ */
+type QualidadeFotos = { ladoMaximo: number; qualidade: number }
+const QUALIDADES: QualidadeFotos[] = [
+  { ladoMaximo: 1000, qualidade: 0.75 },
+  { ladoMaximo: 700, qualidade: 0.62 },
+  { ladoMaximo: 500, qualidade: 0.5 },
+]
+/** O armazenamento aceita até 20 MB por arquivo; fica uma folga (e o e-mail agradece). */
+const TAMANHO_MAXIMO_PDF = 15 * 1024 * 1024
+
+async function paraJpeg(blob: Blob, { ladoMaximo, qualidade }: QualidadeFotos) {
   const bitmap = await abrirImagem(blob)
-  const escala = Math.min(1, larguraMaxima / bitmap.width)
+  const escala = Math.min(1, ladoMaximo / Math.max(bitmap.width, bitmap.height))
   const canvas = document.createElement('canvas')
   canvas.width = Math.round(bitmap.width * escala)
   canvas.height = Math.round(bitmap.height * escala)
@@ -131,12 +144,13 @@ async function paraJpeg(blob: Blob, larguraMaxima = 1200) {
   ctx.fillStyle = '#ffffff'
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-  const jpeg = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/jpeg', 0.82))
+  const jpeg = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/jpeg', qualidade))
   if (!jpeg) throw new Error('Não foi possível preparar uma imagem para o PDF.')
   return new Uint8Array(await jpeg.arrayBuffer())
 }
 
-async function baixarImagens(arquivos: Arquivo[]) {
+/** Baixa as fotos e as reduz para o PDF no tamanho pedido. */
+async function baixarImagens(arquivos: Arquivo[], qualidadeFotos: QualidadeFotos) {
   if (arquivos.length === 0) return new Map<string, Uint8Array>()
   const { data, error } = await supabase.storage.from('arquivos').createSignedUrls(
     arquivos.map((a) => a.caminho_storage),
@@ -149,7 +163,7 @@ async function baixarImagens(arquivos: Arquivo[]) {
     const resposta = await fetch(link.signedUrl)
     if (!resposta.ok) continue
     try {
-      imagens.set(arquivos[i].id, await paraJpeg(await resposta.blob()))
+      imagens.set(arquivos[i].id, await paraJpeg(await resposta.blob(), qualidadeFotos))
     } catch (erro) {
       // Foto que o navegador não abre (ex.: HEIC do iPhone no Chrome) fica de fora em vez de travar o PDF.
       console.warn(
@@ -321,7 +335,12 @@ class Escritor {
   }
 }
 
-export async function gerarPdfOs(os: OsCompleta, arquivos: Arquivo[], pragas?: DadosPragas) {
+export async function gerarPdfOs(
+  os: OsCompleta,
+  arquivos: Arquivo[],
+  pragas?: DadosPragas,
+  qualidadeFotos: QualidadeFotos = QUALIDADES[0],
+) {
   const ficha = fichaDaOs(os.ficha_cliente)
   const e = os.execucao
   const pdf = await PDFDocument.create()
@@ -344,6 +363,7 @@ export async function gerarPdfOs(os: OsCompleta, arquivos: Arquivo[], pragas?: D
     [assinaturaCliente, assinaturaOperador, ...fotosAntes, ...fotosDepois, ...fotos].filter(
       (a): a is Arquivo => !!a,
     ),
+    qualidadeFotos,
   )
   // Sem a assinatura escaneada da responsável técnica enviada, o PDF sai sem ela.
   const assinaturaRt = await baixarAssinatura('responsavel').catch(() => null)
@@ -616,7 +636,13 @@ export async function montarPdfOs(os: OsCompleta) {
     os.tipo?.formulario_os === 'ar_condicionado'
       ? await buscarDadosPragas(os.id)
       : undefined
-  const bytes = await gerarPdfOs(os, arquivos, pragas)
+  // OS com muitas fotos (sucção em várias caixas, por exemplo) passava de 20 MB e o
+  // armazenamento recusava ("The object exceeded the maximum allowed size").
+  let bytes: Uint8Array = new Uint8Array()
+  for (const qualidade of QUALIDADES) {
+    bytes = await gerarPdfOs(os, arquivos, pragas, qualidade)
+    if (bytes.byteLength <= TAMANHO_MAXIMO_PDF) break
+  }
   return new Blob([bytes as BlobPart], { type: 'application/pdf' })
 }
 
