@@ -19,7 +19,7 @@ const GUIA_MS = 800
 
 /**
  * Câmera da frente ao vivo, para a selfie do ponto. A imagem aparece como a foto
- * vai sair (sem espelhar). Embaixo, um aviso ao vivo diz o que fazer: chegar mais
+ * fica como num espelho (a foto sai normal). Embaixo, um aviso ao vivo diz o que fazer: chegar mais
  * perto, afastar, centralizar, ficar parado ou "Pronto".
  */
 export const Camera = forwardRef<CameraRef>(function Camera(_props, ref) {
@@ -122,7 +122,7 @@ export const Camera = forwardRef<CameraRef>(function Camera(_props, ref) {
         ref={video}
         playsInline
         muted
-        className="size-full object-cover"
+        className="size-full -scale-x-100 object-cover"
         aria-label="Câmera para a selfie"
       />
       <div
