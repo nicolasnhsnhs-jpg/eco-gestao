@@ -162,7 +162,7 @@ function textoPorUnidade(i: ItemBase): string | null {
 /** Só quantidade × valor, sem as taxas. */
 const valorBase = (i: ItemBase) => centavos(i.quantidade * i.valor_unitario) / 100
 /** Valor do serviço com as taxas adicionais. */
-const valorItem = (i: ItemBase) =>
+export const valorItem = (i: ItemBase) =>
   (centavos(i.quantidade * i.valor_unitario) +
     (i.taxas_adicionais ?? []).reduce((s, t) => s + centavos(t.valor), 0)) /
   100

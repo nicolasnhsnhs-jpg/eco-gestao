@@ -2137,6 +2137,60 @@ export type Database = {
           },
         ]
       }
+      contratos_aditivos: {
+        Row: {
+          contrato_id: string
+          criado_em: string
+          criado_por: string | null
+          proposta_id: string
+          valor_mensal: number
+        }
+        ComputedFields: never
+        Insert: {
+          contrato_id: string
+          criado_em?: string
+          criado_por?: string | null
+          proposta_id: string
+          valor_mensal: number
+        }
+        Update: {
+          contrato_id?: string
+          criado_em?: string
+          criado_por?: string | null
+          proposta_id?: string
+          valor_mensal?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'contratos_aditivos_contrato_id_fkey'
+            columns: ['contrato_id']
+            isOneToOne: false
+            referencedRelation: 'contratos'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'contratos_aditivos_criado_por_fkey'
+            columns: ['criado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'contratos_aditivos_proposta_id_fkey'
+            columns: ['proposta_id']
+            isOneToOne: true
+            referencedRelation: 'propostas'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'contratos_aditivos_proposta_id_fkey'
+            columns: ['proposta_id']
+            isOneToOne: true
+            referencedRelation: 'v_propostas'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       controle_contratos: {
         Row: {
           aditivos: string
@@ -8847,6 +8901,17 @@ export type Database = {
       }
       conferir_os: { Args: { os: string }; Returns: undefined }
       contas_das_notas: { Args: { p_notas: string[] }; Returns: string[] }
+      contrato_da_proposta: {
+        Args: {
+          p_aditivo: boolean
+          p_descricao: string
+          p_inicio: string
+          p_meses: number
+          p_proposta: string
+          p_valor_mensal: number
+        }
+        Returns: Json
+      }
       criar_treinamento_os: {
         Args: { operadores: string[]; origem: string }
         Returns: number

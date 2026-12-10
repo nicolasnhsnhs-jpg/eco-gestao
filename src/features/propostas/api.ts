@@ -330,3 +330,71 @@ export function useVendasSemAgendamento(vendedorId?: string) {
     },
   })
 }
+
+/**
+ * Proposta de contrato ou aditivo aprovada: cria o contrato na ficha do cliente
+ * (ou soma o aditivo no contrato ativo). Não repete se já foi feito.
+ */
+export function useCriarContratoDaProposta(id: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (dados: {
+      valorMensal: number
+      inicio: string | null
+      meses: number | null
+      aditivo: boolean
+      descricao: string
+    }) => {
+      const { data, error } = await supabase.rpc('contrato_da_proposta', {
+        p_proposta: id,
+        p_valor_mensal: dados.valorMensal,
+        p_inicio: dados.inicio as string,
+        p_meses: dados.meses as number,
+        p_aditivo: dados.aditivo,
+        p_descricao: dados.descricao,
+      })
+      if (error) throw error
+      return data as { acao: string; contrato_id?: string }
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['contratos'] })
+      void queryClient.invalidateQueries({ queryKey: ['financeiro'] })
+      void queryClient.invalidateQueries({ queryKey: ['propostas', 'contrato', id] })
+    },
+  })
+}
+
+/** Contrato que saiu da proposta (criado por ela ou em que o aditivo foi somado). */
+export function useContratoDaProposta(id: string, habilitado: boolean) {
+  return useQuery({
+    queryKey: ['propostas', 'contrato', id],
+    enabled: habilitado,
+    queryFn: async () => {
+      const [criado, aditivo] = await Promise.all([
+        supabase
+          .from('contratos')
+          .select('id, descricao')
+          .eq('proposta_id', id)
+          .order('criado_em')
+          .limit(1)
+          .maybeSingle(),
+        supabase
+          .from('contratos_aditivos')
+          .select('valor_mensal, contrato:contratos(id, descricao)')
+          .eq('proposta_id', id)
+          .maybeSingle(),
+      ])
+      if (criado.error) throw criado.error
+      if (aditivo.error) throw aditivo.error
+      if (criado.data) return { tipo: 'criado' as const, contrato: criado.data }
+      if (aditivo.data?.contrato) {
+        return {
+          tipo: 'aditivo' as const,
+          contrato: aditivo.data.contrato,
+          valorMensal: Number(aditivo.data.valor_mensal),
+        }
+      }
+      return null
+    },
+  })
+}

@@ -20,11 +20,13 @@ import {
   COR_SITUACAO_PROPOSTA,
   horaCurta,
   NOME_SITUACAO_PROPOSTA,
+  useContratoDaProposta,
   useProposta,
   useResponderProposta,
   type PropostaCompleta,
   type SituacaoProposta,
 } from './api'
+import { tipoContratual } from './contratoDaProposta'
 import { EnviarAoFinanceiro } from './EnviarAoFinanceiro'
 import { etapasDaProposta } from './etapas'
 import { JanelaExecucao } from './JanelaExecucao'
@@ -359,6 +361,7 @@ function Dado({ rotulo, valor }: { rotulo: string; valor: string | null | undefi
 /** Serviços que saíram desta proposta, e atalhos para registrar/agendar cada item. */
 function ServicosDaProposta({ p }: { p: PropostaCompleta }) {
   const servicos = useServicos({ propostaId: p.id! })
+  const contrato = useContratoDaProposta(p.id!, !!tipoContratual(p))
   const nomeCliente = p.cliente?.nome_fantasia || p.cliente?.nome || ''
 
   const linkNovo = (item: PropostaCompleta['itens'][number], status: 'agendado' | 'realizado') =>
@@ -401,25 +404,40 @@ function ServicosDaProposta({ p }: { p: PropostaCompleta }) {
           </li>
         ))}
       </ul>
-      <p className="mb-4 text-sm">
-        Serviço com mensalidade fixa?{' '}
-        <Link
-          to={
-            '/contratos/novo?' +
-            new URLSearchParams({
-              cliente: p.cliente_id!,
-              cliente_nome: nomeCliente,
-              proposta: p.id!,
-              descricao: p.itens[0]?.descricao ?? '',
-              valor: String(p.valor_total ?? ''),
-              ...(p.endereco_id ? { endereco: p.endereco_id } : {}),
-            })
-          }
-          className="font-semibold text-verde underline"
-        >
-          Criar contrato a partir desta proposta
-        </Link>
-      </p>
+      {contrato.data ? (
+        <p className="mb-4 rounded-xl bg-lima-claro p-3 text-sm">
+          {contrato.data.tipo === 'criado'
+            ? 'Contrato lançado na ficha do cliente: '
+            : `Aditivo de ${formatarReais(contrato.data.valorMensal)} por mês somado no contrato `}
+          <Link
+            to={`/contratos/${contrato.data.contrato.id}`}
+            className="font-semibold text-verde underline"
+          >
+            {contrato.data.contrato.descricao}
+          </Link>
+          .
+        </p>
+      ) : (
+        <p className="mb-4 text-sm">
+          Serviço com mensalidade fixa?{' '}
+          <Link
+            to={
+              '/contratos/novo?' +
+              new URLSearchParams({
+                cliente: p.cliente_id!,
+                cliente_nome: nomeCliente,
+                proposta: p.id!,
+                descricao: p.itens[0]?.descricao ?? '',
+                valor: String(p.valor_total ?? ''),
+                ...(p.endereco_id ? { endereco: p.endereco_id } : {}),
+              })
+            }
+            className="font-semibold text-verde underline"
+          >
+            Criar contrato a partir desta proposta
+          </Link>
+        </p>
+      )}
       {servicos.data && servicos.data.length > 0 ? (
         <ListaServicos servicos={servicos.data} />
       ) : (

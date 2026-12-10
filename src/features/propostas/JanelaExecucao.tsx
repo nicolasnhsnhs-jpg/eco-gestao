@@ -6,9 +6,17 @@ import { Button } from '@/components/ui/Button'
 import { Campo, Input } from '@/components/ui/Campo'
 import { Modal } from '@/components/ui/Modal'
 import { somarDias } from '@/lib/datas'
+import { formatarReais } from '@/lib/dinheiro'
 import { mensagemDeErro } from '@/lib/erros'
 
-import { horaCurta, useResponderProposta, type PropostaCompleta } from './api'
+import {
+  horaCurta,
+  useCriarContratoDaProposta,
+  useResponderProposta,
+  type PropostaCompleta,
+} from './api'
+import { dadosDoContrato } from './contratoDaProposta'
+import { propostaGravadaParaBase } from './pdf/usoPdf'
 import { etapasDaProposta, problemaNasEtapas } from './etapas'
 
 type Etapa = { data: string; hora: string }
@@ -18,6 +26,9 @@ type Etapa = { data: string; hora: string }
  * opcionais — o vendedor preenche se já combinou com o cliente. Serviço feito em
  * vários dias (ex.: limpeza de reservatório em 3 dias): marca "mais de uma etapa"
  * e põe o dia de cada uma; cada etapa vira uma O.S.
+ *
+ * Proposta de contrato ou aditivo: pede a data da 1ª visita e, ao aprovar, o
+ * contrato vai sozinho para a ficha do cliente (ou o aditivo soma no contrato).
  */
 export function JanelaExecucao({
   p,
@@ -29,6 +40,8 @@ export function JanelaExecucao({
   aoFechar: () => void
 }) {
   const responder = useResponderProposta(p.id!)
+  const criarContrato = useCriarContratoDaProposta(p.id!)
+  const contrato = dadosDoContrato(propostaGravadaParaBase(p))
   const [etapas, setEtapas] = useState<Etapa[]>([{ data: '', hora: '' }])
   const [varias, setVarias] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
@@ -80,6 +93,21 @@ export function JanelaExecucao({
             ? lista.slice(1).map((x) => ({ data: x.data, hora: x.hora || null }))
             : [],
       })
+      if (modo === 'aprovar' && contrato && contrato.valorMensal > 0) {
+        try {
+          await criarContrato.mutateAsync({
+            valorMensal: contrato.valorMensal,
+            inicio: primeira.data || null,
+            meses: contrato.meses,
+            aditivo: contrato.tipo === 'aditivo',
+            descricao: contrato.descricao,
+          })
+        } catch (e) {
+          return setErro(
+            `A proposta foi aprovada, mas o contrato não foi lançado na ficha do cliente: ${mensagemDeErro(e)} Tente de novo ou crie o contrato pela proposta.`,
+          )
+        }
+      }
       aoFechar()
     } catch (e) {
       setErro(mensagemDeErro(e))
@@ -93,25 +121,45 @@ export function JanelaExecucao({
       titulo={modo === 'aprovar' ? `Aprovar proposta ${p.numero}` : 'Data de execução'}
     >
       <form onSubmit={salvar} className="flex flex-col gap-4">
-        <p className="text-sm text-texto-suave">
-          Já está combinado quando o serviço vai ser feito? Preencha para o ADM ver a proposta na
-          consulta por dia e emitir a OS. Se ainda não sabe, deixe em branco e preencha depois.
-        </p>
+        {contrato ? (
+          <>
+            <p className="text-sm text-texto-suave">
+              Quando vai ser a primeira visita? Preencha para o ADM ver a proposta na consulta por
+              dia e emitir a OS. Se ainda não sabe, deixe em branco e preencha depois.
+            </p>
+            {modo === 'aprovar' && (
+              <Aviso>
+                {contrato.valorMensal <= 0
+                  ? 'Nenhum serviço desta proposta é cobrado por mês: nada vai para o contrato do cliente.'
+                  : contrato.tipo === 'contrato'
+                    ? `Ao aprovar, o contrato vai para a ficha do cliente (aba Contratos): ${formatarReais(contrato.valorMensal)} por mês, ${contrato.meses} ${contrato.meses === 1 ? 'mês' : 'meses'}, começando no mês da 1ª visita.`
+                    : `Aditivo: ao aprovar, ${formatarReais(contrato.valorMensal)} por mês somam no contrato ativo do cliente (aba Contratos). Se ele não tiver contrato ativo, um contrato novo é criado.`}
+              </Aviso>
+            )}
+          </>
+        ) : (
+          <p className="text-sm text-texto-suave">
+            Já está combinado quando o serviço vai ser feito? Preencha para o ADM ver a proposta na
+            consulta por dia e emitir a OS. Se ainda não sabe, deixe em branco e preencha depois.
+          </p>
+        )}
 
-        <label className="flex min-h-11 items-center gap-3">
-          <input
-            type="checkbox"
-            className="size-5 accent-verde"
-            checked={varias}
-            onChange={(e) => marcarVarias(e.target.checked)}
-          />
-          <span>
-            <span className="font-semibold">Mais de uma etapa</span>
-            <span className="block text-sm text-texto-suave">
-              O serviço é feito em mais de um dia. Cada etapa vira uma O.S.
+        {!contrato && (
+          <label className="flex min-h-11 items-center gap-3">
+            <input
+              type="checkbox"
+              className="size-5 accent-verde"
+              checked={varias}
+              onChange={(e) => marcarVarias(e.target.checked)}
+            />
+            <span>
+              <span className="font-semibold">Mais de uma etapa</span>
+              <span className="block text-sm text-texto-suave">
+                O serviço é feito em mais de um dia. Cada etapa vira uma O.S.
+              </span>
             </span>
-          </span>
-        </label>
+          </label>
+        )}
 
         <ol className="flex flex-col gap-3">
           {lista.map((etapa, i) => (
@@ -132,7 +180,10 @@ export function JanelaExecucao({
                 </div>
               )}
               <div className="grid grid-cols-2 gap-3">
-                <Campo rotulo="Dia da execução" htmlFor={`execucao-data-${i}`}>
+                <Campo
+                  rotulo={contrato ? 'Data da 1ª visita' : 'Dia da execução'}
+                  htmlFor={`execucao-data-${i}`}
+                >
                   <Input
                     id={`execucao-data-${i}`}
                     type="date"
@@ -179,15 +230,17 @@ export function JanelaExecucao({
               Limpar
             </Button>
           )}
-          <Button type="submit" disabled={responder.isPending}>
+          <Button type="submit" disabled={responder.isPending || criarContrato.isPending}>
             <Check className="size-4" aria-hidden />
-            {responder.isPending
+            {responder.isPending || criarContrato.isPending
               ? 'Salvando…'
               : modo === 'aprovar'
                 ? primeira.data
                   ? varias
                     ? `Aprovar com ${lista.length} etapas`
-                    : 'Aprovar com esta data'
+                    : contrato
+                      ? 'Aprovar com a 1ª visita'
+                      : 'Aprovar com esta data'
                   : 'Aprovar sem data'
                 : 'Salvar'}
           </Button>
