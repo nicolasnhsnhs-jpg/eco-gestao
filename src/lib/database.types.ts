@@ -3957,6 +3957,8 @@ export type Database = {
           motorista_usuario: string | null
           observacao: string
           pdf_emitido_em: string | null
+          responsavel: string
+          nao_indicavel_em: string | null
           pontuacao: number | null
           saiu_em: string | null
           serie: string
@@ -3989,6 +3991,8 @@ export type Database = {
           motorista_usuario?: string | null
           observacao?: string
           pdf_emitido_em?: string | null
+          responsavel?: string
+          nao_indicavel_em?: string | null
           pontuacao?: number | null
           saiu_em?: string | null
           serie?: string
@@ -4020,6 +4024,8 @@ export type Database = {
           motorista_usuario?: string | null
           observacao?: string
           pdf_emitido_em?: string | null
+          responsavel?: string
+          nao_indicavel_em?: string | null
           pontuacao?: number | null
           saiu_em?: string | null
           serie?: string

@@ -7,10 +7,15 @@ import { formatarReais } from '@/lib/dinheiro'
 import { UNIDADE } from '@/lib/unidade'
 
 import {
+  assumidaPor,
   maisRecentesPrimeiro,
   motoristaSuposto,
+  multaNic,
+  multaResolvida,
   nomeDoVeiculo,
+  responsavelDaMulta,
   situacaoDoPrazo,
+  valorAPagar,
   type Multa,
 } from './api'
 
@@ -19,6 +24,8 @@ import {
  * quadro com o veículo, a data e a hora, a infração completa, o local, o valor, os
  * pontos, a situação no Detran, o prazo de indicar o condutor e o motorista suposto
  * (o escrito à mão ou o da agenda do dia). Várias páginas quando precisa.
+ * Multa já indicada: o técnico responsável (quem paga) e, se for outra pessoa, quem assumiu.
+ * Multa que não pode ser indicada: a multa + a NIC (o dobro). No fim, o total a pagar por técnico.
  */
 
 const A4 = { largura: 595.28, altura: 841.89 }
@@ -177,6 +184,56 @@ export async function gerarPdfMultas(lista: Multa[], hoje = new Date()): Promise
     y -= altura + 12
   }
 
+  // Total a pagar, por técnico responsável (a conta vai para quem dirigia, não para quem
+  // assumiu). Só as multas com valor.
+  const porTecnico = new Map<string, number>()
+  for (const m of multas) {
+    const v = valorAPagar(m)
+    if (!v) continue
+    const quem =
+      responsavelDaMulta(m) ||
+      (multaNic(m) ? 'Multa por não indicar o condutor (empresa)' : 'Motorista não identificado')
+    porTecnico.set(quem, Math.round(((porTecnico.get(quem) ?? 0) + v) * 100) / 100)
+  }
+  if (porTecnico.size) {
+    const linhasTotal = [...porTecnico.entries()].sort((a, b) => a[0].localeCompare(b[0], 'pt-BR'))
+    const total = Math.round(linhasTotal.reduce((s, [, v]) => s + v, 0) * 100) / 100
+    const mostrarGeral = linhasTotal.length > 1
+    const altura = PAD * 2 + 16 + linhasTotal.length * 15 + (mostrarGeral ? 20 : 0)
+    if (y - altura < RODAPE) novaPagina(false)
+    p.drawRectangle({
+      x: M,
+      y: y - altura,
+      width: LARGURA,
+      height: altura,
+      color: COR.limaClaro,
+      borderColor: COR.verde,
+      borderWidth: 1,
+    })
+    let yy = y - PAD - 11
+    escrever(p, 'TOTAL A PAGAR', M + PAD + 4, yy, 11, f.extra, COR.noite)
+    yy -= 18
+    for (const [quem, v] of linhasTotal) {
+      escrever(
+        p,
+        caber(`Técnico responsável: ${quem}`, f.medio, 10, LARGURA - 160),
+        M + PAD + 4,
+        yy,
+        10,
+        f.medio,
+        COR.texto,
+      )
+      escrever(p, formatarReais(v), A4.largura - M - PAD, yy, 10.5, f.negrito, COR.noite, 'direita')
+      yy -= 15
+    }
+    if (mostrarGeral) {
+      yy -= 5
+      escrever(p, 'Total geral', M + PAD + 4, yy, 10.5, f.negrito, COR.noite)
+      escrever(p, formatarReais(total), A4.largura - M - PAD, yy, 11, f.extra, COR.noite, 'direita')
+    }
+    y -= altura + 12
+  }
+
   const bytes = await pdf.save()
   return new Blob([bytes as BlobPart], { type: 'application/pdf' })
 }
@@ -196,6 +253,15 @@ function linhasDaMulta(m: Multa, hoje: Date): Linha[] {
     .filter(Boolean)
     .join(' · ')
   linhas.push({ rotulo: 'VALOR', valor, negrito: true })
+  const pagar = valorAPagar(m)
+  if (m.nao_indicavel_em && m.valor && pagar) {
+    linhas.push({
+      rotulo: 'VALOR A PAGAR',
+      valor: `${formatarReais(m.valor)} + ${formatarReais(m.valor * 2)} (NIC, o dobro: não pode ser indicada) = ${formatarReais(pagar)}`,
+      negrito: true,
+      cor: COR.perigo,
+    })
+  }
   if (m.situacao) linhas.push({ rotulo: 'SITUAÇÃO NO DETRAN', valor: m.situacao })
   if (m.serie) linhas.push({ rotulo: 'AUTO DE INFRAÇÃO', valor: m.serie })
   if (prazo.tipo === 'vencido' || prazo.tipo === 'urgente' || prazo.tipo === 'no-prazo') {
@@ -208,7 +274,33 @@ function linhasDaMulta(m: Multa, hoje: Date): Linha[] {
       negrito: prazo.tipo !== 'no-prazo',
     })
   } else if (prazo.tipo === 'indicado') {
-    linhas.push({ rotulo: 'INDICAR CONDUTOR', valor: `Indicado em ${dataBr(m.indicado_em)}` })
+    linhas.push({ rotulo: 'INDICAÇÃO', valor: `Indicada em ${dataBr(m.indicado_em)}` })
+  } else if (prazo.tipo === 'nao-indicavel') {
+    linhas.push({
+      rotulo: 'INDICAÇÃO',
+      valor: 'Não é possível indicar: o técnico paga a multa + a NIC (o dobro)',
+      negrito: true,
+      cor: COR.perigo,
+    })
+  }
+  if (multaResolvida(m)) {
+    linhas.push({
+      rotulo: 'TÉCNICO RESPONSÁVEL',
+      valor: responsavelDaMulta(m) || 'Não identificado',
+      negrito: true,
+      cor: COR.noite,
+    })
+    const outro = assumidaPor(m)
+    if (outro) linhas.push({ rotulo: 'QUEM ASSUMIU', valor: outro })
+    return linhas
+  }
+  if (multaNic(m) && motorista.origem === 'nenhum') {
+    linhas.push({
+      rotulo: 'MOTORISTA',
+      valor: 'Multa por não indicar o condutor, imposta à empresa',
+      cor: COR.suave,
+    })
+    return linhas
   }
   linhas.push({
     rotulo: 'MOTORISTA',

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import {
   BellRing,
+  Check,
   CarFront,
   Copy,
   FileCheck2,
@@ -19,11 +20,19 @@ import { Etiqueta } from '@/components/ui/Etiqueta'
 import { Modal } from '@/components/ui/Modal'
 import { formatarData, formatarDataHora } from '@/lib/datas'
 import { formatarReais } from '@/lib/dinheiro'
+import { formatarCpf } from '@/lib/documentos'
 import { mensagemDeErro } from '@/lib/erros'
 import { cn } from '@/lib/utils'
 
 import {
+  assumidaPor,
   limparRenavam,
+  multaNic,
+  multaResolvida,
+  responsavelDaMulta,
+  valorAPagar,
+  usuarioPeloNome,
+  useDadosMotoristas,
   maisRecentesPrimeiro,
   motoristasDaMulta,
   nomesDeMotoristas,
@@ -55,12 +64,15 @@ import {
 } from './api'
 import { gerarPdfMultas, nomeDoPdfMultas } from './gerarPdfMultas'
 
-type Filtro = 'abertas' | 'indicar' | 'sem-pdf' | 'todas'
+type Filtro = 'pendentes' | 'abertas' | 'indicar' | 'indicadas' | 'sem-pdf' | 'nic' | 'todas'
 
 const NOME_FILTRO: Record<Filtro, string> = {
-  abertas: 'Em aberto',
-  indicar: 'Falta indicar condutor',
+  pendentes: 'Ainda não indicadas',
+  abertas: 'Em aberto (inclusive já indicadas)',
+  indicar: 'Prazo de indicar correndo',
+  indicadas: 'Já indicadas (ou não indicáveis)',
   'sem-pdf': 'PDF ainda não emitido',
+  nic: 'Multas por não indicar o condutor (NIC)',
   todas: 'Todas (inclusive pagas)',
 }
 
@@ -109,7 +121,7 @@ function ListaMultas({ irParaVeiculos }: { irParaVeiculos: () => void }) {
   const veiculos = useVeiculosMultas()
   const consultar = useConsultarMultas()
   const marcarVistas = useMarcarVistas()
-  const [filtro, setFiltro] = useState<Filtro>('abertas')
+  const [filtro, setFiltro] = useState<Filtro>('pendentes')
   const [busca, setBusca] = useState('')
   const [aberta, setAberta] = useState<Multa | null>(null)
   const [motoristaDe, setMotoristaDe] = useState<Multa | null>(null)
@@ -123,7 +135,15 @@ function ListaMultas({ irParaVeiculos }: { irParaVeiculos: () => void }) {
     const termo = busca.trim().toLowerCase()
     const filtradas = (multas.data ?? []).filter((m) => {
       if (motorista && !motoristasDaMulta(m).includes(motorista)) return false
-      if (filtro !== 'todas' && (m.saiu_em || multaPaga(m.situacao))) return false
+      if (filtro === 'indicadas') {
+        if (!multaResolvida(m)) return false
+      } else if (filtro !== 'todas' && (m.saiu_em || multaPaga(m.situacao))) return false
+      // A lista que abre: só o que ainda falta indicar (as indicadas vão para "Já indicadas").
+      if ((filtro === 'pendentes' || filtro === 'sem-pdf') && multaResolvida(m)) return false
+      // A NIC (multa por não indicar) não vai para os técnicos: fica só no filtro dela.
+      if (filtro === 'nic') {
+        if (!multaNic(m)) return false
+      } else if (['pendentes', 'indicar', 'sem-pdf'].includes(filtro) && multaNic(m)) return false
       if (filtro === 'indicar' && ['sem-prazo', 'indicado'].includes(situacaoDoPrazo(m).tipo))
         return false
       if (filtro === 'sem-pdf' && m.pdf_emitido_em) return false
@@ -136,6 +156,7 @@ function ListaMultas({ irParaVeiculos }: { irParaVeiculos: () => void }) {
         m.tecnicos_provaveis,
         m.motorista,
         m.condutor,
+        m.responsavel,
       ]
         .join(' ')
         .toLowerCase()
@@ -316,7 +337,9 @@ function ListaMultas({ irParaVeiculos }: { irParaVeiculos: () => void }) {
           <Card className="py-10 text-center text-texto-suave">
             {multas.data.length === 0
               ? 'Nenhuma multa encontrada até agora.'
-              : 'Nenhuma multa com esse filtro.'}
+              : filtro === 'pendentes'
+                ? 'Nenhuma multa para indicar. As resolvidas estão em "Já indicadas".'
+                : 'Nenhuma multa com esse filtro.'}
           </Card>
         ) : (
           <>
@@ -427,6 +450,8 @@ function EtiquetaPrazo({ m }: { m: Multa }) {
   const p = situacaoDoPrazo(m)
   if (p.tipo === 'indicado')
     return <Etiqueta cor="verde">Condutor indicado em {formatarData(m.indicado_em)}</Etiqueta>
+  if (p.tipo === 'nao-indicavel')
+    return <Etiqueta cor="perigo">Não é possível indicar · multa + NIC (dobro)</Etiqueta>
   if (p.tipo === 'sem-prazo') return null
   const ate = `${p.estimado ? '~' : ''}${formatarData(p.ate)}`
   const obs = p.estimado ? ', estimado' : ''
@@ -504,6 +529,12 @@ function LinhaMulta({
           {m.valor !== null && (
             <strong className="text-verde-escuro">{formatarReais(m.valor)}</strong>
           )}
+          {m.nao_indicavel_em && m.valor !== null && (
+            <strong className="text-perigo">
+              Paga {formatarReais(m.valor)} + {formatarReais(m.valor * 2)} ={' '}
+              {formatarReais(valorAPagar(m) ?? 0)}
+            </strong>
+          )}
           {m.pontuacao !== null && <Etiqueta>{m.pontuacao} pontos</Etiqueta>}
           {m.situacao && (
             <Etiqueta cor={multaPaga(m.situacao) ? 'verde' : 'cinza'}>{m.situacao}</Etiqueta>
@@ -519,40 +550,60 @@ function LinhaMulta({
             </Etiqueta>
           ) : (
             !m.saiu_em &&
-            !multaPaga(m.situacao) && <Etiqueta cor="amarelo">PDF ainda não emitido</Etiqueta>
+            !multaPaga(m.situacao) &&
+            !multaNic(m) && <Etiqueta cor="amarelo">PDF ainda não emitido</Etiqueta>
           )}
         </div>
         <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-sm text-texto-suave">
-          <span>
-            {m.condutor ? (
-              `Condutor indicado: ${m.condutor}`
-            ) : motorista.origem === 'informado' ? (
-              <>
-                Motorista suposto: <strong className="text-texto">{motorista.nome}</strong>
-              </>
-            ) : motorista.origem === 'agenda' ? (
-              <>
-                Na agenda do dia: <strong className="text-texto">{motorista.nome}</strong>
-              </>
-            ) : (
+          <span className="flex flex-col gap-0.5">
+            {multaNic(m) && motorista.origem === 'nenhum' ? (
+              'Multa por não indicar o condutor, imposta à empresa: sem motorista da agenda. Confira à mão de qual multa é a cobrança.'
+            ) : m.condutor || m.responsavel || m.nao_indicavel_em ? (
+              <QuemIndicado m={m} />
+            ) : motorista.origem === 'nenhum' ? (
               'Ninguém na agenda com este veículo nesse dia'
+            ) : (
+              <span>
+                {motorista.origem === 'informado' ? 'Motorista suposto: ' : 'Na agenda do dia: '}
+                {motorista.nome.split(',').map((n, i) => (
+                  <span key={n}>
+                    {i > 0 && ', '}
+                    <strong className="text-texto">{n.trim()}</strong>
+                    <CpfDe
+                      nome={n}
+                      usuarioId={
+                        motorista.origem === 'informado' && !motorista.nome.includes(',')
+                          ? m.motorista_usuario
+                          : null
+                      }
+                    />
+                  </span>
+                ))}
+              </span>
             )}
           </span>
-          <span className="flex flex-wrap gap-1">
-            <Button variante="fantasma" className="min-h-9 px-3" onClick={editarMotorista}>
-              <UserPen className="size-4" aria-hidden />
-              {motorista.origem === 'nenhum' ? 'Informar motorista' : 'Trocar motorista'}
-            </Button>
-            {!m.condutor && (
-              <Button variante="fantasma" className="min-h-9 px-3" onClick={avisar}>
-                <BellRing className="size-4" aria-hidden />
-                {m.avisado_em ? 'Avisar de novo' : 'Avisar motorista'}
+          {!multaNic(m) && (
+            <span className="flex flex-wrap gap-1">
+              <Button variante="fantasma" className="min-h-9 px-3" onClick={editarMotorista}>
+                <UserPen className="size-4" aria-hidden />
+                {motorista.origem === 'nenhum' ? 'Informar motorista' : 'Trocar motorista'}
               </Button>
-            )}
-            <Button variante="fantasma" className="min-h-9 px-3" onClick={abrir}>
-              Anotar indicação
-            </Button>
-          </span>
+              {!m.condutor && (
+                <Button variante="fantasma" className="min-h-9 px-3" onClick={avisar}>
+                  <BellRing className="size-4" aria-hidden />
+                  {m.avisado_em ? 'Avisar de novo' : 'Avisar motorista'}
+                </Button>
+              )}
+              <Button
+                variante={multaResolvida(m) ? 'fantasma' : 'secundario'}
+                className="min-h-9 px-3"
+                onClick={abrir}
+              >
+                <Check className="size-4" aria-hidden />
+                {multaResolvida(m) ? 'Editar indicação' : 'Indicar motorista'}
+              </Button>
+            </span>
+          )}
         </div>
         {m.avisado_em && (
           <p className="mt-1 text-xs text-verde-escuro">
@@ -957,23 +1008,64 @@ function AvisarMotorista({ m, fechar }: { m: Multa; fechar: () => void }) {
 
 function AnotarMulta({ m, fechar }: { m: Multa; fechar: () => void }) {
   const anotar = useAnotarMulta()
-  const [condutor, setCondutor] = useState(m.condutor || '')
-  const [indicadoEm, setIndicadoEm] = useState(m.indicado_em ?? '')
+  const suposto = motoristaSuposto(m)
+  const outroJa = assumidaPor(m)
+  const [dirigindo, setDirigindo] = useState(
+    m.responsavel || m.condutor || (suposto.nome.includes(',') ? '' : suposto.nome),
+  )
+  // 'indicada' = indicada no Detran; 'nao' = não é possível indicar (paga a multa + a NIC, o dobro).
+  const [modo, setModo] = useState<'indicada' | 'nao'>(m.nao_indicavel_em ? 'nao' : 'indicada')
+  const [outroMarcado, setOutro] = useState(!!outroJa)
+  const outro = modo === 'indicada' && outroMarcado
+  const [assumiu, setAssumiu] = useState(outroJa ?? '')
+  // Abrir para indicar já vem com hoje: confirmou, a multa vai para "Já indicadas".
+  const [indicadoEm, setIndicadoEm] = useState(m.indicado_em ?? hojeIso())
   const [observacao, setObservacao] = useState(m.observacao)
+  const usuarioSuposto =
+    suposto.origem === 'informado' && semAcentoIgual(dirigindo, suposto.nome)
+      ? m.motorista_usuario
+      : null
+  const [naoEm] = useState(m.nao_indicavel_em ?? hojeIso())
+  const faltaNome =
+    modo === 'nao'
+      ? !dirigindo.trim()
+      : !!indicadoEm && (!dirigindo.trim() || (outro && !assumiu.trim()))
+  const aPagar = valorAPagar({ valor: m.valor, nao_indicavel_em: 'sim' })
 
   return (
-    <Modal aberto aoFechar={fechar} titulo="Indicação do condutor">
+    <Modal
+      aberto
+      aoFechar={fechar}
+      titulo={modo === 'nao' ? 'Não é possível indicar' : 'Indicar motorista'}
+    >
       <form
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault()
           anotar.mutate(
-            { id: m.id, condutor, indicado_em: indicadoEm || null, observacao },
+            modo === 'nao'
+              ? {
+                  id: m.id,
+                  condutor: '',
+                  responsavel: dirigindo,
+                  indicado_em: null,
+                  nao_indicavel_em: naoEm,
+                  observacao,
+                }
+              : {
+                  id: m.id,
+                  condutor: outro ? assumiu : dirigindo,
+                  responsavel: dirigindo,
+                  indicado_em: indicadoEm || null,
+                  nao_indicavel_em: null,
+                  observacao,
+                },
             { onSuccess: fechar },
           )
         }}
       >
         <p className="text-sm text-texto-suave">
+          {m.veiculo?.sigla ? `${m.veiculo.sigla} · ` : ''}
           {m.veiculo?.placa} · {formatarData(m.data_infracao)} {m.hora} · {m.descricao}
         </p>
         {m.tecnicos_provaveis && (
@@ -981,28 +1073,118 @@ function AnotarMulta({ m, fechar }: { m: Multa; fechar: () => void }) {
             Na agenda desse dia, com este veículo: <strong>{m.tecnicos_provaveis}</strong>.
           </Aviso>
         )}
-        <p className="text-sm">
-          A indicação é feita pelo proprietário no app Carteira Digital de Trânsito (gov.br), com o
-          aceite do técnico no app dele, ou no formulário em papel que vem com a notificação. Aqui
-          fica só o registro.
-        </p>
-        <Campo rotulo="Condutor indicado" htmlFor="condutor">
+        <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Indicação">
+          {(
+            [
+              ['indicada', 'Indicar no Detran', 'O técnico ou outra pessoa assume a multa.'],
+              [
+                'nao',
+                'Não é possível indicar',
+                'Ninguém pode assumir (ex.: suspende a CNH): o técnico paga a multa + a NIC (o dobro).',
+              ],
+            ] as const
+          ).map(([valor, titulo, texto]) => (
+            <button
+              key={valor}
+              type="button"
+              role="radio"
+              aria-checked={modo === valor}
+              onClick={() => setModo(valor)}
+              className={cn(
+                'rounded-xl border p-3 text-left text-sm',
+                modo === valor
+                  ? valor === 'nao'
+                    ? 'border-perigo bg-red-50'
+                    : 'border-verde bg-lima-claro'
+                  : 'border-borda hover:bg-lima-claro/40',
+              )}
+            >
+              <strong className="block">{titulo}</strong>
+              <span className="text-texto-suave">{texto}</span>
+            </button>
+          ))}
+        </div>
+        <Campo
+          rotulo={
+            modo === 'nao'
+              ? 'Técnico responsável pela multa (quem paga)'
+              : 'Quem estava dirigindo (de quem é a multa)'
+          }
+          htmlFor="dirigindo"
+          dica={
+            modo === 'nao'
+              ? undefined
+              : 'É de quem a empresa desconta, mesmo que outra pessoa assuma no Detran.'
+          }
+        >
           <Input
-            id="condutor"
-            value={condutor}
+            id="dirigindo"
+            value={dirigindo}
             maxLength={120}
-            onChange={(e) => setCondutor(e.target.value)}
+            onChange={(e) => setDirigindo(e.target.value)}
             placeholder={m.tecnicos_provaveis || 'Nome do técnico'}
           />
         </Campo>
-        <Campo rotulo="Indicado em" htmlFor="indicado-em" dica="Deixe vazio enquanto não indicar.">
-          <Input
-            id="indicado-em"
-            type="date"
-            value={indicadoEm}
-            onChange={(e) => setIndicadoEm(e.target.value)}
-          />
-        </Campo>
+        {modo === 'indicada' && !outro && dirigindo.trim() && (
+          <p className="-mt-2 text-sm">
+            <CpfDe nome={dirigindo} usuarioId={usuarioSuposto} completo />
+          </p>
+        )}
+        {modo === 'nao' && (
+          <Aviso tipo="erro">
+            {m.valor !== null && aPagar !== null ? (
+              <>
+                Valor a pagar: {formatarReais(m.valor)} da multa + {formatarReais(m.valor * 2)} da
+                multa por não indicar o condutor (NIC, o dobro) ={' '}
+                <strong>{formatarReais(aPagar)}</strong>.
+              </>
+            ) : (
+              'A multa ainda está sem valor no Detran: o total é calculado quando o valor vier.'
+            )}
+          </Aviso>
+        )}
+        {modo === 'indicada' && (
+          <label className="flex cursor-pointer items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-5 accent-verde"
+              checked={outroMarcado}
+              onChange={(e) => setOutro(e.target.checked)}
+            />
+            <span>
+              <strong>Outra pessoa assumiu a multa</strong>
+              <span className="block text-texto-suave">
+                Ex.: o técnico passou a CNH de um amigo para indicar. A multa continua sendo de quem
+                dirigia.
+              </span>
+            </span>
+          </label>
+        )}
+        {outro && (
+          <Campo rotulo="Nome de quem assumiu (indicado no Detran)" htmlFor="assumiu">
+            <Input
+              id="assumiu"
+              value={assumiu}
+              maxLength={120}
+              onChange={(e) => setAssumiu(e.target.value)}
+              placeholder="Nome de quem está na CNH indicada"
+            />
+          </Campo>
+        )}
+        {modo === 'indicada' && (
+          <Campo
+            rotulo="Indicado em"
+            htmlFor="indicado-em"
+            dica="Com a data, a multa sai da lista e vai para “Já indicadas”. Vazio = ainda não indicada."
+          >
+            <Input
+              id="indicado-em"
+              type="date"
+              value={indicadoEm}
+              onChange={(e) => setIndicadoEm(e.target.value)}
+            />
+          </Campo>
+        )}
         <Campo rotulo="Observação" htmlFor="observacao">
           <Textarea
             id="observacao"
@@ -1010,19 +1192,122 @@ function AnotarMulta({ m, fechar }: { m: Multa; fechar: () => void }) {
             maxLength={1000}
             value={observacao}
             onChange={(e) => setObservacao(e.target.value)}
+            placeholder={outro ? 'Ex.: CPF ou CNH de quem assumiu' : undefined}
           />
         </Campo>
+        <p className="text-sm text-texto-suave">
+          A indicação em si é feita no app Carteira Digital de Trânsito (gov.br) ou no formulário em
+          papel; aqui fica o registro.
+        </p>
         {anotar.isError && <Aviso tipo="erro">{mensagemDeErro(anotar.error)}</Aviso>}
         <div className="flex justify-end gap-2">
           <Button variante="secundario" onClick={fechar}>
             Cancelar
           </Button>
-          <Button type="submit" disabled={anotar.isPending}>
-            {anotar.isPending ? 'Salvando…' : 'Salvar'}
+          <Button type="submit" disabled={anotar.isPending || faltaNome}>
+            {anotar.isPending
+              ? 'Salvando…'
+              : modo === 'nao'
+                ? 'Confirmar: multa + NIC'
+                : indicadoEm
+                  ? 'Confirmar indicação'
+                  : 'Salvar'}
           </Button>
         </div>
       </form>
     </Modal>
+  )
+}
+
+const hojeIso = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** Quem foi indicado: "Condutor indicado: Victor" ou "Multa do Victor · assumida por Fulano". */
+function QuemIndicado({ m }: { m: Multa }) {
+  const outro = assumidaPor(m)
+  const dono = responsavelDaMulta(m)
+  return (
+    <span>
+      {m.nao_indicavel_em ? (
+        <>
+          Técnico responsável pela multa: <strong className="text-texto">{dono}</strong>
+        </>
+      ) : outro ? (
+        <>
+          Multa de <strong className="text-texto">{dono}</strong>
+          <CpfDe nome={dono} /> · <Etiqueta cor="amarelo">Assumida por {outro}</Etiqueta>
+        </>
+      ) : (
+        <>
+          {m.indicado_em ? 'Condutor indicado' : 'Motorista'}:{' '}
+          <strong className="text-texto">{dono}</strong>
+          <CpfDe nome={dono} />
+        </>
+      )}
+    </span>
+  )
+}
+
+/**
+ * CPF de quem dirigia (Documentos > Operadores), com botão de copiar, para indicar no gov.br
+ * sem ir procurar. Acha o usuário pelo técnico da agenda ou pelo nome.
+ */
+function CpfDe({
+  nome,
+  usuarioId,
+  completo,
+}: {
+  nome: string
+  usuarioId?: string | null
+  completo?: boolean
+}) {
+  const tecnicos = useTecnicosMultas()
+  const usuarios = useUsuariosParaAvisar()
+  const dados = useDadosMotoristas()
+  const [copiado, setCopiado] = useState(false)
+  if (!tecnicos.data || !usuarios.data || !dados.data) return null
+  const usuario =
+    (usuarioId ? usuarios.data.find((u) => u.id === usuarioId) : null) ??
+    usuarioPeloNome(nome, tecnicos.data, usuarios.data)
+  const d = usuario ? dados.data.get(usuario.id) : undefined
+  const cpf = d?.cpf?.replace(/\D/g, '') ?? ''
+  if (!cpf) {
+    return completo ? (
+      <span className="text-texto-suave">
+        {usuario
+          ? `Sem CPF de ${usuario.nome} em Documentos > Operadores.`
+          : 'Não achei esse nome entre os usuários para mostrar o CPF.'}
+      </span>
+    ) : null
+  }
+  return (
+    <span className="ml-1 inline-flex items-center gap-1 whitespace-nowrap">
+      {completo && d?.nome_completo && <span>{d.nome_completo} ·</span>}
+      <span>CPF {formatarCpf(cpf)}</span>
+      <button
+        type="button"
+        className="rounded p-1 text-verde hover:bg-lima-claro"
+        title="Copiar o CPF"
+        aria-label={`Copiar o CPF de ${usuario?.nome ?? nome}`}
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(cpf)
+            setCopiado(true)
+            setTimeout(() => setCopiado(false), 1500)
+          } catch {
+            /* sem área de transferência: o CPF está na tela */
+          }
+        }}
+      >
+        {copiado ? (
+          <Check className="size-4" aria-hidden />
+        ) : (
+          <Copy className="size-4" aria-hidden />
+        )}
+      </button>
+    </span>
   )
 }
 

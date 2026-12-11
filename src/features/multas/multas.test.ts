@@ -17,6 +17,12 @@ import {
   maisRecentesPrimeiro,
   motoristaSuposto,
   motoristasDaMulta,
+  assumidaPor,
+  multaNic,
+  motoristaSuposto as suposto,
+  responsavelDaMulta,
+  valorAPagar,
+  multaResolvida,
   nomesDeMotoristas,
   totalDoMotorista,
   renavamValido,
@@ -292,6 +298,13 @@ describe('filtro por operador', () => {
     expect(motoristasDaMulta(m('', 'Bia', 'Caio'))).toEqual(['Bia'])
     expect(motoristasDaMulta(m('', '', 'Caio, Duda'))).toEqual(['Caio', 'Duda'])
     expect(motoristasDaMulta(m('', '', ''))).toEqual([])
+    // Outra pessoa assumiu no Detran: a multa continua de quem dirigia.
+    expect(motoristasDaMulta({ ...m('Fulano', '', 'Victor'), responsavel: 'Victor' })).toEqual([
+      'Victor',
+    ])
+    expect(assumidaPor({ condutor: 'Fulano', responsavel: 'Victor' })).toBe('Fulano')
+    expect(assumidaPor({ condutor: 'Victor', responsavel: 'victor ' })).toBeNull()
+    expect(assumidaPor({ condutor: 'Ana', responsavel: '' })).toBeNull()
     expect(nomesDeMotoristas([m('', '', 'Duda, Caio'), m('', 'Álvaro', '')])).toEqual([
       'Álvaro',
       'Caio',
@@ -355,5 +368,51 @@ describe('técnico da agenda ligado ao usuário do app', () => {
       )?.id,
     ).toBe('u-lantierre')
     expect(usuarioDoMotorista(m({ tecnicos_provaveis: 'Mattos' }), tecnicos, usuarios)).toBeNull()
+  })
+})
+
+describe('não é possível indicar (multa + NIC no dobro)', () => {
+  it('valor a pagar é 3 vezes (multa + NIC) só quando não pode ser indicada', () => {
+    expect(valorAPagar({ valor: 880.41, nao_indicavel_em: '2026-12-11' })).toBe(2641.23)
+    expect(valorAPagar({ valor: 880.41, nao_indicavel_em: null })).toBe(880.41)
+    expect(valorAPagar({ valor: null, nao_indicavel_em: '2026-12-11' })).toBeNull()
+  })
+  it('conta como resolvida e o total do técnico soma multa + NIC', () => {
+    expect(multaResolvida({ indicado_em: null, nao_indicavel_em: '2026-12-11' })).toBe(true)
+    expect(multaResolvida({ indicado_em: null, nao_indicavel_em: null })).toBe(false)
+    const t = totalDoMotorista([
+      { valor: 880, pontuacao: 7, situacao: '', saiu_em: null, nao_indicavel_em: '2026-12-11' },
+      { valor: 100, pontuacao: 4, situacao: '', saiu_em: null },
+    ])
+    expect(t.valor).toBe(2740)
+  })
+  it('responsável: quem dirigia, mesmo que outro tenha assumido', () => {
+    const base = { motorista: '', tecnicos_provaveis: 'Lantierre' }
+    expect(responsavelDaMulta({ ...base, condutor: 'Fulano', responsavel: 'Victor' })).toBe(
+      'Victor',
+    )
+    expect(responsavelDaMulta({ ...base, condutor: '', responsavel: '' })).toBe('Lantierre')
+  })
+})
+
+describe('multa por não indicar o condutor (NIC)', () => {
+  const nic = {
+    codigo_infracao: '50020',
+    descricao: 'MULTA, POR NAO IDENTIFICACAO DO CONDUTOR INFRATOR, IMPOSTA A PESSOA JURIDICA',
+  }
+  it('reconhece pelo código ou pela descrição', () => {
+    expect(multaNic(nic)).toBe(true)
+    expect(multaNic({ codigo_infracao: '500-2', descricao: '' })).toBe(true)
+    expect(
+      multaNic({ codigo_infracao: '51851', descricao: 'DEIXAR O CONDUTOR DE USAR O CINTO' }),
+    ).toBe(false)
+  })
+  it('não pega o motorista da agenda', () => {
+    expect(suposto({ ...nic, motorista: '', tecnicos_provaveis: 'Lantierre' }).origem).toBe(
+      'nenhum',
+    )
+    expect(
+      motoristasDaMulta({ ...nic, condutor: '', motorista: '', tecnicos_provaveis: 'Lantierre' }),
+    ).toEqual([])
   })
 })
