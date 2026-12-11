@@ -76,6 +76,35 @@ export function horariosForaDeOrdem(e: CamposExecucao): string | null {
   return null
 }
 
+const UM_DIA = 24 * 60 * 60 * 1000
+/** Até quantas horas depois do horário anterior ainda é "passou da meia-noite". */
+const VIRADA_MAXIMA = 12 * 60 * 60 * 1000
+
+/**
+ * Serviço que vira a noite (início 21:15, término 00:10): o operador digita só a hora
+ * e ela cai no dia da O.S, ficando "antes" do horário anterior. Quando um dia a mais
+ * deixa o horário até 12 h depois do anterior, ele passou da meia-noite: devolve os
+ * horários com o dia seguinte (ou null se não há o que ajustar). Um engano comum
+ * (início 07:50 com chegada 08:00) não vira, porque daria quase um dia inteiro.
+ */
+export function horariosComVirada(
+  e: CamposExecucao,
+): Partial<Pick<CamposExecucao, (typeof ORDEM_HORARIOS)[number][0]>> | null {
+  const ajuste: Record<string, string> = {}
+  let anterior: number | null = null
+  for (const [campo] of ORDEM_HORARIOS) {
+    const valor = e[campo]
+    if (!valor) continue
+    let t = new Date(valor).getTime()
+    if (anterior !== null && t < anterior && t + UM_DIA - anterior <= VIRADA_MAXIMA) {
+      t += UM_DIA
+      ajuste[campo] = new Date(t).toISOString()
+    }
+    anterior = t
+  }
+  return Object.keys(ajuste).length > 0 ? ajuste : null
+}
+
 /** Fotos de antes e depois da OS (as que já subiram e as que estão no celular). */
 export type FotosDaOs = { exigidas: boolean; antes: number; depois: number }
 

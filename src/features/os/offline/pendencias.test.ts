@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { etapaDaPendencia, horariosForaDeOrdem, pendenciasLocais } from './pendencias'
+import {
+  etapaDaPendencia,
+  horariosComVirada,
+  horariosForaDeOrdem,
+  pendenciasLocais,
+} from './pendencias'
 import type { Json } from '@/lib/database.types'
 
 // Os mesmos casos de supabase/tests/os*.sql, para a regra do celular não se
@@ -372,6 +377,34 @@ describe('horariosForaDeOrdem', () => {
         hora_saida: '2026-11-05T07:00:00-03:00',
       }),
     ).toBe('a saída (07:00) está antes da chegada (08:00)')
+  })
+})
+
+describe('horariosComVirada', () => {
+  const noite = {
+    hora_chegada: '2026-12-10T21:00:00-03:00',
+    hora_inicio: '2026-12-10T21:15:00-03:00',
+    hora_termino: '2026-12-10T00:10:00-03:00',
+    hora_saida: '2026-12-10T00:20:00-03:00',
+  }
+
+  it('serviço que passa da meia-noite vai para o dia seguinte', () => {
+    const ajuste = horariosComVirada(noite)
+    expect(ajuste).toEqual({
+      hora_termino: new Date('2026-12-11T00:10:00-03:00').toISOString(),
+      hora_saida: new Date('2026-12-11T00:20:00-03:00').toISOString(),
+    })
+    expect(horariosForaDeOrdem({ ...noite, ...ajuste })).toBeNull()
+  })
+
+  it('saída já no dia seguinte não anda de novo', () => {
+    const ajustado = { ...noite, ...horariosComVirada(noite) }
+    expect(horariosComVirada(ajustado)).toBeNull()
+    expect(horariosComVirada(comum)).toBeNull()
+  })
+
+  it('engano de poucos minutos continua dando erro', () => {
+    expect(horariosComVirada({ ...comum, hora_inicio: '2026-11-05T07:50:00-03:00' })).toBeNull()
   })
 })
 

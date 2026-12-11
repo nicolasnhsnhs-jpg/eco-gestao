@@ -1,6 +1,6 @@
 import { nomeVeiculo } from '../nomeVeiculo'
 import { Check, CheckCircle2, CloudOff, Copy, MapPin, Phone, RefreshCw } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router'
 
 import { Assinatura } from '@/components/ui/Assinatura'
@@ -22,6 +22,7 @@ import { pendenteDaOs, useFila } from '../offline/fila'
 import { FotosOs } from '../offline/FotosOs'
 import {
   etapaDaPendencia,
+  horariosComVirada,
   horariosForaDeOrdem,
   pendenciasLocais,
   type FotosDaOs,
@@ -87,6 +88,11 @@ function horaDe(valor: string | null | undefined) {
 /** Data + "08:10" → horário completo (o Brasil não tem mais horário de verão). */
 function comporHora(data: string, hora: string) {
   return `${data}T${hora}:00-03:00`
+}
+
+/** "2026-12-11T03:10:00Z" → "2026-12-11" (dia em Brasília). */
+function diaDe(valor: string) {
+  return new Date(valor).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
 }
 
 /**
@@ -204,18 +210,23 @@ function Execucao({ os }: { os: OsCompleta }) {
               type="time"
               disabled={!aberta}
               value={horaDe(campos[nome])}
-              onChange={(e) =>
-                alterar({
+              onChange={(e) => {
+                const novo = {
                   [nome]: e.target.value ? comporHora(dataServico, e.target.value) : null,
                   data: dataServico,
-                })
-              }
+                }
+                // Passou da meia-noite (início 21:15, término 00:10): vai para o dia seguinte.
+                alterar({ ...novo, ...horariosComVirada({ ...campos, ...novo }) })
+              }}
             />
           ) : (
             <Button id={`ex-${nome}`} type="button" onClick={() => void registrarAgora(nome)}>
               Registrar agora
             </Button>
           )}
+          {campos[nome] && diaDe(campos[nome]) > dataServico ? (
+            <span className="text-sm text-gray-600">Dia seguinte</span>
+          ) : null}
         </div>
       ))}
     </div>
@@ -307,6 +318,14 @@ function Execucao({ os }: { os: OsCompleta }) {
       setErro(mensagemDeErro(e))
     }
   }
+
+  // O.S que já ficou com o término "antes" do início por ter passado da meia-noite
+  // (digitada antes desta correção): ajusta sozinha para o dia seguinte.
+  const virada = aberta ? horariosComVirada(campos) : null
+  useEffect(() => {
+    if (virada) alterar(virada)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [JSON.stringify(virada)])
 
   const foraDeOrdem = horariosForaDeOrdem(campos)
   const falta =
