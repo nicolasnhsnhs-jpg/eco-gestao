@@ -16,6 +16,8 @@ import {
   HandCoins,
   House,
   Mail,
+  Package,
+  PackageOpen,
   MessageCircle,
   Send,
   UserCog,
@@ -50,10 +52,12 @@ export type ItemMenu = {
   multas?: boolean
   /** Some quando o ponto ainda não está valendo (opção ponto === false). */
   ponto?: boolean
+  /** Some quando a sala de produtos ainda não está valendo (opção estoque === false). */
+  estoque?: boolean
 }
 
 /** O que, além do perfil, muda o menu de uma pessoa. */
-export type OpcoesMenu = { crm?: boolean; multas?: boolean; ponto?: boolean }
+export type OpcoesMenu = { crm?: boolean; multas?: boolean; ponto?: boolean; estoque?: boolean }
 
 type NomeGrupo = 'administrativo' | 'propostas'
 
@@ -226,6 +230,15 @@ export const MENU: readonly ItemMenu[] = [
     papeis: TODOS,
     ponto: true,
   },
+  {
+    // Pedido, retirada e devolução de material da sala de produtos (celular do técnico).
+    // Antes de ativar, só o Administrador vê (para testar).
+    rotulo: 'Pedido de material',
+    caminho: '/material',
+    icone: PackageOpen,
+    papeis: ['operador', 'admin'],
+    estoque: true,
+  },
   { rotulo: 'Minhas comissões', caminho: '/comissoes', icone: HandCoins, papeis: ['vendedor'] },
   { rotulo: 'Avisos', caminho: '/avisos', icone: Bell, papeis: TODOS, barraInferior: TODOS },
   {
@@ -233,6 +246,13 @@ export const MENU: readonly ItemMenu[] = [
     rotulo: 'Licitações',
     caminho: '/licitacoes',
     icone: Gavel,
+    papeis: ['admin'],
+  },
+  {
+    // Sala de produtos: estoque, pedidos, conferência com as O.S. Só o Administrador.
+    rotulo: 'Sala de produtos',
+    caminho: '/estoque',
+    icone: Package,
     papeis: ['admin'],
   },
   { rotulo: 'Usuários', caminho: '/usuarios', icone: UserCog, papeis: ['admin'] },
@@ -245,7 +265,8 @@ export function menuDoPapel(papel: Papel, opcoes: OpcoesMenu = {}): ItemMenu[] {
       item.papeis.includes(papel) &&
       (!item.crm || opcoes.crm) &&
       (!item.multas || opcoes.multas) &&
-      (!item.ponto || opcoes.ponto !== false),
+      (!item.ponto || opcoes.ponto !== false) &&
+      (!item.estoque || opcoes.estoque !== false),
   )
 }
 

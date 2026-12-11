@@ -10,6 +10,7 @@ import { removerAoSair } from '@/features/crm/push'
 import { podeUsarCrm } from '@/features/crm/regras'
 import { useNotificacoesApp } from '@/features/crm/useNotificacoesApp'
 import { TarjaEnvio } from '@/features/os/offline/TarjaEnvio'
+import { useEstoqueAtivo } from '@/features/estoque/api'
 import { usePontoAtivo, useSouCelularPonto } from '@/features/ponto/api'
 import { TarjaPonto } from '@/features/ponto/TarjaPonto'
 import { gerePonto, NOME_DO_PAPEL, veMultas } from '@/lib/papeis'
@@ -33,8 +34,11 @@ export function AppLayout() {
   // Ponto ainda não valendo: só a gestão vê o menu (para cadastrar e ativar).
   const pontoAtivo = usePontoAtivo()
   const ponto = gerePonto(perfil) || pontoAtivo.data === true
-  const entradas = entradasDoPapel(papel, { crm, multas, ponto })
-  const atalhos = barraDoPapel(papel, { crm, multas, ponto })
+  // Sala de produtos ainda não valendo: só o Administrador vê o "Pedido de material".
+  const estoqueAtivo = useEstoqueAtivo()
+  const estoque = papel === 'admin' || estoqueAtivo.data === true
+  const entradas = entradasDoPapel(papel, { crm, multas, ponto, estoque })
+  const atalhos = barraDoPapel(papel, { crm, multas, ponto, estoque })
   // Um canal de tempo real só, aberto aqui: o contador do menu e as telas do CRM se atualizam juntos.
   useTempoRealCrm(crm)
   useNotificacoesApp(crm)

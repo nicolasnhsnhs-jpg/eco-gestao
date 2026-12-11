@@ -27,6 +27,8 @@ import {
 import { AgendaTvPage } from '@/features/agenda/AgendaTvPage'
 import { AdministrativoLayout } from '@/features/administrativo/AdministrativoLayout'
 import { AssinaturaPage } from '@/features/administrativo/assinatura/AssinaturaPage'
+import { EstoquePage } from '@/features/estoque/EstoquePage'
+import { PedidoMaterialPage } from '@/features/estoque/PedidoMaterialPage'
 import { EmailsEnviadosPage } from '@/features/emails/EmailsEnviadosPage'
 import { LicitacoesPage } from '@/features/licitacoes/LicitacoesPage'
 import { PregaoPage } from '@/features/licitacoes/PregaoPage'
@@ -164,6 +166,16 @@ export const router = createBrowserRouter([
         ),
       },
       // Atendimento pelo WhatsApp. Quem pode entrar é decidido na própria página (permissão no perfil).
+      // Sala de produtos: o técnico pede/retira/devolve; o Administrador cuida do estoque.
+      { path: 'material', element: <PedidoMaterialPage /> },
+      {
+        path: 'estoque',
+        element: (
+          <ExigePapel papeis={['admin']}>
+            <EstoquePage />
+          </ExigePapel>
+        ),
+      },
       { path: 'crm', element: <CrmPage /> },
       { path: 'crm/notificacoes', element: <NotificacoesPage /> },
       { path: 'crm/:conversaId', element: <CrmPage /> },

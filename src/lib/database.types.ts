@@ -2993,6 +2993,225 @@ export type Database = {
           },
         ]
       }
+      estoque_movimentos: {
+        Row: {
+          contado: number | null
+          criado_em: string
+          criado_por: string | null
+          id: string
+          lote: string | null
+          observacao: string | null
+          pedido_id: string | null
+          produto_id: string
+          quantidade: number
+          saldo_antes: number | null
+          tipo: string
+          validade: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          contado?: number | null
+          criado_em?: string
+          criado_por?: string | null
+          id?: string
+          lote?: string | null
+          observacao?: string | null
+          pedido_id?: string | null
+          produto_id: string
+          quantidade: number
+          saldo_antes?: number | null
+          tipo: string
+          validade?: string | null
+        }
+        Update: {
+          contado?: number | null
+          criado_em?: string
+          criado_por?: string | null
+          id?: string
+          lote?: string | null
+          observacao?: string | null
+          pedido_id?: string | null
+          produto_id?: string
+          quantidade?: number
+          saldo_antes?: number | null
+          tipo?: string
+          validade?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'estoque_movimentos_criado_por_fkey'
+            columns: ['criado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'estoque_movimentos_pedido_id_fkey'
+            columns: ['pedido_id']
+            isOneToOne: false
+            referencedRelation: 'estoque_pedidos'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'estoque_movimentos_produto_id_fkey'
+            columns: ['produto_id']
+            isOneToOne: false
+            referencedRelation: 'produtos_certificado'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      estoque_pedido_itens: {
+        Row: {
+          devolvido: number | null
+          id: string
+          pedido: number
+          pedido_id: string
+          produto_id: string
+          reservado: number
+          retirado: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          devolvido?: number | null
+          id?: string
+          pedido: number
+          pedido_id: string
+          produto_id: string
+          reservado?: number
+          retirado?: number | null
+        }
+        Update: {
+          devolvido?: number | null
+          id?: string
+          pedido?: number
+          pedido_id?: string
+          produto_id?: string
+          reservado?: number
+          retirado?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'estoque_pedido_itens_pedido_id_fkey'
+            columns: ['pedido_id']
+            isOneToOne: false
+            referencedRelation: 'estoque_pedidos'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'estoque_pedido_itens_produto_id_fkey'
+            columns: ['produto_id']
+            isOneToOne: false
+            referencedRelation: 'produtos_certificado'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      estoque_pedidos: {
+        Row: {
+          atualizado_em: string
+          atualizado_por: string | null
+          cancelado_em: string | null
+          cancelado_por: string | null
+          criado_em: string
+          criado_por: string | null
+          data: string
+          devolucao_foto: string | null
+          devolucao_lat: number | null
+          devolucao_lng: number | null
+          devolucao_precisao: number | null
+          devolvido_em: string | null
+          fora_do_prazo: boolean
+          id: string
+          observacao: string | null
+          retirada_foto: string | null
+          retirada_lat: number | null
+          retirada_lng: number | null
+          retirada_precisao: number | null
+          retirado_em: string | null
+          status: string
+          tecnico_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          atualizado_por?: string | null
+          cancelado_em?: string | null
+          cancelado_por?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          data: string
+          devolucao_foto?: string | null
+          devolucao_lat?: number | null
+          devolucao_lng?: number | null
+          devolucao_precisao?: number | null
+          devolvido_em?: string | null
+          fora_do_prazo?: boolean
+          id?: string
+          observacao?: string | null
+          retirada_foto?: string | null
+          retirada_lat?: number | null
+          retirada_lng?: number | null
+          retirada_precisao?: number | null
+          retirado_em?: string | null
+          status?: string
+          tecnico_id: string
+        }
+        Update: {
+          atualizado_em?: string
+          atualizado_por?: string | null
+          cancelado_em?: string | null
+          cancelado_por?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          data?: string
+          devolucao_foto?: string | null
+          devolucao_lat?: number | null
+          devolucao_lng?: number | null
+          devolucao_precisao?: number | null
+          devolvido_em?: string | null
+          fora_do_prazo?: boolean
+          id?: string
+          observacao?: string | null
+          retirada_foto?: string | null
+          retirada_lat?: number | null
+          retirada_lng?: number | null
+          retirada_precisao?: number | null
+          retirado_em?: string | null
+          status?: string
+          tecnico_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'estoque_pedidos_atualizado_por_fkey'
+            columns: ['atualizado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'estoque_pedidos_cancelado_por_fkey'
+            columns: ['cancelado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'estoque_pedidos_criado_por_fkey'
+            columns: ['criado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'estoque_pedidos_tecnico_id_fkey'
+            columns: ['tecnico_id']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       fechamentos_comissao: {
         Row: {
           atualizado_em: string
@@ -3955,11 +4174,11 @@ export type Database = {
           local: string
           motorista: string
           motorista_usuario: string | null
+          nao_indicavel_em: string | null
           observacao: string
           pdf_emitido_em: string | null
-          responsavel: string
-          nao_indicavel_em: string | null
           pontuacao: number | null
+          responsavel: string
           saiu_em: string | null
           serie: string
           situacao: string
@@ -3989,11 +4208,11 @@ export type Database = {
           local?: string
           motorista?: string
           motorista_usuario?: string | null
+          nao_indicavel_em?: string | null
           observacao?: string
           pdf_emitido_em?: string | null
-          responsavel?: string
-          nao_indicavel_em?: string | null
           pontuacao?: number | null
+          responsavel?: string
           saiu_em?: string | null
           serie?: string
           situacao?: string
@@ -4022,11 +4241,11 @@ export type Database = {
           local?: string
           motorista?: string
           motorista_usuario?: string | null
+          nao_indicavel_em?: string | null
           observacao?: string
           pdf_emitido_em?: string | null
-          responsavel?: string
-          nao_indicavel_em?: string | null
           pontuacao?: number | null
+          responsavel?: string
           saiu_em?: string | null
           serie?: string
           situacao?: string
@@ -6684,6 +6903,9 @@ export type Database = {
           atualizado_por: string | null
           criado_em: string
           criado_por: string | null
+          estoque_controla: boolean
+          estoque_minimo: number | null
+          estoque_unidade: string
           fabricacao: string | null
           id: string
           lote: string | null
@@ -6701,6 +6923,9 @@ export type Database = {
           atualizado_por?: string | null
           criado_em?: string
           criado_por?: string | null
+          estoque_controla?: boolean
+          estoque_minimo?: number | null
+          estoque_unidade?: string
           fabricacao?: string | null
           id?: string
           lote?: string | null
@@ -6717,6 +6942,9 @@ export type Database = {
           atualizado_por?: string | null
           criado_em?: string
           criado_por?: string | null
+          estoque_controla?: boolean
+          estoque_minimo?: number | null
+          estoque_unidade?: string
           fabricacao?: string | null
           id?: string
           lote?: string | null
@@ -9088,6 +9316,110 @@ export type Database = {
           p_taxa_valor?: number
         }
         Returns: undefined
+      }
+      estoque_ativo: { Args: Record<PropertyKey, never>; Returns: boolean }
+      estoque_cancelar_pedido: {
+        Args: { p_pedido: string }
+        Returns: undefined
+      }
+      estoque_conferencia: {
+        Args: { p_fim: string; p_inicio: string }
+        Returns: {
+          data: string
+          devolvido: number
+          diferenca: number
+          diferenca_pct: number
+          gasto: number
+          lancado: number
+          os_compartilhada: boolean
+          pedido_id: string
+          produto: string
+          produto_id: string
+          retirado: number
+          status: string
+          tecnico: string
+          tecnico_id: string
+          unidade: string
+        }[]
+      }
+      estoque_contagem: {
+        Args: { p_itens: Json; p_observacao?: string }
+        Returns: number
+      }
+      estoque_definir_ativo: { Args: { p_ativo: boolean }; Returns: boolean }
+      estoque_definir_regras: {
+        Args: { p_margem: number; p_prazo: string; p_reserva: string }
+        Returns: undefined
+      }
+      estoque_devolver: {
+        Args: {
+          p_foto: string
+          p_itens: Json
+          p_lat?: number
+          p_lng?: number
+          p_pedido: string
+          p_precisao?: number
+        }
+        Returns: undefined
+      }
+      estoque_entrada: {
+        Args: {
+          p_lote?: string
+          p_observacao?: string
+          p_produto: string
+          p_quantidade: number
+          p_validade?: string
+        }
+        Returns: undefined
+      }
+      estoque_fazer_pedido: {
+        Args: {
+          p_data: string
+          p_itens: Json
+          p_observacao?: string
+          p_tecnico?: string
+        }
+        Returns: string
+      }
+      estoque_passar_pedido: {
+        Args: { p_pedido: string; p_tecnico: string }
+        Returns: undefined
+      }
+      estoque_regras: { Args: Record<PropertyKey, never>; Returns: Json }
+      estoque_retirar: {
+        Args: {
+          p_foto: string
+          p_itens: Json
+          p_lat?: number
+          p_lng?: number
+          p_pedido: string
+          p_precisao?: number
+        }
+        Returns: undefined
+      }
+      estoque_saldos: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          ativo: boolean
+          controla: boolean
+          disponivel: number
+          minimo: number
+          na_sala: number
+          nome_comercial: string
+          principio_ativo: string
+          produto_id: string
+          reservado: number
+          unidade: string
+          uso: string
+        }[]
+      }
+      estoque_sugestao: {
+        Args: { p_data: string }
+        Returns: {
+          os: number
+          produto_id: string
+          quantidade: number
+        }[]
       }
       faturar_os: {
         Args: {

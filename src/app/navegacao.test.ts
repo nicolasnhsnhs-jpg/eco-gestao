@@ -93,12 +93,31 @@ describe('menuDoPapel', () => {
       '/agenda-do-dia',
       '/pendencias',
       '/ponto',
+      '/material',
       '/avisos',
     ])
   })
 
   it('o menu Ponto some enquanto o ponto não está valendo', () => {
     expect(menuDoPapel('operador', { ponto: false }).map((i) => i.caminho)).not.toContain('/ponto')
+  })
+
+  it('o Pedido de material some enquanto a sala de produtos não está valendo', () => {
+    expect(menuDoPapel('operador', { estoque: false }).map((i) => i.caminho)).not.toContain(
+      '/material',
+    )
+  })
+
+  it('a Sala de produtos (estoque) é só do Administrador', () => {
+    expect(caminhos('admin')).toContain('/estoque')
+    for (const papel of [
+      'financeiro',
+      'administrativo',
+      'vendedor',
+      'recepcao',
+      'operador',
+    ] as const)
+      expect(caminhos(papel)).not.toContain('/estoque')
   })
 })
 
