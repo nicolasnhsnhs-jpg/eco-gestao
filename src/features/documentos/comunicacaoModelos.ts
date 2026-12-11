@@ -182,6 +182,36 @@ export const MODELOS_COMUNICACAO = {
       fechamento: AGRADECIMENTO,
     },
   },
+  monitoramento: {
+    nome: 'Monitoramento de pragas',
+    titulo: 'Comunicado importante',
+    pedeContato: true,
+    conteudo: {
+      subtitulo: 'Monitoramento de pragas',
+      horario: '',
+      abertura:
+        'Prezados(as),\nComunicamos que no dia {data} será realizado o monitoramento de pragas no {cliente}, com a vistoria dos dispositivos (porta-iscas, armadilhas e demais pontos de controle) e a inspeção dos ambientes.',
+      secoes: [
+        {
+          titulo: 'Aplicação para insetos',
+          texto:
+            'Conforme o que for encontrado na vistoria, poderá ser feita aplicação pontual para o controle de insetos (baratas, formigas, moscas, aranhas e outros). Caso haja aplicação, nossa equipe orientará no local sobre o isolamento das áreas tratadas.',
+          estilo: 'destaque',
+        },
+        {
+          titulo: 'Recomendamos',
+          texto: linhas([
+            'Deixar livre o acesso aos dispositivos de monitoramento e aos setores a serem vistoriados;',
+            'NÃO mover, retirar ou danificar porta-iscas e armadilhas;',
+            'Informar à equipe técnica os locais onde foram vistas pragas ou sinais de infestação.',
+          ]),
+          estilo: 'lista',
+        },
+        { titulo: 'Lembrete importante', texto: LEMBRETE_AUTORIZACAO, estilo: 'paragrafo' },
+      ],
+      fechamento: AGRADECIMENTO,
+    },
+  },
   controle_insetos: {
     nome: 'Controle de insetos / aranhas (empresa)',
     titulo: 'Comunicação para execução de serviços',
