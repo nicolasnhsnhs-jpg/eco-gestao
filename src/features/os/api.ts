@@ -456,9 +456,11 @@ export function useOcorrenciasAbertas(
   clienteId: string,
   enderecoId: string | null,
   tipoId: string,
+  /** Contrato e avulsa não se misturam: a OS avulsa não puxa as do contrato. */
+  categoria: CategoriaOs,
 ) {
   return useQuery({
-    queryKey: ['os', 'ocorrencias-abertas', clienteId, enderecoId, tipoId],
+    queryKey: ['os', 'ocorrencias-abertas', clienteId, enderecoId, tipoId, categoria],
     enabled: !!clienteId && !!tipoId,
     queryFn: async () => {
       let consulta = supabase
@@ -467,6 +469,7 @@ export function useOcorrenciasAbertas(
         .is('sanada_em', null)
         .eq('cliente_id', clienteId)
         .eq('tipo_servico_id', tipoId)
+        .eq('categoria', categoria)
         .order('criado_em')
       consulta = enderecoId
         ? consulta.eq('endereco_id', enderecoId)

@@ -18,6 +18,7 @@ export function OcorrenciasOsSalva({ modelo }: { modelo: ModeloCompleto }) {
     modelo.cliente_id,
     modelo.endereco_id,
     modelo.tipo_servico_id,
+    modelo.categoria,
   )
   const salvar = useSalvarOcorrenciasLocal(modelo.id)
   const [itens, setItens] = useState<ItemOcorrencia[] | null>(null)

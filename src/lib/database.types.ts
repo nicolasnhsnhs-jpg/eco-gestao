@@ -4837,6 +4837,7 @@ export type Database = {
         Row: {
           atualizado_em: string
           atualizado_por: string | null
+          categoria: Database['public']['Enums']['categoria_os']
           cliente_id: string
           criado_em: string
           criado_por: string | null
@@ -4853,6 +4854,7 @@ export type Database = {
         Insert: {
           atualizado_em?: string
           atualizado_por?: string | null
+          categoria?: Database['public']['Enums']['categoria_os']
           cliente_id: string
           criado_em?: string
           criado_por?: string | null
@@ -4868,6 +4870,7 @@ export type Database = {
         Update: {
           atualizado_em?: string
           atualizado_por?: string | null
+          categoria?: Database['public']['Enums']['categoria_os']
           cliente_id?: string
           criado_em?: string
           criado_por?: string | null

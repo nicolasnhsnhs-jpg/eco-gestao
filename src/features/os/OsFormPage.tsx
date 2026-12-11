@@ -310,7 +310,7 @@ function FormAgendamento({
   const [veiculoId, setVeiculoId] = useState(modelo?.veiculo_padrao_id ?? '')
   const [descricao, setDescricao] = useState(modelo?.descricao || sugestao?.descricao || '')
   const [observacoes, setObservacoes] = useState(modelo?.observacoes_adm_padrao ?? '')
-  const abertas = useOcorrenciasAbertas(clienteId, enderecoId, tipoId)
+  const abertas = useOcorrenciasAbertas(clienteId, enderecoId, tipoId, categoria)
   const [ocorrencias, setOcorrencias] = useState<ItemOcorrencia[]>([])
   const [salvarComoPadrao, setSalvarComoPadrao] = useState(!modelo)
   const [implantacao, setImplantacao] = useState(false)
