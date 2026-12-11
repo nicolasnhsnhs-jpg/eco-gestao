@@ -1138,6 +1138,7 @@ export type Database = {
           id: string
           limite: number | null
           nome: string
+          pagamento_automatico: boolean
         }
         ComputedFields: never
         Insert: {
@@ -1152,6 +1153,7 @@ export type Database = {
           id?: string
           limite?: number | null
           nome: string
+          pagamento_automatico?: boolean
         }
         Update: {
           ativo?: boolean
@@ -1165,6 +1167,7 @@ export type Database = {
           id?: string
           limite?: number | null
           nome?: string
+          pagamento_automatico?: boolean
         }
         Relationships: [
           {
@@ -3693,6 +3696,7 @@ export type Database = {
           ativo: boolean
           atualizado_em: string
           atualizado_por: string | null
+          cartao_credito_id: string | null
           categoria_id: string
           cliente_id: string | null
           conta_bancaria_id: string | null
@@ -3713,6 +3717,7 @@ export type Database = {
           ativo?: boolean
           atualizado_em?: string
           atualizado_por?: string | null
+          cartao_credito_id?: string | null
           categoria_id: string
           cliente_id?: string | null
           conta_bancaria_id?: string | null
@@ -3732,6 +3737,7 @@ export type Database = {
           ativo?: boolean
           atualizado_em?: string
           atualizado_por?: string | null
+          cartao_credito_id?: string | null
           categoria_id?: string
           cliente_id?: string | null
           conta_bancaria_id?: string | null
@@ -3753,6 +3759,13 @@ export type Database = {
             columns: ['atualizado_por']
             isOneToOne: false
             referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'lancamentos_recorrentes_cartao_credito_id_fkey'
+            columns: ['cartao_credito_id']
+            isOneToOne: false
+            referencedRelation: 'cartoes_credito'
             referencedColumns: ['id']
           },
           {

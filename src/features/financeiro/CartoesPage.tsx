@@ -151,6 +151,7 @@ function SecaoCartao({
               `Fecha dia ${cartao.dia_fechamento}`,
               `vence dia ${cartao.dia_vencimento}`,
               conta && `paga pela ${conta.nome}`,
+              cartao.pagamento_automatico && 'fatura paga sozinha no vencimento',
               cartao.limite != null &&
                 `limite disponível ${formatarReais(Number(cartao.limite) - usado)}`,
             ]
@@ -357,6 +358,7 @@ const esquemaCartao = z.object({
   dia_vencimento: dia,
   conta_bancaria_id: z.string(),
   limite: z.string().refine((v) => v === '' || lerValor(v) !== null, 'Valor inválido.'),
+  pagamento_automatico: z.boolean(),
   ativo: z.boolean(),
 })
 type DadosCartao = z.infer<typeof esquemaCartao>
@@ -378,6 +380,7 @@ function FormCartao({
       dia_vencimento: cartao?.dia_vencimento ?? 12,
       conta_bancaria_id: cartao?.conta_bancaria_id ?? '',
       limite: cartao?.limite != null ? valorParaCampo(Number(cartao.limite)) : '',
+      pagamento_automatico: cartao?.pagamento_automatico ?? false,
       ativo: cartao?.ativo ?? true,
     },
   })
@@ -394,6 +397,7 @@ function FormCartao({
           dia_vencimento: d.dia_vencimento,
           conta_bancaria_id: d.conta_bancaria_id || null,
           limite: d.limite ? lerValor(d.limite) : null,
+          pagamento_automatico: d.pagamento_automatico,
           ativo: d.ativo,
         },
       })
@@ -467,6 +471,20 @@ function FormCartao({
           />
         </Campo>
       </div>
+      <label className="flex items-start gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="mt-0.5 size-4 accent-verde"
+          {...form.register('pagamento_automatico')}
+        />
+        <span>
+          Fatura paga sozinha no vencimento
+          <span className="block text-texto-suave">
+            No dia do vencimento, todas as compras da fatura (contas fixas inclusive) ficam como
+            pagas, saindo da conta acima. Sem precisar clicar em “Pagar fatura”.
+          </span>
+        </span>
+      </label>
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" className="size-4 accent-verde" {...form.register('ativo')} />
         Cartão ativo

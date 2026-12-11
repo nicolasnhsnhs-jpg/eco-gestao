@@ -18,6 +18,7 @@ import { mensagemDeErro } from '@/lib/erros'
 import { cn } from '@/lib/utils'
 
 import {
+  useCartoes,
   useCategorias,
   useContas,
   useContasFixas,
@@ -123,7 +124,9 @@ function LinhaContaFixa({ fixa, aoEditar }: { fixa: ContaFixaCompleta; aoEditar:
         <p className="truncate font-semibold">{fixa.descricao}</p>
         <p className="truncate text-sm text-texto-suave">
           {[
-            `Todo dia ${fixa.dia_vencimento}`,
+            fixa.cartao_credito_id
+              ? `Na fatura do cartão (dia ${fixa.dia_vencimento})`
+              : `Todo dia ${fixa.dia_vencimento}`,
             contraparte,
             fixa.categoria?.nome,
             fixa.forma_pagamento && NOME_FORMA[fixa.forma_pagamento],
@@ -157,6 +160,7 @@ const esquemaContaFixa = z.object({
   categoria_id: z.string().min(1, 'Escolha a categoria.'),
   conta_bancaria_id: z.string(),
   forma_pagamento: z.string(),
+  cartao_credito_id: z.string(),
   observacoes: z.string().trim(),
 })
 type DadosContaFixa = z.infer<typeof esquemaContaFixa>
@@ -164,6 +168,7 @@ type DadosContaFixa = z.infer<typeof esquemaContaFixa>
 function FormContaFixa({ fixa, aoTerminar }: { fixa: ContaFixaCompleta; aoTerminar: () => void }) {
   const categorias = useCategorias()
   const contas = useContas()
+  const cartoes = useCartoes()
   const salvar = useSalvarContaFixa()
   const form = useForm<DadosContaFixa>({
     resolver: zodResolver(esquemaContaFixa),
@@ -174,12 +179,15 @@ function FormContaFixa({ fixa, aoTerminar }: { fixa: ContaFixaCompleta; aoTermin
       categoria_id: fixa.categoria_id,
       conta_bancaria_id: fixa.conta_bancaria_id ?? '',
       forma_pagamento: fixa.forma_pagamento ?? '',
+      cartao_credito_id: fixa.cartao_credito_id ?? '',
       observacoes: fixa.observacoes ?? '',
     },
   })
   const { errors, isSubmitting } = form.formState
   const valorCampo = form.register('valor')
   const tipoCategoria = fixa.tipo === 'entrada' ? 'receita' : 'despesa'
+  const noCartao = fixa.tipo === 'saida' && form.watch('forma_pagamento') === 'cartao'
+  const cartaoEscolhido = noCartao && form.watch('cartao_credito_id') !== ''
 
   async function enviar(d: DadosContaFixa) {
     try {
@@ -192,6 +200,7 @@ function FormContaFixa({ fixa, aoTerminar }: { fixa: ContaFixaCompleta; aoTermin
           categoria_id: d.categoria_id,
           conta_bancaria_id: d.conta_bancaria_id || null,
           forma_pagamento: (d.forma_pagamento || null) as FormaPagamento | null,
+          cartao_credito_id: noCartao ? d.cartao_credito_id || null : null,
           observacoes: d.observacoes || null,
         },
       })
@@ -247,10 +256,15 @@ function FormContaFixa({ fixa, aoTerminar }: { fixa: ContaFixaCompleta; aoTermin
           htmlFor="fixa-dia"
           obrigatorio
           erro={errors.dia_vencimento?.message}
-          dica="29 a 31: nos meses curtos, vence no último dia."
+          dica={
+            cartaoEscolhido
+              ? 'Vence junto com a fatura do cartão.'
+              : '29 a 31: nos meses curtos, vence no último dia.'
+          }
         >
           <Input
             id="fixa-dia"
+            readOnly={cartaoEscolhido}
             type="number"
             min={1}
             max={31}
@@ -297,6 +311,25 @@ function FormContaFixa({ fixa, aoTerminar }: { fixa: ContaFixaCompleta; aoTermin
             ))}
           </Select>
         </Campo>
+        {noCartao && (
+          <Campo
+            rotulo="Cartão"
+            htmlFor="fixa-cartao"
+            className="col-span-2"
+            dica="Com o cartão escolhido, a conta entra na fatura e vence no dia dela."
+          >
+            <Select id="fixa-cartao" {...form.register('cartao_credito_id')}>
+              <option value="">Nenhum (vence no dia acima)</option>
+              {(cartoes.data ?? [])
+                .filter((c) => c.ativo || c.id === fixa.cartao_credito_id)
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nome}
+                  </option>
+                ))}
+            </Select>
+          </Campo>
+        )}
       </div>
       <Campo rotulo="Observações" htmlFor="fixa-obs">
         <Textarea id="fixa-obs" {...form.register('observacoes')} />
