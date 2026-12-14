@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 
 import { Aviso } from '@/components/ui/Aviso'
 import { Campo, Input, Textarea } from '@/components/ui/Campo'
@@ -220,8 +220,7 @@ function Coifa({ osId, coifa, aberta }: { osId: string; coifa: PontoOs; aberta: 
     <div className="flex flex-col gap-2 rounded-xl border border-borda p-3">
       <p className="font-semibold">
         {coifa.quantidade ?? 1}× {coifa.area} ·{' '}
-        {MATERIAIS[coifa.material as keyof typeof MATERIAIS]} · {coifa.quantidade_telas ?? 0}{' '}
-        tela(s)
+        {MATERIAIS[coifa.material as keyof typeof MATERIAIS]}
       </p>
       <UltimaLimpeza data={coifa.ultima_limpeza} />
       {anotar.isError && <Aviso tipo="erro">{mensagemDeErro(anotar.error)}</Aviso>}
@@ -248,6 +247,11 @@ function Coifa({ osId, coifa, aberta }: { osId: string; coifa: PontoOs; aberta: 
               aoMudar={(v) => anotar.mutate({ ids: [coifa.id], campos: { sujidade: v } })}
             />
           </Pergunta>
+          <Telas
+            coifa={coifa}
+            aberta={aberta}
+            aoMudar={(n) => anotar.mutate({ ids: [coifa.id], campos: { quantidade_telas: n } })}
+          />
           <Pergunta texto="Registro fotográfico antes?">
             <BotoesCodigo
               opcoes={SIM_NAO}
@@ -264,6 +268,67 @@ function Coifa({ osId, coifa, aberta }: { osId: string; coifa: PontoOs; aberta: 
         </>
       )}
     </div>
+  )
+}
+
+/**
+ * "Tem telas?" de cada coifa. Vem preenchido com o número da última execução (fica
+ * no cadastro da coifa): o técnico só confere, ou corrige se mudou.
+ */
+function Telas({
+  coifa,
+  aberta,
+  aoMudar,
+}: {
+  coifa: PontoOs
+  aberta: boolean
+  aoMudar: (quantidade: number | null) => void
+}) {
+  const qtd = coifa.quantidade_telas
+  // Marcou "Sim" e ainda vai digitar o número: fica aberto com o campo vazio.
+  const [digitando, setDigitando] = useState(false)
+  const temTelas = digitando || (qtd ?? 0) > 0
+  return (
+    <Pergunta texto="Tem telas?">
+      <BotoesCodigo
+        opcoes={SIM_NAO}
+        valor={temTelas ? 'sim' : qtd === 0 ? 'nao' : null}
+        desabilitado={!aberta}
+        aoMudar={(v) => {
+          if (v === 'sim') {
+            setDigitando(true)
+            if (!qtd) aoMudar(null)
+          } else {
+            setDigitando(false)
+            aoMudar(v === 'nao' ? 0 : null)
+          }
+        }}
+      />
+      {temTelas && (
+        <Campo
+          rotulo="Quantidade exata de telas"
+          htmlFor={`telas-${coifa.id}`}
+          dica={
+            (qtd ?? 0) > 0
+              ? 'Veio da última execução. Confira e corrija se mudou.'
+              : 'Fica gravada: na próxima visita já vem preenchida.'
+          }
+        >
+          <Input
+            id={`telas-${coifa.id}`}
+            inputMode="numeric"
+            placeholder="Quantidade"
+            disabled={!aberta}
+            value={qtd ? String(qtd) : ''}
+            onChange={(e) => {
+              const n = e.target.value.replace(/\D/g, '').slice(0, 2)
+              setDigitando(true)
+              aoMudar(n ? Number(n) : null)
+            }}
+          />
+        </Campo>
+      )}
+    </Pergunta>
   )
 }
 

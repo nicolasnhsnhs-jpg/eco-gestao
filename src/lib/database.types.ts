@@ -9154,6 +9154,7 @@ export type Database = {
       }
       compartilhar: { Args: { alvo: string; tipo: string }; Returns: string }
       concluir_os: { Args: { os: string }; Returns: undefined }
+      concluir_os_com_pendencias: { Args: { os: string }; Returns: undefined }
       conferir_lembrete_agenda: {
         Args: { etapa?: number; proposta: string }
         Returns: undefined

@@ -1,4 +1,4 @@
-import { Pencil, Plus } from 'lucide-react'
+import { Pencil, Plus, Search } from 'lucide-react'
 import { useState } from 'react'
 import { NavLink } from 'react-router'
 
@@ -48,6 +48,10 @@ export function AbasCertificados() {
     </nav>
   )
 }
+
+/** Busca sem diferenciar maiúscula nem acento ("clorin" acha "CLORÍN"). */
+const paraBusca = (t: string | null | undefined) =>
+  (t ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim()
 
 const comoProduto = (p: ProdutoCatalogo) => ({
   nome_comercial: p.nome_comercial ?? '',
@@ -100,6 +104,15 @@ export function ProdutosCertificadoPage() {
   const salvarUso = useSalvarProdutoCatalogo()
   const [editando, setEditando] = useState<ProdutoCatalogo | 'novo' | null>(null)
   const hoje = hojeISO()
+  const [busca, setBusca] = useState('')
+  const termos = paraBusca(busca).split(' ').filter(Boolean)
+  // Nome comercial, princípio ativo, registro ou lote: todas as palavras digitadas.
+  const encontrados = produtos.data?.filter((p) => {
+    const texto = paraBusca(
+      [p.nome_comercial, p.principio_ativo, p.registro, p.lote].filter(Boolean).join(' '),
+    )
+    return termos.every((t) => texto.includes(t))
+  })
 
   return (
     <>
@@ -115,6 +128,22 @@ export function ProdutosCertificadoPage() {
           <Plus className="size-5" aria-hidden /> Novo produto
         </Button>
       </div>
+      {produtos.isSuccess && produtos.data.length > 0 && (
+        <label className="relative mb-4 block">
+          <span className="sr-only">Pesquisar produto</span>
+          <Search
+            className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-texto-suave"
+            aria-hidden
+          />
+          <Input
+            type="search"
+            placeholder="Pesquisar: nome comercial, princípio ativo, registro ou lote"
+            className="pl-10"
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+          />
+        </label>
+      )}
       {produtos.isPending && <Carregando />}
       {produtos.isError && <Aviso tipo="erro">{mensagemDeErro(produtos.error)}</Aviso>}
       {salvarUso.isError && <Aviso tipo="erro">{mensagemDeErro(salvarUso.error)}</Aviso>}
@@ -123,8 +152,17 @@ export function ProdutosCertificadoPage() {
           Nenhum produto cadastrado ainda.
         </p>
       )}
+      {produtos.isSuccess &&
+        produtos.data.length > 0 &&
+        termos.length > 0 &&
+        encontrados?.length === 0 && (
+          <p className="rounded-2xl border border-borda bg-white p-6 text-center text-texto-suave">
+            Nenhum produto encontrado com “{busca.trim()}”. Se não estiver cadastrado, use Novo
+            produto.
+          </p>
+        )}
       <ul className="flex flex-col gap-2">
-        {produtos.data?.map((p) => {
+        {encontrados?.map((p) => {
           const [linha1, linha2] = linhasDoProduto(comoProduto(p))
           // A validade do lote é o mês inteiro: vence depois do último dia daquele mês.
           const vencido = !!p.validade && p.validade.slice(0, 7) < hoje.slice(0, 7)

@@ -271,6 +271,7 @@ type CamposPonto = Pick<
   | 'nivel'
   | 'nao_realizado'
   | 'medicao_poco'
+  | 'quantidade_telas'
 >
 
 /**

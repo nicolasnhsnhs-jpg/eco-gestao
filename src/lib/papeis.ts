@@ -116,6 +116,13 @@ export const veValores = (p: PerfilAdm) => !admNormal(p)
  */
 export const gerePonto = (p: PerfilAdm) => p.papel === 'admin'
 
+/**
+ * Conclui a OS faltando algo obrigatório (ex.: cliente não deixou tirar foto),
+ * depois de confirmar: só o Administrador e o ADM principal (o banco também barra).
+ */
+export const concluiComPendencias = (p: PerfilAdm) =>
+  p.papel === 'admin' || (p.papel === 'administrativo' && !!p.adm_principal)
+
 /** Aba Multas (veículos): só o Administrador e o ADM principal (o banco também barra). */
 export const veMultas = (p: PerfilAdm) =>
   p.papel === 'admin' || (p.papel === 'administrativo' && !!p.adm_principal)

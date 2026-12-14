@@ -14,10 +14,12 @@ import { formatarData, hojeISO } from '@/lib/datas'
 import { formatarTelefone } from '@/lib/documentos'
 import { mensagemDeErro } from '@/lib/erros'
 import { enderecoParaMapa, linkGps } from '@/lib/mapa'
+import { concluiComPendencias } from '@/lib/papeis'
 import { cn } from '@/lib/utils'
 import { BotaoCompartilhar } from '@/features/compartilhar/BotaoCompartilhar'
 
 import { useArquivos } from '../../arquivos/api'
+import { usePerfil } from '../../auth/useAuth'
 import { pendenteDaOs, useFila } from '../offline/fila'
 import { FotosOs } from '../offline/FotosOs'
 import {
@@ -142,6 +144,9 @@ function Execucao({ os }: { os: OsCompleta }) {
   const veiculos = useVeiculos()
   const iniciar = useIniciarOs(os.id)
   const concluir = useConcluirOs(os.id)
+  // Administrador e ADM principal concluem mesmo faltando algo (depois de confirmar).
+  const perfil = usePerfil()
+  const podeConcluirComPendencias = concluiComPendencias(perfil) && !os.treinamento
   const { campos, alterar, estado, enviarAgora } = useRascunhoExecucao(os.id, execucao, aberta)
   const ocorrencias = ocorrenciasDaOs(os)
   const respostas = respostasDe(campos.ocorrencias_resultado)
@@ -304,7 +309,15 @@ function Execucao({ os }: { os: OsCompleta }) {
       os.tipo?.registra_residuo,
     )
     setMostrarFalta(pendencias.length > 0)
-    if (pendencias.length > 0) return
+    let comPendencias = false
+    if (pendencias.length > 0) {
+      if (!podeConcluirComPendencias) return
+      const confirmou = window.confirm(
+        `Falta preencher:\n\n• ${pendencias.join('\n• ')}\n\nRealmente concluir a OS com essas informações faltando?`,
+      )
+      if (!confirmou) return
+      comPendencias = true
+    }
     if (foraDeOrdem) {
       setErro(`Confira os horários: ${foraDeOrdem}.`)
       return
@@ -312,7 +325,7 @@ function Execucao({ os }: { os: OsCompleta }) {
     // Tenta mandar agora o que foi digitado; sem sinal, vai junto com a conclusão.
     void enviarAgora()
     try {
-      await concluir.mutateAsync(false)
+      await concluir.mutateAsync({ comPendencias })
       navigate('/', { replace: true })
     } catch (e) {
       setErro(mensagemDeErro(e))
@@ -379,6 +392,12 @@ function Execucao({ os }: { os: OsCompleta }) {
       {falta.length > 0 && (
         <Aviso tipo="erro" tentativa={tentativa}>
           <p className="font-semibold">Para concluir a OS, falta preencher:</p>
+          {podeConcluirComPendencias && (
+            <p className="text-sm">
+              Se não der para preencher (ex.: o cliente não deixou tirar foto), toque em Concluir OS
+              e confirme para concluir mesmo assim.
+            </p>
+          )}
           <ul className="mt-1 flex flex-col">
             {falta.map((p) => {
               const etapa = etapaDaPendencia(p)

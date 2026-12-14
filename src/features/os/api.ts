@@ -592,9 +592,14 @@ export function useConcluirOs(id: string) {
   return useMutation({
     networkMode: 'always',
     // Serviço não realizado: o banco conclui como cancelada (com o motivo).
-    mutationFn: async (naoRealizado: boolean = false) => {
+    // comPendencias: o Administrador/ADM principal confirmou concluir faltando algo.
+    mutationFn: async (
+      opcoes: boolean | { naoRealizado?: boolean; comPendencias?: boolean } = false,
+    ) => {
+      const { naoRealizado = false, comPendencias = false } =
+        typeof opcoes === 'boolean' ? { naoRealizado: opcoes } : opcoes
       mudarStatus(id, naoRealizado ? 'cancelada' : 'concluida')
-      await enfileirar({ tipo: 'concluir', osId: id })
+      await enfileirar({ tipo: 'concluir', osId: id, ...(comPendencias && { comPendencias }) })
     },
   })
 }

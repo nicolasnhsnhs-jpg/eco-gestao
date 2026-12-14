@@ -34,7 +34,8 @@ export type Operacao =
   | { tipo: 'inseto-'; osId: string; id: string }
   | { tipo: 'iniciar'; osId: string }
   | { tipo: 'arquivo'; osId: string; registro: TablesInsert<'arquivos'> & { id: string } }
-  | { tipo: 'concluir'; osId: string }
+  /** comPendencias: Administrador/ADM principal concluindo mesmo faltando algo. */
+  | { tipo: 'concluir'; osId: string; comPendencias?: boolean }
 
 export type ItemFila = Operacao & { chave: string; criadoEm: string; erro?: string }
 
@@ -211,7 +212,13 @@ async function executar(item: ItemFila) {
         }
         throw new RecusaDoBanco(mensagemDeErro(erro))
       }
-      return falhou((await supabase.rpc('concluir_os', { os: item.osId })).error)
+      return falhou(
+        (
+          await supabase.rpc(item.comPendencias ? 'concluir_os_com_pendencias' : 'concluir_os', {
+            os: item.osId,
+          })
+        ).error,
+      )
     }
   }
 }
