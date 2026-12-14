@@ -6,6 +6,10 @@ import {
   AvaliacaoPage,
   AvaliacoesPage,
 } from '@/features/avaliacoes/AvaliacaoPages'
+import {
+  PedidoAvaliacaoFormPage,
+  PedidosAvaliacaoPage,
+} from '@/features/avaliacoes/PedidosAvaliacao'
 import { PreencherAvaliacaoPage } from '@/features/avaliacoes/PreencherAvaliacaoPage'
 import { PresencaPage } from '@/features/agenda/PresencaPage'
 import { CronogramaPage } from '@/features/cronograma/CronogramaPage'
@@ -421,6 +425,9 @@ export const router = createBrowserRouter([
                 ),
               },
               { path: 'vencimentos', element: <VencimentosAvulsosPage /> },
+              { path: 'avaliacao', element: <PedidosAvaliacaoPage /> },
+              { path: 'avaliacao/novo', element: <PedidoAvaliacaoFormPage key="novo" /> },
+              { path: 'avaliacao/:id', element: <PedidoAvaliacaoFormPage key="editar" /> },
               { path: 'emails', element: <EmailsEnviadosPage setor="comercial" /> },
               {
                 path: 'nova',

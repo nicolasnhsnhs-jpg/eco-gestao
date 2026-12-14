@@ -121,7 +121,7 @@ export function useEmitirAvaliacao() {
           cliente_documento: d.clienteDocumento,
           ...comuns(d),
         })
-        .select('id')
+        .select('id, numero, ano')
         .single()
       if (error) throw error
       const r = await supabase.rpc('avaliacao_definir_tecnicos', {
@@ -135,7 +135,7 @@ export function useEmitirAvaliacao() {
         })
         throw r.error
       }
-      return data.id
+      return data
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['avaliacoes'] }),
   })

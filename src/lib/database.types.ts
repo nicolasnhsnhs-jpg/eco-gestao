@@ -6053,6 +6053,129 @@ export type Database = {
           },
         ]
       }
+      pedidos_avaliacao: {
+        Row: {
+          atendido_em: string | null
+          atendido_por: string | null
+          atualizado_em: string
+          atualizado_por: string | null
+          avaliacao_data: string | null
+          avaliacao_id: string | null
+          avaliacao_nome: string | null
+          cliente_id: string
+          contato_nome: string | null
+          contato_telefone: string | null
+          criado_em: string
+          criado_por: string | null
+          data_sugerida: string | null
+          descricao: string
+          endereco_id: string | null
+          id: string
+          modelos: string[]
+          motivo_cancelamento: string | null
+          solicitado_por: string
+          status: string
+          tipo_proposta: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          atendido_em?: string | null
+          atendido_por?: string | null
+          atualizado_em?: string
+          atualizado_por?: string | null
+          avaliacao_data?: string | null
+          avaliacao_id?: string | null
+          avaliacao_nome?: string | null
+          cliente_id: string
+          contato_nome?: string | null
+          contato_telefone?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          data_sugerida?: string | null
+          descricao: string
+          endereco_id?: string | null
+          id?: string
+          modelos: string[]
+          motivo_cancelamento?: string | null
+          solicitado_por?: string
+          status?: string
+          tipo_proposta?: string | null
+        }
+        Update: {
+          atendido_em?: string | null
+          atendido_por?: string | null
+          atualizado_em?: string
+          atualizado_por?: string | null
+          avaliacao_data?: string | null
+          avaliacao_id?: string | null
+          avaliacao_nome?: string | null
+          cliente_id?: string
+          contato_nome?: string | null
+          contato_telefone?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          data_sugerida?: string | null
+          descricao?: string
+          endereco_id?: string | null
+          id?: string
+          modelos?: string[]
+          motivo_cancelamento?: string | null
+          solicitado_por?: string
+          status?: string
+          tipo_proposta?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'pedidos_avaliacao_atendido_por_fkey'
+            columns: ['atendido_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'pedidos_avaliacao_atualizado_por_fkey'
+            columns: ['atualizado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'pedidos_avaliacao_avaliacao_id_fkey'
+            columns: ['avaliacao_id']
+            isOneToOne: false
+            referencedRelation: 'avaliacoes'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'pedidos_avaliacao_cliente_id_fkey'
+            columns: ['cliente_id']
+            isOneToOne: false
+            referencedRelation: 'clientes'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'pedidos_avaliacao_criado_por_fkey'
+            columns: ['criado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'pedidos_avaliacao_endereco_id_fkey'
+            columns: ['endereco_id']
+            isOneToOne: false
+            referencedRelation: 'enderecos'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'pedidos_avaliacao_solicitado_por_fkey'
+            columns: ['solicitado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       perfis: {
         Row: {
           adm_principal: boolean

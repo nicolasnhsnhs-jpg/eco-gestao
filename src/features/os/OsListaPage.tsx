@@ -14,6 +14,7 @@ import { mensagemDeErro } from '@/lib/erros'
 import { PAPEIS_GESTAO } from '@/lib/papeis'
 
 import { usePerfil } from '../auth/useAuth'
+import { PedidosAvaliacaoPendentes } from '../avaliacoes/PedidosAvaliacao'
 import { textoEtapa } from '../propostas/etapas'
 import { useTiposServico } from '../servicos/api'
 import {
@@ -148,6 +149,8 @@ export function OsListaPage() {
           </>
         }
       />
+      {/* Pedidos de avaliação dos vendedores: vê ao emitir as O.S do dia seguinte. */}
+      <PedidosAvaliacaoPendentes />
 
       <div className="mb-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
         <Input

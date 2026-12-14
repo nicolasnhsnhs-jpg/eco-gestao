@@ -58,6 +58,7 @@ export function PropostasLayout() {
     { rotulo: 'Agendadas', caminho: '/propostas/agendadas', fim: true },
     { rotulo: 'Vendas do mês', caminho: '/propostas/vendas', fim: true },
     { rotulo: 'Vencimentos', caminho: '/propostas/vencimentos', fim: true },
+    { rotulo: 'Pedidos de avaliação', caminho: '/propostas/avaliacao', fim: false },
     { rotulo: 'E-mails enviados', caminho: '/propostas/emails', fim: true },
     { rotulo: 'Nova proposta', caminho: '/propostas/nova', fim: true },
   ]

@@ -102,6 +102,9 @@ function FormularioCliente({ cliente }: { cliente?: ClienteCompleto }) {
   // Aberto pelo CRM do WhatsApp: já vem com o número e o nome, e volta para a conversa.
   const [parametros] = useSearchParams()
   const conversaCrm = editando ? null : parametros.get('conversa')
+  // Aberto por outra tela (ex.: pedido de avaliação): volta para ela com o cliente novo.
+  const voltar = editando ? null : parametros.get('voltar')
+  const voltarPara = voltar?.startsWith('/') && !voltar.startsWith('//') ? voltar : null
   const vincularConversa = useVincularCliente()
   const [comEndereco, setComEndereco] = useState(true)
   const [consulta, setConsulta] = useState<EstadoConsulta>({ etapa: 'parada' })
@@ -166,6 +169,12 @@ function FormularioCliente({ cliente }: { cliente?: ClienteCompleto }) {
       if (conversaCrm) {
         await vincularConversa.mutateAsync({ conversa: conversaCrm, cliente: novoId })
         navegar(`/crm/${conversaCrm}`, { replace: true })
+        return
+      }
+      if (voltarPara) {
+        navegar(`${voltarPara}${voltarPara.includes('?') ? '&' : '?'}cliente=${novoId}`, {
+          replace: true,
+        })
         return
       }
       navegar(`/clientes/${novoId}`, { replace: true })

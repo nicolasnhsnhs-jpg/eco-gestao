@@ -19,7 +19,7 @@ import { Card } from '@/components/ui/Card'
 import { Carregando } from '@/components/ui/Carregando'
 import { Etiqueta } from '@/components/ui/Etiqueta'
 import { Modal } from '@/components/ui/Modal'
-import { formatarData, hojeISO } from '@/lib/datas'
+import { formatarData, hojeISO, somarDias } from '@/lib/datas'
 import { formatarCnpj, formatarCpf } from '@/lib/documentos'
 import { mensagemDeErro } from '@/lib/erros'
 import { cn } from '@/lib/utils'
@@ -54,6 +54,13 @@ import {
 } from './avaliacaoModelos'
 import { ResumoSecao } from './CamposFicha'
 import { FotosAvaliacao } from './FotosAvaliacao'
+import {
+  marcarPedidoAtendido,
+  nomeClienteDoPedido,
+  usePedidoAvaliacao,
+  type PedidoAvaliacao,
+} from './pedidoAvaliacaoApi'
+import { PedidosAvaliacaoPendentes } from './PedidosAvaliacao'
 
 export function situacaoAvaliacao(a: Pick<Avaliacao, 'status'>) {
   if (a.status === 'cancelada') return { texto: 'Cancelada', cor: 'cinza' as const }
@@ -117,6 +124,7 @@ export function AvaliacoesPage() {
           </Link>
         }
       />
+      <PedidosAvaliacaoPendentes />
       <div className="mb-4 flex flex-wrap gap-2">
         <input
           aria-label="Buscar"
@@ -435,13 +443,37 @@ function Cancelar({ avaliacao, aoFechar }: { avaliacao: Avaliacao; aoFechar: () 
 export function AvaliacaoFormPage() {
   const { id } = useParams()
   const avaliacao = useAvaliacao(id)
+  // Criada a partir do pedido de avaliação do vendedor: ?pedido=<id>
+  const [parametros] = useSearchParams()
+  const pedidoId = id ? null : parametros.get('pedido')
+  const pedido = usePedidoAvaliacao(pedidoId)
   if (id && avaliacao.isPending) return <Carregando />
   if (id && avaliacao.isError) return <Aviso tipo="erro">{mensagemDeErro(avaliacao.error)}</Aviso>
   if (id && !avaliacao.data) return <Aviso tipo="erro">Avaliação não encontrada.</Aviso>
-  return <Formulario key={id ?? 'nova'} avaliacao={avaliacao.data ?? null} />
+  if (pedidoId && pedido.isPending) return <Carregando />
+  if (pedidoId && pedido.isError) return <Aviso tipo="erro">{mensagemDeErro(pedido.error)}</Aviso>
+  if (pedidoId && pedido.data?.status !== 'pendente')
+    return (
+      <Aviso tipo="erro">
+        Este pedido de avaliação não está mais pendente (já virou O.S ou foi cancelado).
+      </Aviso>
+    )
+  return (
+    <Formulario
+      key={id ?? pedidoId ?? 'nova'}
+      avaliacao={avaliacao.data ?? null}
+      pedido={pedido.data ?? null}
+    />
+  )
 }
 
-function Formulario({ avaliacao }: { avaliacao: Avaliacao | null }) {
+function Formulario({
+  avaliacao,
+  pedido,
+}: {
+  avaliacao: Avaliacao | null
+  pedido: PedidoAvaliacao | null
+}) {
   const navigate = useNavigate()
   const [parametros] = useSearchParams()
   const perfil = usePerfil()
@@ -453,23 +485,41 @@ function Formulario({ avaliacao }: { avaliacao: Avaliacao | null }) {
   const [cliente, setCliente] = useState<ClienteEscolhido | null>(
     a
       ? { id: a.cliente_id, nome: a.cliente_nome }
-      : parametros.get('cliente')
-        ? { id: parametros.get('cliente')!, nome: parametros.get('cliente_nome') ?? '' }
-        : null,
+      : pedido
+        ? { id: pedido.cliente_id, nome: nomeClienteDoPedido(pedido) }
+        : parametros.get('cliente')
+          ? { id: parametros.get('cliente')!, nome: parametros.get('cliente_nome') ?? '' }
+          : null,
   )
   const dadosCliente = useCliente(cliente?.id ?? '')
-  const [enderecoId, setEnderecoId] = useState(a?.endereco_id ?? parametros.get('unidade') ?? '')
+  const [enderecoId, setEnderecoId] = useState(
+    a?.endereco_id ?? pedido?.endereco_id ?? parametros.get('unidade') ?? '',
+  )
   const [local, setLocal] = useState(a?.local ?? '')
   const [enderecoTexto, setEnderecoTexto] = useState(a?.endereco_texto ?? '')
-  const [data, setData] = useState(a?.data ?? hojeISO())
+  // Do pedido: a data sugerida pelo vendedor ou o dia seguinte.
+  const [data, setData] = useState(
+    a?.data ?? (pedido ? (pedido.data_sugerida ?? somarDias(hojeISO(), 1)) : hojeISO()),
+  )
   const [hora, setHora] = useState(a?.hora?.slice(0, 5) ?? '')
-  const [modelos, setModelos] = useState<ChaveModelo[]>(() => (a ? modelosDa(a) : []))
+  const [modelos, setModelos] = useState<ChaveModelo[]>(() =>
+    a ? modelosDa(a) : pedido ? modelosDa(pedido) : [],
+  )
   const [sol, setSol] = useState<Solicitacao>(() =>
     a
       ? lerSolicitacao(a.solicitacao)
-      : { ...SOLICITACAO_VAZIA, atendente: perfil.nome, data_atendimento: hojeISO() },
+      : pedido
+        ? {
+            ...SOLICITACAO_VAZIA,
+            solicitante: pedido.contato_nome ?? '',
+            telefone: pedido.contato_telefone ?? '',
+            atendente: pedido.solicitante?.nome ?? perfil.nome,
+            data_atendimento: hojeISO(new Date(pedido.criado_em)),
+            proposta: (pedido.tipo_proposta as Solicitacao['proposta'] | null) ?? '',
+          }
+        : { ...SOLICITACAO_VAZIA, atendente: perfil.nome, data_atendimento: hojeISO() },
   )
-  const [observacoes, setObservacoes] = useState(a?.observacoes ?? '')
+  const [observacoes, setObservacoes] = useState(a?.observacoes ?? pedido?.descricao ?? '')
   const [tecnicos, setTecnicos] = useState<string[]>(() =>
     a ? tecnicosDaAvaliacao(a).map((x) => x.perfil_id) : [],
   )
@@ -549,7 +599,7 @@ function Formulario({ avaliacao }: { avaliacao: Avaliacao | null }) {
           enderecos.find((x) => x.id === enderecoId) ??
           (enderecos.length === 1 ? enderecos[0] : undefined)
         const doc = unidade?.cnpj || dadosCliente.data?.cpf_cnpj
-        const id = await emitir.mutateAsync({
+        const emitida = await emitir.mutateAsync({
           ...comuns,
           clienteId: cliente.id,
           enderecoId: unidade?.id ?? null,
@@ -564,7 +614,14 @@ function Formulario({ avaliacao }: { avaliacao: Avaliacao | null }) {
               : formatarCpf(doc)
             : null,
         })
-        navigate(`/os/avaliacoes/${id}`)
+        if (pedido) {
+          await marcarPedidoAtendido(pedido.id, {
+            id: emitida.id,
+            nome: nomeAvaliacao(emitida),
+            data,
+          })
+        }
+        navigate(`/os/avaliacoes/${emitida.id}`)
       }
     } catch (err) {
       setErro(mensagemDeErro(err))
@@ -591,6 +648,12 @@ function Formulario({ avaliacao }: { avaliacao: Avaliacao | null }) {
         titulo={a ? `Editar ${nomeAvaliacao(a)}` : 'Nova O.S de avaliação'}
         descricao="O técnico recebe no celular, preenche as fichas marcadas e tira fotos. Daqui sai o PDF e a proposta."
       />
+      {pedido && (
+        <Aviso tipo="info">
+          Feita a partir do pedido de avaliação de {pedido.solicitante?.nome ?? 'vendedor'}. Confira
+          a data, escolha o técnico e emita; o pedido sai da lista de pendentes.
+        </Aviso>
+      )}
 
       <Card className="flex flex-col gap-4">
         <h2 className="font-titulo text-lg font-bold text-verde-escuro">Cliente e local</h2>
