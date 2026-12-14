@@ -36,22 +36,12 @@ import { buscarEndereco, lerCoordenadas, type ResultadoEndereco } from './endere
 import { TermoRosto } from './PontoPage'
 import { hhmm, minutosDe } from './regras'
 
-/** Horários padrão da empresa (segunda a sexta). */
-export const MODELOS = {
-  operacional: {
-    rotulo: 'Operacional',
-    entrada: '07:30',
-    saida_intervalo: '12:00',
-    volta_intervalo: '13:30',
-    saida: '17:40',
-  },
-  administrativo: {
-    rotulo: 'Administrativo',
-    entrada: '07:30',
-    saida_intervalo: '12:00',
-    volta_intervalo: '13:20',
-    saida: '17:30',
-  },
+/** Horário da empresa, igual para todos (segunda a sexta). Antes havia Operacional e Administrativo. */
+export const HORARIO_PADRAO = {
+  entrada: '07:30',
+  saida_intervalo: '12:00',
+  volta_intervalo: '13:20',
+  saida: '17:30',
 } as const
 
 const SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
@@ -102,8 +92,8 @@ function Funcionarios() {
               e.target.value &&
               setEditando({
                 perfil_id: e.target.value,
-                ...MODELOS.operacional,
-                jornada: jornadaPadrao(MODELOS.operacional),
+                ...HORARIO_PADRAO,
+                jornada: jornadaPadrao(HORARIO_PADRAO),
               })
             }
           >
@@ -220,10 +210,10 @@ export function EditarFuncionario({
   const [f, setF] = useState({
     entrada: (inicial.entrada ?? '07:30').slice(0, 5),
     saida_intervalo: (inicial.saida_intervalo ?? '12:00').slice(0, 5),
-    volta_intervalo: (inicial.volta_intervalo ?? '13:30').slice(0, 5),
-    saida: (inicial.saida ?? '17:40').slice(0, 5),
+    volta_intervalo: (inicial.volta_intervalo ?? HORARIO_PADRAO.volta_intervalo).slice(0, 5),
+    saida: (inicial.saida ?? HORARIO_PADRAO.saida).slice(0, 5),
     dias: Object.entries(
-      (inicial.jornada as Record<string, number> | undefined) ?? jornadaPadrao(MODELOS.operacional),
+      (inicial.jornada as Record<string, number> | undefined) ?? jornadaPadrao(HORARIO_PADRAO),
     )
       .filter(([, m]) => Number(m) > 0)
       .map(([d]) => Number(d)),
@@ -264,16 +254,14 @@ export function EditarFuncionario({
         }}
       >
         <div className="flex flex-wrap gap-2">
-          {Object.entries(MODELOS).map(([k, m]) => (
-            <Button
-              key={k}
-              variante="secundario"
-              className="min-h-9 text-sm"
-              onClick={() => mudar({ ...m })}
-            >
-              Horário {m.rotulo}
-            </Button>
-          ))}
+          <Button
+            variante="secundario"
+            className="min-h-9 text-sm"
+            onClick={() => mudar({ ...HORARIO_PADRAO })}
+          >
+            Horário padrão ({HORARIO_PADRAO.entrada}–{HORARIO_PADRAO.saida_intervalo} ·{' '}
+            {HORARIO_PADRAO.volta_intervalo}–{HORARIO_PADRAO.saida})
+          </Button>
         </div>
         <div className="grid grid-cols-2 gap-3">
           <Campo rotulo="Entrada">

@@ -375,7 +375,6 @@ export function useCadastrarNoAparelho() {
   return useMutation({
     mutationFn: async (v: {
       perfilId: string
-      modelo: 'administrativo' | 'operacional'
       foto: Foto
     }) => {
       const [descritor, caminho] = await Promise.all([
@@ -387,7 +386,7 @@ export function useCadastrarNoAparelho() {
       }
       const { error } = await supabase.rpc('ponto_aparelho_cadastrar', {
         p_perfil: v.perfilId,
-        p_modelo: v.modelo,
+        p_modelo: 'padrao',
         p_descritor: descritor,
         p_foto: caminho,
       })

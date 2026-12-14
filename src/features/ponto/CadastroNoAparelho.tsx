@@ -8,17 +8,15 @@ import { Carregando } from '@/components/ui/Carregando'
 import { Modal } from '@/components/ui/Modal'
 import { mensagemDeErro } from '@/lib/erros'
 import { NOME_DO_PAPEL, type Papel } from '@/lib/papeis'
-import { cn } from '@/lib/utils'
 
 import { useCadastrarNoAparelho, usePendentesNoAparelho } from './api'
 import { Camera, type CameraRef } from './Camera'
-import { MODELOS } from './CadastroPontoAba'
+import { HORARIO_PADRAO } from './CadastroPontoAba'
 import { TermoRosto } from './PontoPage'
 
 /** Sem mexer por este tempo, o cadastro fecha e volta ao botão do ponto. */
 const PARADO_MS = 3 * 60_000
 
-type Modelo = 'administrativo' | 'operacional'
 type Pessoa = { perfil_id: string; nome: string; papel: string; no_ponto: boolean }
 
 /**
@@ -149,9 +147,6 @@ function CadastrarPessoa({
 }) {
   const camera = useRef<CameraRef>(null)
   const cadastrar = useCadastrarNoAparelho()
-  const [modelo, setModelo] = useState<Modelo | null>(
-    pessoa.no_ponto ? 'operacional' : pessoa.papel === 'operador' ? 'operacional' : null,
-  )
   const [aceito, setAceito] = useState(false)
   const [erroFoto, setErroFoto] = useState<string | null>(null)
 
@@ -162,29 +157,15 @@ function CadastrarPessoa({
         {!aceito && !pessoa.no_ponto && (
           <div>
             <p className="mb-2 text-sm font-semibold">Seu horário</p>
-            <div className="grid grid-cols-2 gap-2">
-              {(['administrativo', 'operacional'] as const).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setModelo(m)}
-                  className={cn(
-                    'rounded-xl border p-3 text-left text-sm',
-                    modelo === m ? 'border-verde bg-lima-claro font-semibold' : 'border-borda',
-                  )}
-                >
-                  {MODELOS[m].rotulo}
-                  <span className="block text-xs text-texto-suave">
-                    {MODELOS[m].entrada}–{MODELOS[m].saida_intervalo} · {MODELOS[m].volta_intervalo}
-                    –{MODELOS[m].saida}
-                  </span>
-                </button>
-              ))}
-            </div>
+            <p className="rounded-xl border border-borda p-3 text-sm">
+              {HORARIO_PADRAO.entrada}–{HORARIO_PADRAO.saida_intervalo} ·{' '}
+              {HORARIO_PADRAO.volta_intervalo}–{HORARIO_PADRAO.saida}
+              <span className="block text-xs text-texto-suave">Segunda a sexta</span>
+            </p>
           </div>
         )}
         {!aceito ? (
-          <TermoRosto aoConcordar={() => setAceito(true)} desabilitado={!modelo} />
+          <TermoRosto aoConcordar={() => setAceito(true)} />
         ) : (
           <>
             <Camera ref={camera} />
@@ -204,7 +185,7 @@ function CadastrarPessoa({
                   return
                 }
                 cadastrar.mutate(
-                  { perfilId: pessoa.perfil_id, modelo: modelo!, foto },
+                  { perfilId: pessoa.perfil_id, foto },
                   { onSuccess: aoCadastrar },
                 )
               }}
