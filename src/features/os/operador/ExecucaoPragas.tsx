@@ -426,26 +426,15 @@ function ExcecoesPortaIscas({
   const contagem = new Map<string, number>()
   for (const p of todos) contagem.set(p.situacao ?? '—', (contagem.get(p.situacao ?? '—') ?? 0) + 1)
 
-  // Cliente que recomeça a numeração: o técnico escolhe o grupo e digita os
-  // números dele. Externos e internos numerados cada um a partir do 01 (Neovia):
-  // o grupo é a forma de iscagem. Numeração que recomeça em cada área (Cozinha 1-5,
-  // Saguão 1-10): o grupo é a área.
+  // O técnico digita só os números. Cliente que recomeça a numeração (Vacaria: 1-75
+  // em cada galpão; Neovia: externos 01-66 e internos 01-40): se o número digitado
+  // existe em mais de um setor, o sistema pergunta qual. Externos/internos: o setor é
+  // a forma de iscagem; senão, a área.
   const porForma = numeracaoPorForma(todos)
   const grupoDe = (p: PontoOs) =>
     porForma ? (FORMAS_ISCAGEM[p.forma_iscagem as keyof typeof FORMAS_ISCAGEM] ?? 'Outros') : p.area
-  const grupos = [...new Set(ordenarPontos(todos).map(grupoDe))]
-  const vistos = new Set<string>()
-  const repete =
-    porForma ||
-    todos.some((p) => {
-      const chave = `${p.tipo_isca === 'CO'}-${p.numero}`
-      if (vistos.has(chave)) return true
-      vistos.add(chave)
-      return false
-    })
-  const [areaEscolhida, setAreaEscolhida] = useState('')
-  const area = repete ? (grupos.includes(areaEscolhida) ? areaEscolhida : grupos[0]) : ''
-  const pontos = area ? todos.filter((p) => grupoDe(p) === area) : todos
+  const ordemGrupos = [...new Set(ordenarPontos(todos).map(grupoDe))]
+  const pontos = todos
   const temPlaca = pontos.some((p) => p.tipo_isca === 'CO')
   const temIsca = pontos.some((p) => p.tipo_isca !== 'CO')
 
@@ -455,22 +444,6 @@ function ExcecoesPortaIscas({
         <strong>{todos.length} porta-iscas:</strong>{' '}
         {[...contagem].map(([codigo, n]) => `${n} ${codigo}`).join(' · ')}
       </p>
-      {repete && (
-        <label className="flex flex-col gap-1">
-          <span className="font-semibold">
-            {porForma
-              ? 'Externos ou internos (cada um tem a sua numeração: escolha e digite os números dele)'
-              : 'Área (a numeração recomeça em cada área: escolha a área e digite os números dela)'}
-          </span>
-          <Select value={area} onChange={(e) => setAreaEscolhida(e.target.value)}>
-            {grupos.map((a) => (
-              <option key={a} value={a}>
-                {a} ({todos.filter((p) => grupoDe(p) === a).length})
-              </option>
-            ))}
-          </Select>
-        </label>
-      )}
       <p className="text-sm text-texto-suave">
         Todos começam como <strong>MS</strong> (placas de cola: <strong>M</strong>). Digite só os
         números das exceções, ex.: <strong>12, 15, 40-45</strong> (ou com espaço:{' '}
@@ -482,10 +455,12 @@ function ExcecoesPortaIscas({
           .filter(([codigo]) => codigo !== 'MS')
           .map(([codigo, nome]) => (
             <LinhaExcecao
-              key={`isca-${area}-${codigo}`}
+              key={`isca-${codigo}`}
               codigo={codigo}
               nome={nome}
               padrao="MS"
+              grupoDe={grupoDe}
+              ordemGrupos={ordemGrupos}
               pontos={pontos.filter((p) => p.tipo_isca !== 'CO')}
               aplicados={todos.filter((p) => p.tipo_isca !== 'CO' && p.situacao === codigo)}
               aberta={aberta}
@@ -501,10 +476,12 @@ function ExcecoesPortaIscas({
             .filter(([codigo]) => codigo !== 'M')
             .map(([codigo, nome]) => (
               <LinhaExcecao
-                key={`placa-${area}-${codigo}`}
+                key={`placa-${codigo}`}
                 codigo={codigo}
                 nome={nome}
                 padrao="M"
+                grupoDe={grupoDe}
+                ordemGrupos={ordemGrupos}
                 pontos={pontos.filter((p) => p.tipo_isca === 'CO')}
                 aplicados={todos.filter((p) => p.tipo_isca === 'CO' && p.situacao === codigo)}
                 aberta={aberta}
@@ -528,6 +505,8 @@ function LinhaExcecao({
   codigo,
   nome,
   padrao,
+  grupoDe,
+  ordemGrupos,
   pontos,
   aplicados,
   aberta,
@@ -539,7 +518,11 @@ function LinhaExcecao({
   nome: string
   /** Situação para onde o porta-isca volta quando sai daqui (MS ou M). */
   padrao: string
-  /** Onde os números digitados são procurados (a área escolhida, se houver). */
+  /** O setor do porta-isca (área, ou externo/interno), para perguntar no número repetido. */
+  grupoDe: (p: PontoOs) => string
+  /** Os setores na ordem da O.S. */
+  ordemGrupos: string[]
+  /** Onde os números digitados são procurados (todos deste tipo: iscas ou placas). */
   pontos: PontoOs[]
   /** Todos os que estão nesta situação, de todas as áreas. */
   aplicados: PontoOs[]
@@ -550,16 +533,25 @@ function LinhaExcecao({
 }) {
   const [texto, setTexto] = useState('')
   const [erro, setErro] = useState<string | null>(null)
+  // Números que existem em mais de um setor: espera o técnico dizer qual.
+  const [repetidos, setRepetidos] = useState<number[] | null>(null)
   const id = `exc-${codigo}-${pontos[0]?.tipo_isca === 'CO' ? 'placa' : 'isca'}`
 
   const semSinal = (e: unknown) =>
     navigator.onLine ? mensagemDeErro(e) : 'Sem sinal: tente de novo quando a internet voltar.'
 
+  const porNumero = new Map<number, PontoOs[]>()
+  for (const p of pontos) porNumero.set(p.numero, [...(porNumero.get(p.numero) ?? []), p])
+
+  async function gravar(escolhidos: PontoOs[]) {
+    const ids = escolhidos.filter((p) => p.situacao !== codigo).map((p) => p.id)
+    if (ids.length) await aoAplicar(ids)
+  }
+
   async function aplicar() {
     setErro(null)
     if (!texto.trim()) return
     const { numeros, invalidos } = lerFaixas(texto)
-    const porNumero = new Map(pontos.map((p) => [p.numero, p]))
     const inexistentes = numeros.filter((n) => !porNumero.has(n))
     if (invalidos.length || inexistentes.length) {
       setErro(
@@ -572,17 +564,39 @@ function LinhaExcecao({
       )
       return
     }
-    const ids = numeros
-      .map((n) => porNumero.get(n)!)
-      .filter((p) => p.situacao !== codigo)
-      .map((p) => p.id)
+    // O número que só existe num setor vai direto; o repetido pergunta o setor.
+    const setoresDe = (n: number) => new Set(porNumero.get(n)!.map(grupoDe))
+    const unicos = numeros.filter((n) => setoresDe(n).size === 1)
+    const duvida = numeros.filter((n) => setoresDe(n).size > 1)
     try {
-      if (ids.length) await aoAplicar(ids)
+      await gravar(unicos.flatMap((n) => porNumero.get(n)!))
       setTexto('')
+      setRepetidos(duvida.length ? duvida : null)
     } catch (e) {
       setErro(semSinal(e))
     }
   }
+
+  async function escolherSetor(setor: string) {
+    if (!repetidos) return
+    setErro(null)
+    try {
+      await gravar(repetidos.flatMap((n) => porNumero.get(n)!.filter((p) => grupoDe(p) === setor)))
+      setRepetidos(null)
+    } catch (e) {
+      setErro(semSinal(e))
+    }
+  }
+
+  // Os setores onde estão os números repetidos, com quantos deles cada um tem.
+  const setoresDaDuvida = repetidos
+    ? ordemGrupos
+        .map((g) => ({
+          setor: g,
+          numeros: repetidos.filter((n) => porNumero.get(n)!.some((p) => grupoDe(p) === g)),
+        }))
+        .filter((s) => s.numeros.length > 0)
+    : []
 
   async function remover(p: PontoOs) {
     const ok = window.confirm(
@@ -644,6 +658,39 @@ function LinhaExcecao({
         </div>
       )}
       {erro && <p className="text-sm text-perigo">{erro}</p>}
+      {repetidos && aberta && (
+        <div className="flex flex-col gap-2 rounded-xl border-2 border-alerta bg-amber-50 p-3">
+          <p className="font-semibold text-alerta">
+            {repetidos.length === 1 ? 'O nº' : 'Os nº'} {escreverFaixas(repetidos)} em {codigo}{' '}
+            {repetidos.length === 1 ? 'existe' : 'existem'} em mais de um setor. Qual setor?
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {setoresDaDuvida.map((s) => (
+              <Button
+                key={s.setor}
+                type="button"
+                variante="secundario"
+                className="min-h-11"
+                disabled={ocupado}
+                onClick={() => void escolherSetor(s.setor)}
+              >
+                {s.setor}
+                {s.numeros.length < repetidos.length && (
+                  <span className="text-xs text-texto-suave">(só {escreverFaixas(s.numeros)})</span>
+                )}
+              </Button>
+            ))}
+            <Button
+              type="button"
+              variante="fantasma"
+              className="min-h-11"
+              onClick={() => setRepetidos(null)}
+            >
+              Cancelar
+            </Button>
+          </div>
+        </div>
+      )}
       {ordenados.length > 0 && (
         <div className="rounded-xl border border-borda bg-fundo-suave p-2">
           <p className="mb-1 text-xs font-semibold text-texto-suave">
