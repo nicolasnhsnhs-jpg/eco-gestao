@@ -12,7 +12,7 @@ import { unidadesDaRota, type ModeloDaRota } from './regras'
  */
 
 const CAMPOS_ITEM_RESUMO =
-  'id, incluido, datas, so_visita, horario, enviado_em, datas_enviadas, horario_enviado, aviso_manual_em, pede_confirmacao, resposta, conferir'
+  'id, incluido, datas, so_visita, horario, enviado_em, datas_enviadas, horario_enviado, aviso_manual_em, pede_confirmacao, resposta, conferir, inativo_em'
 
 /** Os cronogramas montados no mês (com as unidades, para o resumo de cada rota). */
 export function useCronogramasDoMes(mes: string) {
@@ -44,6 +44,7 @@ export function useCronograma(id: string | null) {
            rota:os_rotas(id, nome),
            itens:cronograma_itens(${CAMPOS_ITEM_RESUMO}, cliente_id, endereco_id, servicos, ordem,
              observacoes, enviado_para, sem_email_em, aviso_manual_obs, resposta_obs, resposta_em,
+             inativo_obs,
              cliente:clientes(id, nome, nome_fantasia, cpf_cnpj, email, email_cronograma,
                contatos:contatos_cliente(email, principal)),
              endereco:enderecos(id, apelido, logradouro, numero, bairro, cidade, uf))`,
@@ -174,7 +175,7 @@ export async function copiarRotasDoMesAnterior(mes: string, mesAnterior: string)
     supabase
       .from('cronograma_rotas')
       .select(
-        'rota_id, horario, observacoes, itens:cronograma_itens(cliente_id, endereco_id, servicos, ordem, so_visita, horario, observacoes, pede_confirmacao, conferir)',
+        'rota_id, horario, observacoes, itens:cronograma_itens(cliente_id, endereco_id, servicos, ordem, so_visita, horario, observacoes, pede_confirmacao, conferir, inativo_em, inativo_por, inativo_obs)',
       )
       .eq('mes', mesAnterior)
       .not('rota_id', 'is', null),
@@ -220,8 +221,28 @@ export async function copiarRotasDoMesAnterior(mes: string, mesAnterior: string)
         observacoes: i.observacoes,
         pede_confirmacao: i.pede_confirmacao,
         conferir: i.conferir,
+        // Inativo temporariamente continua inativo até alguém reativar.
+        inativo_em: i.inativo_em,
+        inativo_por: i.inativo_por,
+        inativo_obs: i.inativo_obs,
       })),
-      ...novos.map((u, n) => ({ cronograma_id: crono.id, ...u, ordem: itens.length + n })),
+      // Todas as linhas com os mesmos campos: num insert de várias linhas, o campo que
+      // falta numa delas vai como vazio (não o padrão) e o "pede_confirmacao" vazio era
+      // recusado, desfazendo a rota inteira (Toniolo São Sebastião, jan/2027).
+      ...novos.map((u, n) => ({
+        cronograma_id: crono.id,
+        ...u,
+        ordem: itens.length + n,
+        datas: null,
+        so_visita: null,
+        horario: null,
+        observacoes: null,
+        pede_confirmacao: false,
+        conferir: null,
+        inativo_em: null,
+        inativo_por: null,
+        inativo_obs: null,
+      })),
     ]
     if (linhas.length) {
       const { error: e3 } = await supabase.from('cronograma_itens').insert(linhas)
@@ -370,6 +391,9 @@ export type CamposItem = Pick<
   | 'aviso_manual_por'
   | 'aviso_manual_obs'
   | 'conferir'
+  | 'inativo_em'
+  | 'inativo_por'
+  | 'inativo_obs'
 >
 
 export function useSalvarItem() {
@@ -377,6 +401,34 @@ export function useSalvarItem() {
   return useMutation({
     mutationFn: async ({ id, ...dados }: { id: string } & CamposItem) => {
       const { error } = await supabase.from('cronograma_itens').update(dados).eq('id', id)
+      if (error) throw error
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['cronograma'] }),
+  })
+}
+
+/**
+ * Inativa (ou reativa) temporariamente as unidades de um cliente na rota do mês (ex.:
+ * não está pagando e o atendimento foi bloqueado). Inativo não recebe o aviso dos dias
+ * e continua inativo nos meses seguintes até reativar.
+ */
+export function useInativarTemporariamente() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: {
+      itemIds: string[]
+      inativo: boolean
+      por: string | null
+      obs: string | null
+    }) => {
+      const { error } = await supabase
+        .from('cronograma_itens')
+        .update(
+          v.inativo
+            ? { inativo_em: new Date().toISOString(), inativo_por: v.por, inativo_obs: v.obs }
+            : { inativo_em: null, inativo_por: null, inativo_obs: null },
+        )
+        .in('id', v.itemIds)
       if (error) throw error
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['cronograma'] }),

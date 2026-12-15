@@ -145,6 +145,8 @@ Deno.serve(async (req) => {
     .in('id', pedido.itemIds)
     // "Precisa conferir" (ex.: nome repetido na rota) nunca sai até alguém conferir.
     .is('conferir', null)
+    // Inativado temporariamente (ex.: não está pagando): não recebe o aviso.
+    .is('inativo_em', null)
   if (erroItens) return resposta(500, { erro: 'Não foi possível ler as unidades da rota.' })
   // Um e-mail por cliente (CNPJ), na ordem da rota (aviso e pergunta separados).
   const grupos = gruposDeEmail((lidos ?? []) as unknown as Item[], cronograma)

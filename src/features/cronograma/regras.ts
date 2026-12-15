@@ -65,6 +65,7 @@ export { datasDaUnidade, horarioDaUnidade }
 
 export type Situacao =
   | 'fora'
+  | 'inativo'
   | 'conferir'
   | 'sem_datas'
   | 'sem_email'
@@ -78,6 +79,7 @@ export type Situacao =
 
 export const NOME_SITUACAO: Record<Situacao, string> = {
   fora: 'Fora deste mês',
+  inativo: 'Inativo temporariamente',
   conferir: 'Precisa conferir',
   sem_datas: 'Sem datas',
   sem_email: 'Pendente de envio: sem e-mail',
@@ -92,6 +94,7 @@ export const NOME_SITUACAO: Record<Situacao, string> = {
 
 export const COR_SITUACAO: Record<Situacao, 'verde' | 'cinza' | 'alerta' | 'perigo' | 'amarelo'> = {
   fora: 'cinza',
+  inativo: 'perigo',
   conferir: 'amarelo',
   sem_datas: 'alerta',
   sem_email: 'perigo',
@@ -113,6 +116,8 @@ export type ItemSituacao = DiasDaUnidade & {
   aviso_manual_em: string | null
   /** Motivo para conferir antes de enviar (não vai no e-mail enquanto preenchido). */
   conferir?: string | null
+  /** Inativado temporariamente (ex.: não está pagando): não recebe o aviso. */
+  inativo_em?: string | null
   /** Serviço de contrato: o e-mail pergunta se a data serve. */
   pede_confirmacao?: boolean
   resposta?: string | null
@@ -131,6 +136,7 @@ export function situacaoDoItem(
   temEmail: boolean,
 ): Situacao {
   if (!item.incluido) return 'fora'
+  if (item.inativo_em) return 'inativo'
   if (item.conferir) return 'conferir'
   const datas = datasDaUnidade(item, rota.datas)
   if (datas.length === 0) return 'sem_datas'

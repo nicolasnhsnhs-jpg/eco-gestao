@@ -2330,6 +2330,9 @@ export type Database = {
           horario: string | null
           horario_enviado: string | null
           id: string
+          inativo_em: string | null
+          inativo_obs: string | null
+          inativo_por: string | null
           incluido: boolean
           observacoes: string | null
           ordem: number
@@ -2362,6 +2365,9 @@ export type Database = {
           horario?: string | null
           horario_enviado?: string | null
           id?: string
+          inativo_em?: string | null
+          inativo_obs?: string | null
+          inativo_por?: string | null
           incluido?: boolean
           observacoes?: string | null
           ordem?: number
@@ -2393,6 +2399,9 @@ export type Database = {
           horario?: string | null
           horario_enviado?: string | null
           id?: string
+          inativo_em?: string | null
+          inativo_obs?: string | null
+          inativo_por?: string | null
           incluido?: boolean
           observacoes?: string | null
           ordem?: number

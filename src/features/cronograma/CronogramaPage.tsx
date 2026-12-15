@@ -2,7 +2,9 @@ import {
   CalendarDays,
   Eye,
   Mail,
+  Ban,
   Pencil,
+  Play,
   Plus,
   RefreshCw,
   Send,
@@ -45,6 +47,7 @@ import {
   useCronograma,
   useCronogramasDoMes,
   useEnviarCronograma,
+  useInativarTemporariamente,
   useMontarCronograma,
   useSalvarCronograma,
   useAdicionarForaDeRota,
@@ -186,7 +189,7 @@ export function CronogramaPage() {
         c,
         !!emailDoAviso({ ...i.cliente!, contatos: i.cliente?.contatos ?? [] }),
       )
-      if (s === 'fora') continue
+      if (s === 'fora' || s === 'inativo') continue
       contagem.total++
       if (pendente(s)) contagem.pendentes++
       if (s === 'sem_email') contagem.semEmail++
@@ -435,7 +438,8 @@ function DetalheCronograma({ id }: { id: string }) {
   const semEmail = c.itens.filter((_, n) => situacoes[n] === 'sem_email')
   const aConferir = situacoes.filter((s) => s === 'conferir').length
   const algumEnviado = c.itens.some((i) => i.enviado_em)
-  const ativos = situacoes.filter((s) => s !== 'fora').length
+  const ativos = situacoes.filter((s) => s !== 'fora' && s !== 'inativo').length
+  const inativos = situacoes.filter((s) => s === 'inativo').length
   const foraDeRota = !c.rota_id
   // Com dias ou horário da rota digitados e não salvos, nada sai (o e-mail iria com os antigos).
   const podeEnviar = !!UNIDADE.cronograma && !mudouDias && !mudouHorario
@@ -448,6 +452,12 @@ function DetalheCronograma({ id }: { id: string }) {
             <h2 className="text-lg font-bold">{c.rota?.nome ?? 'Fora de rota'}</h2>
             <p className="text-sm text-texto-suave">
               {nomeDoMes(c.mes)} · {ativos} unidade{ativos === 1 ? '' : 's'} no mês
+              {inativos > 0 && (
+                <span className="font-semibold text-perigo">
+                  {' '}
+                  · {inativos} inativa{inativos > 1 ? 's' : ''} temporariamente (sem aviso)
+                </span>
+              )}
             </p>
             {aConferir > 0 && (
               <p className="mt-1 inline-block rounded-md bg-yellow-300 px-2 py-1 text-sm font-semibold text-yellow-950">
@@ -591,6 +601,7 @@ function DetalheCronograma({ id }: { id: string }) {
             crono={c}
             situacao={situacoes[n]}
             foraDeRota={foraDeRota}
+            idsDoCliente={c.itens.filter((x) => x.cliente_id === i.cliente_id).map((x) => x.id)}
             aoEditar={() => setEditando(i)}
             aoEnviar={
               podeEnviar && precisaEnviar(situacoes[n])
@@ -637,6 +648,7 @@ function LinhaUnidade({
   crono: c,
   situacao: s,
   foraDeRota,
+  idsDoCliente,
   aoEditar,
   aoEnviar,
 }: {
@@ -644,6 +656,8 @@ function LinhaUnidade({
   crono: Cronograma
   situacao: Situacao
   foraDeRota: boolean
+  /** As unidades deste cliente na rota (inativar vale para todas). */
+  idsDoCliente: string[]
   aoEditar: () => void
   /** Só quando a unidade tem o que enviar (abre a prévia só deste cliente). */
   aoEnviar?: () => void
@@ -651,6 +665,30 @@ function LinhaUnidade({
   const perfil = usePerfil()
   const salvar = useSalvarItem()
   const tirar = useTirarItem()
+  const inativar = useInativarTemporariamente()
+  const nome = nomeCliente(i.cliente)
+  const outras = idsDoCliente.length - 1
+
+  function inativarTemporariamente() {
+    const obs = prompt(
+      `Inativar ${nome} temporariamente? Não recebe o aviso dos dias até reativar` +
+        (outras > 0 ? ` (vale para as ${idsDoCliente.length} unidades dele nesta rota)` : '') +
+        '.\n\nMotivo (opcional, ex.: não está pagando):',
+      'Não está pagando',
+    )
+    if (obs === null) return
+    inativar.mutate({
+      itemIds: idsDoCliente,
+      inativo: true,
+      por: perfil.id,
+      obs: obs.trim().slice(0, 300) || null,
+    })
+  }
+
+  function reativar() {
+    if (!confirm(`Reativar ${nome}? Volta a receber o aviso dos dias.`)) return
+    inativar.mutate({ itemIds: idsDoCliente, inativo: false, por: null, obs: null })
+  }
 
   function marcarResposta(resposta: 'confirmado' | 'outra_data' | null) {
     const obs =
@@ -688,11 +726,14 @@ function LinhaUnidade({
         'flex flex-col gap-2 p-4',
         s === 'fora' && 'opacity-60',
         s === 'conferir' && 'border-l-8 border-yellow-400 bg-yellow-100',
+        s === 'inativo' && 'border-l-8 border-perigo bg-red-50',
       )}
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="font-semibold">{nomeCliente(i.cliente)}</p>
+          <p className={cn('font-semibold', s === 'inativo' && 'text-texto-suave line-through')}>
+            {nome}
+          </p>
           <p className="text-sm text-texto-suave">{localCurto(i.endereco)}</p>
           {i.servicos.length > 0 && (
             <p className="text-xs text-texto-suave">{i.servicos.join(' · ')}</p>
@@ -706,12 +747,40 @@ function LinhaUnidade({
               {s === 'alterado' ? 'Reenviar' : 'Enviar'}
             </Button>
           )}
+          {i.inativo_em ? (
+            <Button
+              variante="secundario"
+              className="min-h-9 px-3"
+              disabled={inativar.isPending}
+              onClick={reativar}
+            >
+              <Play className="size-4" aria-hidden />
+              Reativar
+            </Button>
+          ) : (
+            <Button
+              variante="fantasma"
+              className="min-h-9 px-2 text-perigo"
+              disabled={inativar.isPending}
+              onClick={inativarTemporariamente}
+              title="Inativar temporariamente (ex.: não está pagando): não recebe o aviso"
+            >
+              <Ban className="size-4" aria-hidden />
+              <span className="sr-only sm:not-sr-only">Inativar temporariamente</span>
+            </Button>
+          )}
           <Button variante="fantasma" className="min-h-9 px-2" onClick={aoEditar}>
             <Pencil className="size-4" aria-hidden />
             <span className="sr-only sm:not-sr-only">Editar</span>
           </Button>
         </div>
       </div>
+      {s === 'inativo' && (
+        <p className="rounded-lg bg-perigo/10 px-3 py-2 text-sm font-semibold text-perigo">
+          ⛔ Inativo temporariamente desde {formatarDataHora(i.inativo_em!)}
+          {i.inativo_obs ? ` · ${i.inativo_obs}` : ''} · não recebe o aviso dos dias até reativar.
+        </p>
+      )}
       {s !== 'fora' && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
           <Dias datas={datas} />
@@ -854,6 +923,7 @@ function LinhaUnidade({
       )}
       {salvar.isError && <Aviso tipo="erro">{mensagemDeErro(salvar.error)}</Aviso>}
       {tirar.isError && <Aviso tipo="erro">{mensagemDeErro(tirar.error)}</Aviso>}
+      {inativar.isError && <Aviso tipo="erro">{mensagemDeErro(inativar.error)}</Aviso>}
     </div>
   )
 }
