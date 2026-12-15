@@ -3,6 +3,7 @@ import { degrees, PDFDocument, type PDFImage, type PDFPage } from 'pdf-lib'
 
 import { carregar, cartao, COR, rotulo, texto, type Fontes } from '@/features/documentos/aprPdf'
 import { quebrarLinhas } from '@/features/os/pdf/gerarPdfOs'
+import { ehHeic, heicParaJpeg } from '@/lib/heic'
 import { supabase } from '@/lib/supabase'
 import { formatarData } from '@/lib/datas'
 import { UNIDADE } from '@/lib/unidade'
@@ -64,12 +65,20 @@ async function baixarFotos(a: Avaliacao) {
   const fotos: { bytes: Uint8Array; png: boolean }[] = []
   for (const f of data?.filter((x) => x.id) ?? []) {
     const r = await supabase.storage.from('arquivos').download(`${pasta}/${f.name}`)
-    if (r.data) {
-      fotos.push({
-        bytes: new Uint8Array(await r.data.arrayBuffer()),
-        png: r.data.type.includes('png') || f.name.endsWith('.png'),
-      })
+    if (!r.data) continue
+    let foto: Blob = r.data
+    if (ehHeic(foto, f.name)) {
+      // HEIC (iPhone/Samsung): o PDF só aceita JPEG ou PNG.
+      try {
+        foto = await heicParaJpeg(foto)
+      } catch {
+        continue
+      }
     }
+    fotos.push({
+      bytes: new Uint8Array(await foto.arrayBuffer()),
+      png: foto.type.includes('png') || (foto === r.data && f.name.endsWith('.png')),
+    })
   }
   return fotos
 }

@@ -6,6 +6,7 @@ import { baixarAssinatura } from '@/features/certificados/api'
 import { formatarData } from '@/lib/datas'
 import { formatarCnpj, formatarCpf, formatarTelefone } from '@/lib/documentos'
 import { UNIDADE } from '@/lib/unidade'
+import { ehHeic, heicParaJpeg } from '@/lib/heic'
 import { supabase } from '@/lib/supabase'
 
 import { textoEtapa } from '../../propostas/etapas'
@@ -104,10 +105,13 @@ function documento(valor: string | null | undefined) {
 /** Converte qualquer imagem (inclusive WebP) em JPEG, que o PDF aceita. */
 async function abrirImagem(
   blob: Blob,
+  nome?: string | null,
 ): Promise<CanvasImageSource & { width: number; height: number }> {
   try {
     return await createImageBitmap(blob)
   } catch {
+    // HEIC já guardada (fotos de antes da conversão no envio): converte aqui.
+    if (ehHeic(blob, nome)) return createImageBitmap(await heicParaJpeg(blob))
     // Alguns navegadores abrem pelo <img> o que o createImageBitmap recusa.
     const url = URL.createObjectURL(blob)
     try {
@@ -134,8 +138,12 @@ const QUALIDADES: QualidadeFotos[] = [
 /** O armazenamento aceita até 20 MB por arquivo; fica uma folga (e o e-mail agradece). */
 const TAMANHO_MAXIMO_PDF = 15 * 1024 * 1024
 
-async function paraJpeg(blob: Blob, { ladoMaximo, qualidade }: QualidadeFotos) {
-  const bitmap = await abrirImagem(blob)
+async function paraJpeg(
+  blob: Blob,
+  { ladoMaximo, qualidade }: QualidadeFotos,
+  nome?: string | null,
+) {
+  const bitmap = await abrirImagem(blob, nome)
   const escala = Math.min(1, ladoMaximo / Math.max(bitmap.width, bitmap.height))
   const canvas = document.createElement('canvas')
   canvas.width = Math.round(bitmap.width * escala)
@@ -163,7 +171,10 @@ async function baixarImagens(arquivos: Arquivo[], qualidadeFotos: QualidadeFotos
     const resposta = await fetch(link.signedUrl)
     if (!resposta.ok) continue
     try {
-      imagens.set(arquivos[i].id, await paraJpeg(await resposta.blob(), qualidadeFotos))
+      imagens.set(
+        arquivos[i].id,
+        await paraJpeg(await resposta.blob(), qualidadeFotos, arquivos[i].nome_original),
+      )
     } catch (erro) {
       // Foto que o navegador não abre (ex.: HEIC do iPhone no Chrome) fica de fora em vez de travar o PDF.
       console.warn(

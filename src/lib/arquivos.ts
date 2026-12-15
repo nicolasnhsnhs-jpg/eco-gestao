@@ -3,6 +3,8 @@
  * compressão de fotos tiradas no celular (para economizar o espaço gratuito).
  */
 
+import { ehHeic, heicParaJpeg } from './heic'
+
 export const TAMANHO_MAXIMO = 20 * 1024 * 1024 // 20 MB (o mesmo limite do Storage)
 
 /** Tipos aceitos pelo Storage (o banco recusa os outros). */
@@ -61,6 +63,16 @@ const LADO_MAXIMO = 1600
  * no lado maior, em WebP com boa qualidade (~200–400 KB). Outros arquivos passam direto.
  */
 export async function comprimirSeForFoto(arquivo: File): Promise<File> {
+  // HEIC (iPhone, Samsung): o Chrome não abre e a foto sumia do PDF. Sobe em JPEG.
+  if (ehHeic(arquivo)) {
+    try {
+      const jpeg = await heicParaJpeg(arquivo)
+      const nome = arquivo.name.replace(/\.[^.]+$/, '') + '.jpg'
+      arquivo = new File([jpeg], nome, { type: 'image/jpeg' })
+    } catch {
+      return arquivo
+    }
+  }
   if (!['image/jpeg', 'image/png'].includes(arquivo.type) || arquivo.size < 300 * 1024) {
     return arquivo
   }
