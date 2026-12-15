@@ -482,3 +482,59 @@ export function useEnviarCronograma() {
     },
   })
 }
+
+// -----------------------------------------------------------------------------
+// Lembretes internos (só para o escritório; nunca vão no e-mail ao cliente)
+// -----------------------------------------------------------------------------
+
+/** Todos os lembretes (são poucos): gerais, por rota e por cliente. */
+export function useLembretes() {
+  return useQuery({
+    queryKey: ['cronograma', 'lembretes'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('cronograma_lembretes')
+        .select('id, rota_id, cliente_id, texto, ordem, criado_em')
+        .order('ordem')
+        .order('criado_em')
+      if (error) throw error
+      return data
+    },
+  })
+}
+
+export type Lembrete = NonNullable<ReturnType<typeof useLembretes>['data']>[number]
+
+export function useSalvarLembrete() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: {
+      id?: string
+      rota_id?: string | null
+      cliente_id?: string | null
+      texto: string
+    }) => {
+      const texto = v.texto.trim().slice(0, 2000)
+      const { error } = v.id
+        ? await supabase.from('cronograma_lembretes').update({ texto }).eq('id', v.id)
+        : await supabase.from('cronograma_lembretes').insert({
+            rota_id: v.rota_id ?? null,
+            cliente_id: v.cliente_id ?? null,
+            texto,
+          })
+      if (error) throw error
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['cronograma', 'lembretes'] }),
+  })
+}
+
+export function useApagarLembrete() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.from('cronograma_lembretes').delete().eq('id', id)
+      if (error) throw error
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['cronograma', 'lembretes'] }),
+  })
+}

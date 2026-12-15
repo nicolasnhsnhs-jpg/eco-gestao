@@ -2463,6 +2463,79 @@ export type Database = {
             referencedRelation: 'enderecos'
             referencedColumns: ['id']
           },
+          {
+            foreignKeyName: 'cronograma_itens_inativo_por_fkey'
+            columns: ['inativo_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      cronograma_lembretes: {
+        Row: {
+          atualizado_em: string
+          atualizado_por: string | null
+          cliente_id: string | null
+          criado_em: string
+          criado_por: string | null
+          id: string
+          ordem: number
+          rota_id: string | null
+          texto: string
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          atualizado_por?: string | null
+          cliente_id?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          id?: string
+          ordem?: number
+          rota_id?: string | null
+          texto: string
+        }
+        Update: {
+          atualizado_em?: string
+          atualizado_por?: string | null
+          cliente_id?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          id?: string
+          ordem?: number
+          rota_id?: string | null
+          texto?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'cronograma_lembretes_atualizado_por_fkey'
+            columns: ['atualizado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'cronograma_lembretes_cliente_id_fkey'
+            columns: ['cliente_id']
+            isOneToOne: false
+            referencedRelation: 'clientes'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'cronograma_lembretes_criado_por_fkey'
+            columns: ['criado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'cronograma_lembretes_rota_id_fkey'
+            columns: ['rota_id']
+            isOneToOne: false
+            referencedRelation: 'os_rotas'
+            referencedColumns: ['id']
+          },
         ]
       }
       cronograma_rotas: {

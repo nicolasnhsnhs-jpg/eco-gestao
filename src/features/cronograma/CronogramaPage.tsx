@@ -58,7 +58,14 @@ import {
   type Cronograma,
   type ItemCronograma,
   type ResultadoEnvio,
+  useLembretes,
 } from './api'
+import {
+  LembretesDaRota,
+  LembretesDoCliente,
+  LembretesGerais,
+  lembretesDoCliente,
+} from './Lembretes'
 import {
   COR_SITUACAO,
   NOME_SITUACAO,
@@ -292,6 +299,8 @@ export function CronogramaPage() {
         <Aviso tipo="erro">{mensagemDeErro(rotas.error ?? doMes.error)}</Aviso>
       )}
 
+      <LembretesGerais />
+
       <div className="grid gap-4 lg:grid-cols-[minmax(240px,300px)_1fr]">
         <Card className="flex flex-col gap-1 p-2 lg:max-h-[75vh] lg:overflow-y-auto">
           <p className="px-2 py-1 text-xs font-semibold tracking-wide text-texto-suave uppercase">
@@ -363,6 +372,7 @@ function MontarRota({ rota, mes }: { rota: { id: string; nome: string }; mes: st
           clientes.
         </p>
       </div>
+      <LembretesDaRota rotaId={rota.id} />
       <Campo
         rotulo="Dias de atendimento da rota"
         htmlFor="dias-rota"
@@ -503,6 +513,8 @@ function DetalheCronograma({ id }: { id: string }) {
             )}
           </div>
         </div>
+
+        {c.rota_id && <LembretesDaRota rotaId={c.rota_id} />}
 
         {foraDeRota ? (
           <AdicionarForaDeRota cronogramaId={c.id} mes={c.mes} />
@@ -666,6 +678,8 @@ function LinhaUnidade({
   const salvar = useSalvarItem()
   const tirar = useTirarItem()
   const inativar = useInativarTemporariamente()
+  const todosLembretes = useLembretes()
+  const lembretes = lembretesDoCliente(todosLembretes.data, c.rota_id, i.cliente_id)
   const nome = nomeCliente(i.cliente)
   const outras = idsDoCliente.length - 1
 
@@ -775,6 +789,9 @@ function LinhaUnidade({
           </Button>
         </div>
       </div>
+      {todosLembretes.data && (
+        <LembretesDoCliente lembretes={lembretes} rotaId={c.rota_id} clienteId={i.cliente_id} />
+      )}
       {s === 'inativo' && (
         <p className="rounded-lg bg-perigo/10 px-3 py-2 text-sm font-semibold text-perigo">
           ⛔ Inativo temporariamente desde {formatarDataHora(i.inativo_em!)}
