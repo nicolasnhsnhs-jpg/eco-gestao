@@ -47,25 +47,32 @@ export function horarioDoDia(c: CadastroPonto, escala?: EscalaDia | null): Cadas
 }
 
 /**
- * Em que dia do ponto a pessoa está agora: o de hoje, ou o de ontem quando a escala
- * de ontem virou a noite e ela ainda está com a batida em aberto (mesma regra do
- * banco). agoraMin fica contado da meia-noite desse dia (passa de 1440).
+ * Em que dia do ponto a pessoa está agora: o de hoje, ou o de ontem quando o banco
+ * diz que a batida em aberto é de ontem (turno da noite ou volta à noite depois da
+ * saída). agoraMin fica contado da meia-noite desse dia (passa de 1440).
  */
 export function diaDoPontoAgora(
   agoraMin: number,
-  quantas: number,
+  ehOntem: boolean,
   escalaHoje: EscalaDia | null,
   escalaOntem: EscalaDia | null,
 ): { ontem: boolean; agoraMin: number; escala: EscalaDia | null } {
-  if (
-    escalaOntem &&
-    escalaOntem.fim > 1440 &&
-    quantas % 2 === 1 &&
-    agoraMin + 1440 <= escalaOntem.fim + 240
-  ) {
-    return { ontem: true, agoraMin: agoraMin + 1440, escala: escalaOntem }
-  }
+  if (ehOntem) return { ontem: true, agoraMin: agoraMin + 1440, escala: escalaOntem }
   return { ontem: false, agoraMin, escala: escalaHoje }
+}
+
+/**
+ * O almoço foi batido? Sim quando a primeira pausa entre batidas começa mais de 1 hora
+ * antes da saída prevista (mesma regra do banco para bater fora da empresa). Pausa
+ * depois disso é a saída do dia, e o que vem depois é uma volta à noite (extra).
+ */
+export function almocoBatido(minutos: number[], c: CadastroPonto): boolean {
+  return minutos.length >= 3 && minutos[1] < minutosDe(c.saida) - 60
+}
+
+/** Minutos de um momento contados da meia-noite do dia do ponto (passa de 1440 à noite). */
+export function minutosDoDia(momento: string, data: string): number {
+  return minutosLocais(momento) + 1440 * diasEntre(data, dataLocal(momento))
 }
 
 /** 1450 → "00:10 (+1)": batida depois da meia-noite, no turno da noite. */
@@ -113,11 +120,13 @@ export const JANELA_MIN = 5
 
 /**
  * Qual horário previsto cada batida válida do dia ocupa (0 entrada, 1 saída almoço,
- * 2 volta almoço, 3 saída). Com duas batidas, são a entrada e a saída (sem almoço batido).
+ * 2 volta almoço, 3 saída; 4 em diante, entrada e saída extras). Sem almoço batido, a
+ * 2ª batida é a saída do dia e as seguintes são a volta à noite (extras).
+ * `c` é o horário do dia (já com a escala).
  */
-export function posicoesDoDia(quantas: number): number[] {
-  if (quantas === 2) return [0, 3]
-  return Array.from({ length: quantas }, (_, i) => i)
+export function posicoesDoDia(minutos: number[], c: CadastroPonto): number[] {
+  if (almocoBatido(minutos, c)) return minutos.map((_, i) => i)
+  return minutos.map((_, i) => (i === 0 ? 0 : i + 2))
 }
 
 /** Só a entrada e a saída do dia são conferidas contra o horário; o almoço é livre. */
@@ -148,16 +157,21 @@ export function avisoDeBatida(
   feriado = false,
   /** Escala da agenda no dia: o aviso sai no horário dela, mesmo em sábado/domingo. */
   escala: EscalaDia | null = null,
+  /** Hora da última batida do dia (min, contada do dia do ponto). */
+  ultimaMin: number | null = null,
 ): { nome: string; hora: string; atrasado: boolean } | null {
   if (!escala && (feriado || !jornadaDoDia(c.jornada, diaDaSemana(data)))) return null
   const previstos = horariosPrevistos(horarioDoDia(c, escala))
   if (quantasHoje >= previstos.length) return null
+  // A saída do dia já foi batida (2ª batida perto ou depois da saída prevista): o que
+  // vier depois é volta à noite, sem aviso.
+  if (quantasHoje >= 2 && ultimaMin !== null && ultimaMin >= previstos[3] - 60) return null
   // Almoço não é cobrado: depois da entrada, o próximo aviso é o da saída do dia.
   // Só quem já bateu a saída para o almoço recebe o aviso da volta.
   const alvo = quantasHoje === 1 ? previstos[3] : previstos[quantasHoje]
   if (agoraMin < alvo - JANELA_MIN) return null
   return {
-    nome: proximaBatida(quantasHoje, agoraMin, c.volta_intervalo),
+    nome: proximaBatida(quantasHoje, agoraMin, c.volta_intervalo, ultimaMin, previstos[3]),
     hora: hhmm(alvo % 1440),
     atrasado: agoraMin > alvo + JANELA_MIN,
   }
@@ -230,8 +244,11 @@ export function calcularDia(
 
   // Só entrada e saída: o almoço previsto conta como feito (a parte que cai no
   // período). Quem entrou depois do meio-dia (escala da tarde) já almoçou antes.
+  // Vale também com a volta à noite (4 batidas sem o almoço batido).
+  const minutos = validas.map((b) => b.minutos)
+  const batido = almocoBatido(minutos, cadastro)
   let almocoPresumido = 0
-  if (validas.length === 2 && validas[0].minutos < minutosDe(cadastro.saida_intervalo)) {
+  if (!batido && validas.length >= 2 && validas[0].minutos < minutosDe(cadastro.saida_intervalo)) {
     const ini = Math.max(validas[0].minutos, minutosDe(cadastro.saida_intervalo))
     const fim = Math.min(validas[1].minutos, minutosDe(cadastro.volta_intervalo))
     almocoPresumido = Math.max(0, fim - ini)
@@ -243,7 +260,7 @@ export function calcularDia(
   // disso, voltar mais cedo é só extra.
   let intervaloCurto = false
   const minimo = Math.min(cadastro.intervalo_min, 60)
-  if (validas.length >= 4 && minimo > 0) {
+  if (batido && validas.length >= 4 && minimo > 0) {
     intervaloCurto = validas[2].minutos - validas[1].minutos < minimo
   }
 
@@ -291,7 +308,10 @@ export function calcularDia(
 }
 
 function foraDoHorario(cadastro: CadastroPonto, validas: BatidaDia[]): number {
-  const pos = posicoesDoDia(validas.length)
+  const pos = posicoesDoDia(
+    validas.map((b) => b.minutos),
+    cadastro,
+  )
   return validas.filter((b, i) => {
     if (!conferePosicao(pos[i])) return false
     const d = desvio(cadastro, pos[i], b.minutos)
@@ -369,13 +389,19 @@ export function proximaBatida(
   quantasHoje: number,
   agoraMin?: number,
   voltaIntervalo: string = '13:20',
+  /** Hora da 2ª batida e a saída prevista: 2ª depois de saída − 1 h = saída do dia. */
+  ultimaMin: number | null = null,
+  saidaMin: number | null = null,
 ): string {
   if (quantasHoje === 0) return 'Entrada'
   if (quantasHoje === 1) {
     if (agoraMin === undefined) return 'Saída'
     return agoraMin < minutosDe(voltaIntervalo) ? 'Saída para o almoço' : 'Saída'
   }
-  if (quantasHoje === 2) return 'Volta do almoço'
+  if (quantasHoje === 2) {
+    if (ultimaMin !== null && saidaMin !== null && ultimaMin >= saidaMin - 60) return 'Entrada'
+    return 'Volta do almoço'
+  }
   if (quantasHoje === 3) return 'Saída'
   return quantasHoje % 2 === 0 ? 'Entrada' : 'Saída'
 }

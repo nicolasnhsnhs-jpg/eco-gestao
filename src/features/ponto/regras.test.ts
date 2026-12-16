@@ -161,12 +161,43 @@ describe('ponto', () => {
     expect(n.foraDoHorario).toBe(0)
     expect(horaDaBatida(1810)).toBe('06:10 (+1)')
     // 02:00 com a batida da noite em aberto: conta no dia de ontem.
-    expect(diaDoPontoAgora(120, 1, null, noite)).toEqual({
+    expect(diaDoPontoAgora(120, true, null, noite)).toEqual({
       ontem: true,
       agoraMin: 1560,
       escala: noite,
     })
-    expect(diaDoPontoAgora(120, 2, null, noite).ontem).toBe(false)
+    expect(diaDoPontoAgora(120, false, null, noite).ontem).toBe(false)
+  })
+
+  it('volta à noite depois da saída: extra, almoço presumido e sem aviso', () => {
+    // 06:00–18:00, volta 22:00–00:30 (aplicação à noite), sem bater o almoço.
+    const d = calcularDia('2026-12-01', b(['06:00', '18:00', '22:00', '24:30']), cad, false)
+    expect(d.almocoPresumido).toBe(60)
+    expect(d.trabalhado).toBe(12 * 60 - 60 + 150)
+    expect(d.extra50).toBe(d.trabalhado - 528)
+    expect(d.intervaloCurto).toBe(false)
+    // Com o almoço batido também soma a volta.
+    const c = calcularDia(
+      '2026-12-01',
+      b(['08:00', '12:00', '13:00', '17:48', '22:00', '24:30']),
+      cad,
+      false,
+    )
+    expect(c.almocoPresumido).toBe(0)
+    expect(c.extra50).toBe(150)
+    // Nome das batidas e aviso: depois da saída do dia, a próxima é entrada, sem cobrança.
+    expect(
+      proximaBatida(2, minutosDe('21:55'), '13:00', minutosDe('18:00'), minutosDe('17:48')),
+    ).toBe('Entrada')
+    expect(
+      proximaBatida(2, minutosDe('12:58'), '13:00', minutosDe('12:00'), minutosDe('17:48')),
+    ).toBe('Volta do almoço')
+    expect(
+      avisoDeBatida(cad, '2026-12-01', minutosDe('19:00'), 2, false, null, minutosDe('18:00')),
+    ).toBeNull()
+    expect(
+      avisoDeBatida(cad, '2026-12-01', minutosDe('23:00'), 3, false, null, minutosDe('22:00')),
+    ).toBeNull()
   })
 
   it('formatos', () => {

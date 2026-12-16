@@ -4,8 +4,8 @@ import { Link, useLocation } from 'react-router'
 
 import { hojeISO, somarDias } from '@/lib/datas'
 
-import { useEscalasPonto, useFeriados, useMeuPonto, usePontoAtivo, useQuantasHoje } from './api'
-import { avisoDeBatida, diaDoPontoAgora, minutosLocais } from './regras'
+import { useDiaDoPonto, useEscalasPonto, useFeriados, useMeuPonto, usePontoAtivo } from './api'
+import { avisoDeBatida, diaDoPontoAgora, minutosDoDia, minutosLocais } from './regras'
 
 /**
  * Faixa no alto do app: "Hora de bater o ponto". Aparece 5 minutos antes da entrada
@@ -17,7 +17,7 @@ export function TarjaPonto() {
   const eu = useMeuPonto()
   const ativo = usePontoAtivo().data === true
   const cadastrado = ativo && !!eu.data?.cadastro?.ativo && !eu.data.aparelho
-  const quantas = useQuantasHoje(cadastrado ? null : '')
+  const quantas = useDiaDoPonto(cadastrado ? null : '')
   const hoje = hojeISO()
   const ontem = somarDias(hoje, -1)
   const feriados = useFeriados(ontem, hoje)
@@ -46,7 +46,7 @@ export function TarjaPonto() {
   const minhas = escalas.data?.get(eu.data!.cadastro!.perfil_id)
   const dia = diaDoPontoAgora(
     agora,
-    quantas.data,
+    quantas.data.data === ontem,
     minhas?.get(hoje) ?? null,
     minhas?.get(ontem) ?? null,
   )
@@ -55,9 +55,10 @@ export function TarjaPonto() {
     eu.data!.cadastro!,
     data,
     dia.agoraMin,
-    quantas.data,
+    quantas.data.quantas,
     feriados.data?.has(data),
     dia.escala,
+    quantas.data.momento ? minutosDoDia(quantas.data.momento, data) : null,
   )
   if (!aviso) return null
 

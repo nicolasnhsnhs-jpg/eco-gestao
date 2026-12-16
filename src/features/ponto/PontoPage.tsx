@@ -35,13 +35,20 @@ import {
   usePedirAjuste,
   usePessoasDoPonto,
   usePontoAtivo,
-  useQuantasHoje,
+  useDiaDoPonto,
   ultimaBatidaHoje,
   type Marcacao,
 } from './api'
 import { CadastroNoAparelho } from './CadastroNoAparelho'
 import { Camera, type CameraRef, type Foto } from './Camera'
-import { diaDoPontoAgora, hhmm, minutosLocais, proximaBatida } from './regras'
+import {
+  diaDoPontoAgora,
+  hhmm,
+  minutosDe,
+  minutosDoDia,
+  minutosLocais,
+  proximaBatida,
+} from './regras'
 import { carregarRosto, descritorDoRosto, LIMITE_ROSTO } from './rosto'
 
 const hora = (momento: string) =>
@@ -116,6 +123,7 @@ export function PontoPage() {
         <MeuPontoAbas
           liberadoFora={eu.data.liberadoFora}
           voltaIntervalo={eu.data.cadastro.volta_intervalo}
+          saida={eu.data.cadastro.saida}
         />
       ) : (
         <CadastrarMeuRosto />
@@ -128,9 +136,11 @@ export function PontoPage() {
 function MeuPontoAbas({
   liberadoFora,
   voltaIntervalo,
+  saida,
 }: {
   liberadoFora: boolean
   voltaIntervalo: string
+  saida: string
 }) {
   const [aba, setAba] = useState<'bater' | 'almoco'>('bater')
   return (
@@ -156,7 +166,7 @@ function MeuPontoAbas({
         ))}
       </nav>
       {aba === 'bater' ? (
-        <BaterMeuPonto liberadoFora={liberadoFora} voltaIntervalo={voltaIntervalo} />
+        <BaterMeuPonto liberadoFora={liberadoFora} voltaIntervalo={voltaIntervalo} saida={saida} />
       ) : (
         <ExtraAlmocoAba />
       )}
@@ -288,13 +298,15 @@ function ExtraAlmocoAba() {
 function BaterMeuPonto({
   liberadoFora,
   voltaIntervalo,
+  saida,
 }: {
   liberadoFora: boolean
   voltaIntervalo: string
+  saida: string
 }) {
   const perfil = usePerfil()
   const camera = useRef<CameraRef>(null)
-  const quantas = useQuantasHoje(null)
+  const diaPonto = useDiaDoPonto(null)
   const hoje = hojeISO()
   const ontem = somarDias(hoje, -1)
   const escalas = useEscalasPonto(perfil.id, ontem, hoje)
@@ -308,20 +320,23 @@ function BaterMeuPonto({
   /** Nome da próxima batida, pelo horário de agora no dia do ponto (turno da noite incluso). */
   function tipoAgora() {
     const minhas = escalas.data?.get(perfil.id)
-    const q = quantas.data ?? 0
+    const d = diaPonto.data
+    const q = d?.quantas ?? 0
     const dia = diaDoPontoAgora(
       minutosLocais(new Date()),
-      q,
+      d?.data === ontem,
       minhas?.get(hoje) ?? null,
       minhas?.get(ontem) ?? null,
     )
-    return proximaBatida(q, dia.agoraMin, voltaIntervalo)
+    const ultimaMin = d?.momento ? minutosDoDia(d.momento, d.data) : null
+    const saidaMin = dia.escala?.fim ?? minutosDe(saida)
+    return proximaBatida(q, dia.agoraMin, voltaIntervalo, ultimaMin, saidaMin)
   }
 
   async function aoTocar() {
     setConferindo(true)
     try {
-      const r = await batidaRecente(null)
+      const r = await batidaRecente(null, minutosDe(saida))
       if (r) return setRecente(r)
     } catch {
       // Sem conseguir conferir, bate assim mesmo (o banco barra o toque duplo).
@@ -364,7 +379,7 @@ function BaterMeuPonto({
       {bater.isError && <Aviso tipo="erro">{mensagemDeErro(bater.error)}</Aviso>}
       <Button
         className="min-h-14 text-lg"
-        disabled={bater.isPending || quantas.isPending || conferindo}
+        disabled={bater.isPending || diaPonto.isPending || conferindo}
         onClick={aoTocar}
       >
         <Fingerprint className="size-6" aria-hidden />
@@ -397,14 +412,19 @@ type BatidaRecente = { momento: string; tipo: string; minutos: number }
 
 const RECENTE_MIN = 60
 
-async function batidaRecente(perfilId: string | null): Promise<BatidaRecente | null> {
+async function batidaRecente(
+  perfilId: string | null,
+  /** Saída prevista (min): a 3ª batida depois dela é a entrada da volta à noite. */
+  saidaMin: number | null = null,
+): Promise<BatidaRecente | null> {
   const u = await ultimaBatidaHoje(perfilId)
   if (!u) return null
   const minutos = Math.floor((Date.now() - new Date(u.momento).getTime()) / 60000)
   if (minutos >= RECENTE_MIN) return null
+  const m = minutosDoDia(u.momento, u.data)
   return {
     momento: u.momento,
-    tipo: proximaBatida(u.quantas - 1, minutosLocais(u.momento)),
+    tipo: proximaBatida(u.quantas - 1, m, undefined, m, saidaMin),
     minutos: Math.max(0, minutos),
   }
 }
@@ -728,7 +748,7 @@ function ModoAparelho({ desativado }: { desativado: boolean }) {
           let tipo = 'Batida'
           try {
             const u = await ultimaBatidaHoje(c.perfilId)
-            if (u) tipo = proximaBatida(u.quantas - 1, minutosLocais(u.momento))
+            if (u) tipo = proximaBatida(u.quantas - 1, minutosDoDia(u.momento, u.data))
           } catch {
             // Fica "Batida": o ponto já está registrado.
           }

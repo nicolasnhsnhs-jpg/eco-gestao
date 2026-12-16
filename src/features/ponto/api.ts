@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createContext, useContext } from 'react'
 
 import { usePerfil } from '@/features/auth/useAuth'
+import { hojeISO } from '@/lib/datas'
 import type { Tables, TablesInsert } from '@/lib/database.types'
 import { supabase } from '@/lib/supabase'
 
@@ -138,31 +139,39 @@ export function useMeuPonto() {
   })
 }
 
-/** Quantas batidas a pessoa já tem hoje (só o número, para o botão). */
-export function useQuantasHoje(perfilId: string | null) {
-  return useQuery({
-    queryKey: [...CHAVE, 'quantas', perfilId ?? 'eu'],
-    enabled: perfilId !== '',
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc('ponto_quantas_hoje', {
-        p_perfil: perfilId ?? undefined,
-      })
-      if (error) throw error
-      return data ?? 0
-    },
-  })
+export type DiaDoPonto = {
+  /** Quantas batidas no dia do ponto. */
+  quantas: number
+  /** Última batida (null = nenhuma). */
+  momento: string | null
+  /** O dia do ponto agora: hoje, ou ontem (turno da noite / volta à noite em aberto). */
+  data: string
 }
 
-/** Última batida de hoje (só a hora e quantas), para avisar "você já bateu". */
-export async function ultimaBatidaHoje(
-  perfilId: string | null,
-): Promise<{ momento: string; quantas: number } | null> {
+async function buscarDiaDoPonto(perfilId: string | null): Promise<DiaDoPonto> {
   const { data, error } = await supabase.rpc('ponto_ultima_hoje', {
     p_perfil: perfilId ?? undefined,
   })
   if (error) throw error
   const u = data?.[0]
-  return u?.momento ? { momento: u.momento, quantas: u.quantas } : null
+  return { quantas: u?.quantas ?? 0, momento: u?.momento ?? null, data: u?.data ?? hojeISO() }
+}
+
+/** Quantas batidas a pessoa já tem no dia do ponto, a última e qual é o dia (para o botão). */
+export function useDiaDoPonto(perfilId: string | null) {
+  return useQuery({
+    queryKey: [...CHAVE, 'quantas', perfilId ?? 'eu'],
+    enabled: perfilId !== '',
+    queryFn: () => buscarDiaDoPonto(perfilId),
+  })
+}
+
+/** Última batida do dia do ponto (só a hora e quantas), para avisar "você já bateu". */
+export async function ultimaBatidaHoje(
+  perfilId: string | null,
+): Promise<{ momento: string; quantas: number; data: string } | null> {
+  const u = await buscarDiaDoPonto(perfilId)
+  return u.momento ? { momento: u.momento, quantas: u.quantas, data: u.data } : null
 }
 
 // ---------------------------------------------------------------------------

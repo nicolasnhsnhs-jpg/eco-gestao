@@ -9954,6 +9954,7 @@ export type Database = {
       ponto_ultima_hoje: {
         Args: { p_perfil?: string }
         Returns: {
+          data: string
           momento: string
           quantas: number
         }[]

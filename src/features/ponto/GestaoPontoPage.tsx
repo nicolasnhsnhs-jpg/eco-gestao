@@ -424,7 +424,10 @@ function BatidasDoDia({
     return <p className="text-sm text-texto-suave">{dia?.feriado ? 'Feriado' : 'Sem batidas'}</p>
   }
   const porId = new Map(marcacoes.map((m) => [m.id, m]))
-  const posicoes = posicoesDoDia(dia.batidas.filter((b) => !b.desconsiderada).length)
+  const posicoes = posicoesDoDia(
+    dia.batidas.filter((b) => !b.desconsiderada).map((b) => b.minutos),
+    horarioDoDia(cadastro, dia.escala),
+  )
   let pos = 0
   return (
     <div className="flex flex-wrap items-center gap-1.5">
