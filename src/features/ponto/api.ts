@@ -373,10 +373,7 @@ export function usePendentesNoAparelho() {
 export function useCadastrarNoAparelho() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (v: {
-      perfilId: string
-      foto: Foto
-    }) => {
+    mutationFn: async (v: { perfilId: string; foto: Foto }) => {
       const [descritor, caminho] = await Promise.all([
         descritorDoRosto(v.foto.canvas),
         enviarFoto(v.perfilId, v.foto, 'cadastro'),
@@ -641,6 +638,66 @@ export function useConferir() {
             .eq('perfil_id', v.perfilId)
             .eq('data', v.data)
       if (error) throw error
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: CHAVE }),
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Extra do almoço (quem não almoçou para seguir viagem anota a extra e o motivo)
+// ---------------------------------------------------------------------------
+export type ExtraAlmoco = Tables<'ponto_extras_almoco'>
+
+/** Anotações de um período: de uma pessoa ou de todos (gestão). */
+export function useExtrasAlmoco(perfilId: string | null, inicio: string, fim: string) {
+  return useQuery({
+    queryKey: [...CHAVE, 'extras-almoco', perfilId ?? 'todos', inicio, fim],
+    queryFn: async () => {
+      let q = supabase
+        .from('ponto_extras_almoco')
+        .select('*')
+        .gte('data', inicio)
+        .lte('data', fim)
+        .order('data', { ascending: false })
+        .order('criado_em', { ascending: false })
+      if (perfilId) q = q.eq('perfil_id', perfilId)
+      const { data, error } = await q
+      if (error) throw error
+      return data
+    },
+  })
+}
+
+export function useAnotarExtraAlmoco() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { perfil_id: string; data: string; minutos: number; motivo: string }) => {
+      const { error } = await supabase.from('ponto_extras_almoco').insert(v)
+      if (error) {
+        if (error.code === '23505') {
+          throw new Error('Já existe uma extra do almoço anotada neste dia.')
+        }
+        throw error
+      }
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: CHAVE }),
+  })
+}
+
+export function useDecidirExtraAlmoco() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { id: string; status: 'lancada' | 'recusada'; resposta?: string }) => {
+      const { error } = await supabase
+        .from('ponto_extras_almoco')
+        .update({ status: v.status, resposta: v.resposta ?? '' })
+        .eq('id', v.id)
+      if (error) {
+        if (error.code === '23505') {
+          throw new Error('Já há outra extra do almoço valendo neste dia para esta pessoa.')
+        }
+        throw error
+      }
     },
     onSettled: () => qc.invalidateQueries({ queryKey: CHAVE }),
   })

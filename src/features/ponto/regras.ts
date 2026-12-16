@@ -1,6 +1,11 @@
 /*
  * Cálculo do ponto: horas trabalhadas, previstas, extras e faltas de cada dia.
  *
+ * Almoço: não precisa ser batido. Com só entrada e saída no dia, o sistema desconta
+ * o intervalo previsto (12:00–13:20) como feito. Se a pessoa bate o almoço, vale o
+ * que bateu: voltou mais cedo ou saiu mais tarde para o almoço, vira extra. Quem não
+ * almoçou (seguiu viagem) anota a "extra do almoço", que soma às horas do dia.
+ *
  * As batidas valem em pares (entrada → saída, volta do almoço → saída). Entram as
  * batidas originais menos as desconsideradas por um ajuste aprovado, mais as horas
  * incluídas por ajuste aprovado. A batida original nunca some: o espelho mostra as duas.
@@ -51,12 +56,30 @@ export type ResultadoDia = {
   acimaDoLimite: boolean
   feriado: boolean
   batidas: BatidaDia[]
-  /** Batidas válidas fora da janela de 5 min do horário previsto (pela posição no dia). */
+  /** Entrada ou saída do dia fora da janela de 5 min do horário previsto. */
   foraDoHorario: number
+  /** Minutos de almoço descontados sem batida (só entrada e saída no dia). */
+  almocoPresumido: number
+  /** Minutos anotados pela pessoa como extra do almoço (não almoçou). */
+  extraAlmoco: number
 }
 
 /** Janela para bater: 5 minutos antes ou depois de cada horário. */
 export const JANELA_MIN = 5
+
+/**
+ * Qual horário previsto cada batida válida do dia ocupa (0 entrada, 1 saída almoço,
+ * 2 volta almoço, 3 saída). Com duas batidas, são a entrada e a saída (sem almoço batido).
+ */
+export function posicoesDoDia(quantas: number): number[] {
+  if (quantas === 2) return [0, 3]
+  return Array.from({ length: quantas }, (_, i) => i)
+}
+
+/** Só a entrada e a saída do dia são conferidas contra o horário; o almoço é livre. */
+export function conferePosicao(posicao: number): boolean {
+  return posicao === 0 || posicao === 3
+}
 
 /** Os quatro horários previstos do dia, em minutos. */
 export function horariosPrevistos(c: CadastroPonto): number[] {
@@ -83,10 +106,12 @@ export function avisoDeBatida(
   if (feriado || !jornadaDoDia(c.jornada, diaDaSemana(data))) return null
   const previstos = horariosPrevistos(c)
   if (quantasHoje >= previstos.length) return null
-  const alvo = previstos[quantasHoje]
+  // Almoço não é cobrado: depois da entrada, o próximo aviso é o da saída do dia.
+  // Só quem já bateu a saída para o almoço recebe o aviso da volta.
+  const alvo = quantasHoje === 1 ? previstos[3] : previstos[quantasHoje]
   if (agoraMin < alvo - JANELA_MIN) return null
   return {
-    nome: proximaBatida(quantasHoje),
+    nome: proximaBatida(quantasHoje, agoraMin, c.volta_intervalo),
     hora: hhmm(alvo),
     atrasado: agoraMin > alvo + JANELA_MIN,
   }
@@ -128,6 +153,8 @@ export function calcularDia(
   batidas: BatidaDia[],
   cadastro: CadastroPonto,
   feriado: boolean,
+  /** Extra do almoço anotada pela pessoa (minutos). */
+  extraAlmoco = 0,
 ): ResultadoDia {
   const ordenadas = [...batidas].sort((a, b) => a.minutos - b.minutos)
   const validas = ordenadas.filter((b) => !b.desconsiderada)
@@ -140,9 +167,22 @@ export function calcularDia(
   }
   const incompleto = validas.length % 2 === 1
 
+  // Só entrada e saída: o almoço previsto conta como feito (a parte que cai no período).
+  let almocoPresumido = 0
+  if (validas.length === 2) {
+    const ini = Math.max(validas[0].minutos, minutosDe(cadastro.saida_intervalo))
+    const fim = Math.min(validas[1].minutos, minutosDe(cadastro.volta_intervalo))
+    almocoPresumido = Math.max(0, fim - ini)
+    trabalhado -= almocoPresumido
+  }
+  trabalhado += extraAlmoco
+
+  // Almoço batido com menos de 1 hora (mínimo da CLT): marca para conferir. Acima
+  // disso, voltar mais cedo é só extra.
   let intervaloCurto = false
-  if (validas.length >= 4 && cadastro.intervalo_min > 0) {
-    intervaloCurto = validas[2].minutos - validas[1].minutos < cadastro.intervalo_min
+  const minimo = Math.min(cadastro.intervalo_min, 60)
+  if (validas.length >= 4 && minimo > 0) {
+    intervaloCurto = validas[2].minutos - validas[1].minutos < minimo
   }
 
   const tol = cadastro.tolerancia_min
@@ -181,14 +221,19 @@ export function calcularDia(
     acimaDoLimite: extra50 + extra100 > cadastro.limite_extra_min,
     feriado,
     batidas: ordenadas,
-    foraDoHorario:
-      previsto > 0
-        ? validas.filter((b, i) => {
-            const d = desvio(cadastro, i, b.minutos)
-            return d !== null && Math.abs(d) > JANELA_MIN
-          }).length
-        : 0,
+    foraDoHorario: previsto > 0 ? foraDoHorario(cadastro, validas) : 0,
+    almocoPresumido,
+    extraAlmoco,
   }
+}
+
+function foraDoHorario(cadastro: CadastroPonto, validas: BatidaDia[]): number {
+  const pos = posicoesDoDia(validas.length)
+  return validas.filter((b, i) => {
+    if (!conferePosicao(pos[i])) return false
+    const d = desvio(cadastro, pos[i], b.minutos)
+    return d !== null && Math.abs(d) > JANELA_MIN
+  }).length
 }
 
 export type TotaisMes = {
@@ -200,6 +245,8 @@ export type TotaisMes = {
   atraso: number
   diasAcimaDoLimite: number
   diasIncompletos: number
+  /** Extras do almoço anotadas (já dentro de trabalhado e das extras). */
+  extraAlmoco: number
   /** Trabalhado − previsto (positivo = horas a mais). */
   saldo: number
 }
@@ -214,6 +261,7 @@ export function totalizar(dias: ResultadoDia[]): TotaisMes {
     atraso: 0,
     diasAcimaDoLimite: 0,
     diasIncompletos: 0,
+    extraAlmoco: 0,
     saldo: 0,
   }
   for (const d of dias) {
@@ -223,6 +271,7 @@ export function totalizar(dias: ResultadoDia[]): TotaisMes {
     t.extra100 += d.extra100
     t.falta += d.falta
     t.atraso += d.atraso
+    t.extraAlmoco += d.extraAlmoco
     if (d.acimaDoLimite) t.diasAcimaDoLimite++
     if (d.incompleto) t.diasIncompletos++
   }
@@ -245,15 +294,25 @@ export function diasDoMes(mes: string, ate?: string): string[] {
 
 /** Tipo da batida pela posição no dia: entrada, saída almoço, volta, saída… */
 export function nomeDaBatida(posicao: number): string {
-  const nomes = ['Entrada', 'Saída intervalo', 'Volta intervalo', 'Saída']
+  const nomes = ['Entrada', 'Saída almoço', 'Volta almoço', 'Saída']
   return nomes[posicao] ?? (posicao % 2 === 0 ? 'Entrada' : 'Saída')
 }
 
-/** O que mostrar no botão: a próxima batida esperada. */
-export function proximaBatida(quantasHoje: number): string {
+/**
+ * O que mostrar no botão: a próxima batida esperada. A 2ª batida é a saída para o
+ * almoço só antes da volta prevista (13:20); depois disso é a saída do dia.
+ */
+export function proximaBatida(
+  quantasHoje: number,
+  agoraMin?: number,
+  voltaIntervalo: string = '13:20',
+): string {
   if (quantasHoje === 0) return 'Entrada'
-  if (quantasHoje === 1) return 'Saída para o intervalo'
-  if (quantasHoje === 2) return 'Volta do intervalo'
+  if (quantasHoje === 1) {
+    if (agoraMin === undefined) return 'Saída'
+    return agoraMin < minutosDe(voltaIntervalo) ? 'Saída para o almoço' : 'Saída'
+  }
+  if (quantasHoje === 2) return 'Volta do almoço'
   if (quantasHoje === 3) return 'Saída'
   return quantasHoje % 2 === 0 ? 'Entrada' : 'Saída'
 }
@@ -276,7 +335,17 @@ export type AjusteBase = {
   status: string
 }
 
+export type ExtraAlmocoBase = {
+  id: string
+  data: string
+  minutos: number
+  motivo: string
+  status: string
+}
+
 export type DiaPonto = ResultadoDia & {
+  /** Anotação de extra do almoço valendo neste dia. */
+  anotacaoAlmoco: ExtraAlmocoBase | null
   /** Rosto de alguma batida não conferiu com o cadastrado. */
   rostoDuvidoso: boolean
   conferido: boolean
@@ -293,6 +362,7 @@ export function montarDias(
   feriados: Map<string, string>,
   /** Dia → quando foi conferido. Batida depois disso volta a pedir conferência. */
   conferidos: Map<string, string>,
+  extrasAlmoco: ExtraAlmocoBase[] = [],
 ): DiaPonto[] {
   const aprovados = ajustes.filter((a) => a.status === 'aprovado')
   const desconsideradas = new Set(
@@ -316,7 +386,8 @@ export function montarDias(
           desconsiderada: false,
         })),
     ]
-    const r = calcularDia(data, batidas, cadastro, feriados.has(data))
+    const anotacao = extrasAlmoco.find((e) => e.data === data && e.status === 'lancada') ?? null
+    const r = calcularDia(data, batidas, cadastro, feriados.has(data), anotacao?.minutos ?? 0)
     const rostoDuvidoso = doDia.some((m) => m.face_confere === false)
     const conferidoEm = conferidos.get(data)
     const ultima = doDia.reduce((u, m) => (m.momento > u ? m.momento : u), '')
@@ -326,6 +397,7 @@ export function montarDias(
       r.foraDoHorario > 0 || rostoDuvidoso || r.incompleto || r.acimaDoLimite || r.intervaloCurto
     return {
       ...r,
+      anotacaoAlmoco: anotacao,
       rostoDuvidoso,
       conferido,
       precisaConferir: alerta && !conferido,

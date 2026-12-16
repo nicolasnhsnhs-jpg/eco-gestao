@@ -88,6 +88,47 @@ describe('ponto', () => {
     expect(d.foraDoHorario).toBe(1)
   })
 
+  it('almoço sem batida conta como feito; batido, vale o que bateu', () => {
+    // Só entrada e saída: desconta 12:00–13:00 (o intervalo deste cadastro).
+    const so2 = calcularDia('2026-12-01', b(['08:00', '17:48']), cad, false)
+    expect(so2.almocoPresumido).toBe(60)
+    expect(so2.trabalhado).toBe(528)
+    expect(so2.extra50).toBe(0)
+    expect(so2.foraDoHorario).toBe(0)
+    // Ficou até as 20:00 sem bater almoço: extra da noite.
+    const noite = calcularDia('2026-12-01', b(['08:00', '20:00']), cad, false)
+    expect(noite.extra50).toBe(132)
+    // Voltou 30 min mais cedo do almoço: 30 min de extra, sem "fora do horário".
+    const cedo = calcularDia('2026-12-01', b(['08:00', '12:00', '12:30', '17:48']), cad, false)
+    expect(cedo.extra50).toBe(30)
+    expect(cedo.foraDoHorario).toBe(0)
+    // Saiu às 12:30 para o almoço e voltou 13:00: 30 min de extra.
+    const tarde = calcularDia('2026-12-01', b(['08:00', '12:30', '13:00', '17:48']), cad, false)
+    expect(tarde.extra50).toBe(30)
+    // Meio período (sai antes do almoço): nada descontado.
+    const manha = calcularDia('2026-12-01', b(['08:00', '11:30']), cad, false)
+    expect(manha.almocoPresumido).toBe(0)
+    expect(manha.trabalhado).toBe(210)
+  })
+
+  it('extra do almoço anotada soma às extras', () => {
+    const d = calcularDia('2026-12-01', b(['08:00', '17:48']), cad, false, 60)
+    expect(d.trabalhado).toBe(588)
+    expect(d.extra50).toBe(60)
+    expect(d.extraAlmoco).toBe(60)
+    expect(totalizar([d]).extraAlmoco).toBe(60)
+  })
+
+  it('aviso não cobra o almoço', () => {
+    // Depois da entrada, nada ao meio-dia; aviso só perto da saída.
+    expect(avisoDeBatida(cad, '2026-12-01', minutosDe('11:58'), 1)).toBeNull()
+    expect(avisoDeBatida(cad, '2026-12-01', minutosDe('17:45'), 1)?.nome).toBe('Saída')
+    // Bateu a saída para o almoço: avisa a volta.
+    expect(avisoDeBatida(cad, '2026-12-01', minutosDe('12:58'), 2)?.nome).toBe('Volta do almoço')
+    expect(proximaBatida(1, minutosDe('12:00'), '13:00')).toBe('Saída para o almoço')
+    expect(proximaBatida(1, minutosDe('15:00'), '13:00')).toBe('Saída')
+  })
+
   it('formatos', () => {
     expect(hhmm(528)).toBe('08:48')
     expect(hhmm(-30)).toBe('-00:30')

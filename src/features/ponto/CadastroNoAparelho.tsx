@@ -184,10 +184,7 @@ function CadastrarPessoa({
                   )
                   return
                 }
-                cadastrar.mutate(
-                  { perfilId: pessoa.perfil_id, foto },
-                  { onSuccess: aoCadastrar },
-                )
+                cadastrar.mutate({ perfilId: pessoa.perfil_id, foto }, { onSuccess: aoCadastrar })
               }}
             >
               <ScanFace className="size-5" aria-hidden />{' '}

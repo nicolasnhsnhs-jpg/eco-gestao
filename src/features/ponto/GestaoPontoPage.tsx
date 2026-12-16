@@ -1,4 +1,14 @@
-import { Check, FileDown, Image as IconeFoto, Plus, Power, TriangleAlert, X } from 'lucide-react'
+import {
+  Check,
+  FileDown,
+  Image as IconeFoto,
+  Plus,
+  Power,
+  TriangleAlert,
+  Undo2,
+  UtensilsCrossed,
+  X,
+} from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 
@@ -21,7 +31,9 @@ import {
   useConferencias,
   useConferir,
   useDecidirAjuste,
+  useDecidirExtraAlmoco,
   useDefinirPontoAtivo,
+  useExtrasAlmoco,
   useFeriados,
   useFuncionariosPonto,
   usePedirAjuste,
@@ -39,7 +51,9 @@ import {
   minutosLocais,
   montarDias,
   nomeDaBatida,
+  conferePosicao,
   desvio,
+  posicoesDoDia,
   diaDaSemana,
   totalizar,
   type CadastroPonto,
@@ -48,12 +62,13 @@ import {
 
 const SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
 
-type Aba = 'hoje' | 'mes' | 'pedidos' | 'cadastro'
+type Aba = 'hoje' | 'mes' | 'pedidos' | 'almoco' | 'cadastro'
 
 const ABAS: { aba: Aba; rotulo: string }[] = [
   { aba: 'hoje', rotulo: 'Hoje' },
   { aba: 'mes', rotulo: 'Mês' },
   { aba: 'pedidos', rotulo: 'Pedidos' },
+  { aba: 'almoco', rotulo: 'Extras do almoço' },
   { aba: 'cadastro', rotulo: 'Cadastro' },
 ]
 
@@ -105,6 +120,7 @@ export function GestaoPontoPage() {
       {aba === 'hoje' && <MesAba unicoDia />}
       {aba === 'mes' && <MesAba />}
       {aba === 'pedidos' && <PedidosAba />}
+      {aba === 'almoco' && <ExtrasAlmocoAba />}
       {aba === 'cadastro' && <CadastroPontoAba />}
     </>
   )
@@ -194,13 +210,11 @@ function MesAba({ unicoDia = false }: { unicoDia?: boolean }) {
   const ajustes = useAjustes(null, inicio, fim)
   const feriados = useFeriados(inicio, fim)
   const conferencias = useConferencias(inicio, fim)
+  const extras = useExtrasAlmoco(null, inicio, fim)
 
-  const carregando = [funcionarios, pessoas, batidas, ajustes, feriados, conferencias].some(
-    (q) => q.isPending,
-  )
-  const erro = [funcionarios, pessoas, batidas, ajustes, feriados, conferencias].find(
-    (q) => q.isError,
-  )?.error
+  const consultas = [funcionarios, pessoas, batidas, ajustes, feriados, conferencias, extras]
+  const carregando = consultas.some((q) => q.isPending)
+  const erro = consultas.find((q) => q.isError)?.error
 
   const linhas = useMemo(() => {
     if (carregando || erro) return []
@@ -220,6 +234,7 @@ function MesAba({ unicoDia = false }: { unicoDia?: boolean }) {
           f,
           feriados.data!,
           conf,
+          extras.data!.filter((e) => e.perfil_id === f.perfil_id),
         )
         return { f, nome: nomes.get(f.perfil_id) ?? '—', dias: ds, total: totalizar(ds) }
       })
@@ -234,6 +249,7 @@ function MesAba({ unicoDia = false }: { unicoDia?: boolean }) {
     ajustes.data,
     feriados.data,
     conferencias.data,
+    extras.data,
     inicio,
     fim,
   ])
@@ -302,6 +318,12 @@ function MesAba({ unicoDia = false }: { unicoDia?: boolean }) {
                   <th className="p-2">Previsto</th>
                   <th className="p-2">Extra 50%</th>
                   <th className="p-2">Extra 100%</th>
+                  <th
+                    className="p-2"
+                    title="Anotada por quem não almoçou; já está dentro das extras"
+                  >
+                    Extra almoço
+                  </th>
                   <th className="p-2">Faltas</th>
                   <th className="p-2">Saldo</th>
                   <th className="p-2">Conferir</th>
@@ -328,6 +350,9 @@ function MesAba({ unicoDia = false }: { unicoDia?: boolean }) {
                         {hhmm(l.total.extra50)}
                       </td>
                       <td className="p-2 tabular-nums">{hhmm(l.total.extra100)}</td>
+                      <td className="p-2 tabular-nums">
+                        {l.total.extraAlmoco ? hhmm(l.total.extraAlmoco) : ''}
+                      </td>
                       <td className="p-2 tabular-nums">{hhmm(l.total.falta)}</td>
                       <td
                         className={cn(
@@ -384,12 +409,16 @@ function BatidasDoDia({
     return <p className="text-sm text-texto-suave">{dia?.feriado ? 'Feriado' : 'Sem batidas'}</p>
   }
   const porId = new Map(marcacoes.map((m) => [m.id, m]))
+  const posicoes = posicoesDoDia(dia.batidas.filter((b) => !b.desconsiderada).length)
   let pos = 0
   return (
-    <div className="flex flex-wrap gap-1.5">
+    <div className="flex flex-wrap items-center gap-1.5">
       {dia.batidas.map((b) => {
-        const posicao = b.desconsiderada ? -1 : pos++
-        const d = posicao >= 0 && dia.previsto > 0 ? desvio(cadastro, posicao, b.minutos) : null
+        const posicao = b.desconsiderada ? -1 : posicoes[pos++]
+        const d =
+          posicao >= 0 && dia.previsto > 0 && conferePosicao(posicao)
+            ? desvio(cadastro, posicao, b.minutos)
+            : null
         const fora = d !== null && Math.abs(d) > JANELA_MIN
         const m = porId.get(b.id)
         const rostoRuim = m?.face_confere === false
@@ -416,6 +445,12 @@ function BatidasDoDia({
           </button>
         )
       })}
+      {dia.almocoPresumido > 0 && (
+        <span className="text-xs text-texto-suave">
+          almoço {cadastro.saida_intervalo.slice(0, 5)}–{cadastro.volta_intervalo.slice(0, 5)} sem
+          batida
+        </span>
+      )}
     </div>
   )
 }
@@ -511,6 +546,9 @@ function DetalheFuncionario({
                 {d.acimaDoLimite && <Etiqueta cor="perigo">Acima do limite de extra</Etiqueta>}
                 {d.rostoDuvidoso && <Etiqueta cor="alerta">Rosto não conferiu</Etiqueta>}
                 {d.foraDoHorario > 0 && <Etiqueta cor="amarelo">Fora do horário</Etiqueta>}
+                {d.extraAlmoco > 0 && (
+                  <Etiqueta cor="verde">Extra do almoço +{hhmm(d.extraAlmoco)}</Etiqueta>
+                )}
                 {d.conferido && <Etiqueta cor="verde">Conferido</Etiqueta>}
                 <span className="ml-auto text-xs text-texto-suave tabular-nums">
                   {hhmm(d.trabalhado)}
@@ -519,6 +557,12 @@ function DetalheFuncionario({
                 </span>
               </div>
               <BatidasDoDia dia={d} cadastro={cadastro} marcacoes={marcacoes} aoVerFoto={setFoto} />
+              {d.anotacaoAlmoco && (
+                <p className="flex items-start gap-1.5 text-sm text-texto-suave">
+                  <UtensilsCrossed className="mt-0.5 size-4 shrink-0" aria-hidden />
+                  Não almoçou: {d.anotacaoAlmoco.motivo}
+                </p>
+              )}
               <div className="flex flex-wrap gap-2">
                 {d.precisaConferir && (
                   <Button
@@ -773,6 +817,144 @@ function PedidosAba() {
           </div>
         </Card>
       ))}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Extras do almoço (anotadas por quem não almoçou)
+// ---------------------------------------------------------------------------
+function ExtrasAlmocoAba() {
+  const hoje = hojeISO()
+  const [mes, setMes] = useState(mesDe(hoje))
+  const dias = diasDoMes(mes)
+  const extras = useExtrasAlmoco(null, dias[0], dias[dias.length - 1])
+  const pessoas = usePessoasAtivas()
+  const decidir = useDecidirExtraAlmoco()
+  const [recusar, setRecusar] = useState<string | null>(null)
+  const [resposta, setResposta] = useState('')
+  const nomes = new Map((pessoas.data ?? []).map((p) => [p.id, p.nome]))
+
+  const valendo = (extras.data ?? []).filter((e) => e.status === 'lancada')
+  const porPessoa = new Map<string, number>()
+  for (const e of valendo) porPessoa.set(e.perfil_id, (porPessoa.get(e.perfil_id) ?? 0) + e.minutos)
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          type="month"
+          aria-label="Mês"
+          value={mes}
+          max={mesDe(hoje)}
+          onChange={(e) => e.target.value && setMes(e.target.value)}
+          className="min-h-10 w-auto"
+        />
+        <p className="text-sm text-texto-suave">
+          Quem não almoçou anota o tempo e o motivo no próprio ponto. Já entra nas extras do mês;
+          recuse se não valer.
+        </p>
+      </div>
+      {extras.isPending && <Carregando />}
+      {extras.isError && <Aviso tipo="erro">{mensagemDeErro(extras.error)}</Aviso>}
+      {decidir.isError && <Aviso tipo="erro">{mensagemDeErro(decidir.error)}</Aviso>}
+      {extras.data?.length === 0 && (
+        <Card className="py-10 text-center text-texto-suave">
+          Nenhuma extra do almoço anotada neste mês.
+        </Card>
+      )}
+
+      {porPessoa.size > 0 && (
+        <Card className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
+          <b className="w-full">Total do mês (valendo)</b>
+          {[...porPessoa.entries()]
+            .sort((a, b) => (nomes.get(a[0]) ?? '').localeCompare(nomes.get(b[0]) ?? ''))
+            .map(([id, min]) => (
+              <span key={id}>
+                {nomes.get(id) ?? '—'}: <b className="tabular-nums">{hhmm(min)}</b>
+              </span>
+            ))}
+        </Card>
+      )}
+
+      {extras.data?.map((e) => (
+        <Card
+          key={e.id}
+          className={cn('flex flex-col gap-2', e.status === 'recusada' && 'opacity-70')}
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <UtensilsCrossed className="size-4 text-verde-escuro" aria-hidden />
+            <p className="font-semibold">{nomes.get(e.perfil_id) ?? '—'}</p>
+            <span className="text-sm text-texto-suave">
+              {formatarData(e.data)} · {SEMANA[diaDaSemana(e.data)]}
+            </span>
+            <span className="font-semibold tabular-nums">+{hhmm(e.minutos)}</span>
+            {e.status === 'recusada' && <Etiqueta cor="perigo">Recusada</Etiqueta>}
+          </div>
+          <p className="text-sm">{e.motivo}</p>
+          {e.status === 'recusada' && e.resposta && (
+            <p className="text-sm text-perigo">Motivo da recusa: {e.resposta}</p>
+          )}
+          <p className="text-xs text-texto-suave">Anotada em {formatarDataHora(e.criado_em)}</p>
+          <div className="flex gap-2">
+            {e.status === 'lancada' ? (
+              <Button
+                variante="secundario"
+                className="min-h-9 text-sm"
+                disabled={decidir.isPending}
+                onClick={() => {
+                  setResposta('')
+                  setRecusar(e.id)
+                }}
+              >
+                <X className="size-4" aria-hidden /> Recusar
+              </Button>
+            ) : (
+              <Button
+                variante="fantasma"
+                className="min-h-9 text-sm"
+                disabled={decidir.isPending}
+                onClick={() => decidir.mutate({ id: e.id, status: 'lancada' })}
+              >
+                <Undo2 className="size-4" aria-hidden /> Voltar a valer
+              </Button>
+            )}
+          </div>
+        </Card>
+      ))}
+
+      <Modal
+        aberto={!!recusar}
+        aoFechar={() => setRecusar(null)}
+        titulo="Recusar a extra do almoço?"
+      >
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={(ev) => {
+            ev.preventDefault()
+            if (!recusar) return
+            decidir.mutate(
+              { id: recusar, status: 'recusada', resposta: resposta.trim() },
+              { onSuccess: () => setRecusar(null) },
+            )
+          }}
+        >
+          <p className="text-sm">
+            A anotação fica guardada, mas deixa de contar nas extras. A pessoa vê que foi recusada.
+          </p>
+          <Campo rotulo="Motivo da recusa">
+            <Textarea rows={2} value={resposta} onChange={(e) => setResposta(e.target.value)} />
+          </Campo>
+          <div className="flex justify-end gap-2">
+            <Button variante="secundario" type="button" onClick={() => setRecusar(null)}>
+              Cancelar
+            </Button>
+            <Button type="submit" disabled={decidir.isPending}>
+              Recusar
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   )
 }

@@ -1,23 +1,35 @@
-import { CircleCheck, Fingerprint, MapPin, ScanFace, UserPlus, UserRound } from 'lucide-react'
+import {
+  CircleCheck,
+  Fingerprint,
+  MapPin,
+  ScanFace,
+  UserPlus,
+  UserRound,
+  UtensilsCrossed,
+} from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 
 import { PageHeader } from '@/components/PageHeader'
 import { Aviso } from '@/components/ui/Aviso'
 import { Button } from '@/components/ui/Button'
-import { Campo, Input, Textarea } from '@/components/ui/Campo'
+import { Campo, Input, Select, Textarea } from '@/components/ui/Campo'
 import { Card } from '@/components/ui/Card'
 import { Carregando } from '@/components/ui/Carregando'
+import { Etiqueta } from '@/components/ui/Etiqueta'
 import { Modal } from '@/components/ui/Modal'
 import { usePerfil } from '@/features/auth/useAuth'
-import { hojeISO } from '@/lib/datas'
+import { formatarData, hojeISO, somarDias } from '@/lib/datas'
 import { mensagemDeErro } from '@/lib/erros'
 import { gerePonto } from '@/lib/papeis'
+import { cn } from '@/lib/utils'
 
 import {
   identificar,
   useBater,
+  useAnotarExtraAlmoco,
   useCadastrarRosto,
+  useExtrasAlmoco,
   useMeuPonto,
   usePedirAjuste,
   usePessoasDoPonto,
@@ -28,7 +40,7 @@ import {
 } from './api'
 import { CadastroNoAparelho } from './CadastroNoAparelho'
 import { Camera, type CameraRef, type Foto } from './Camera'
-import { proximaBatida } from './regras'
+import { hhmm, minutosLocais, proximaBatida } from './regras'
 import { carregarRosto, descritorDoRosto, LIMITE_ROSTO } from './rosto'
 
 const hora = (momento: string) =>
@@ -100,7 +112,10 @@ export function PontoPage() {
     <>
       <PageHeader titulo="Bater ponto" acoes={gestao} />
       {eu.data.rosto ? (
-        <BaterMeuPonto liberadoFora={eu.data.liberadoFora} />
+        <MeuPontoAbas
+          liberadoFora={eu.data.liberadoFora}
+          voltaIntervalo={eu.data.cadastro.volta_intervalo}
+        />
       ) : (
         <CadastrarMeuRosto />
       )}
@@ -108,10 +123,174 @@ export function PontoPage() {
   )
 }
 
+/** Celular de cada um: bater o ponto ou anotar a extra do almoço. */
+function MeuPontoAbas({
+  liberadoFora,
+  voltaIntervalo,
+}: {
+  liberadoFora: boolean
+  voltaIntervalo: string
+}) {
+  const [aba, setAba] = useState<'bater' | 'almoco'>('bater')
+  return (
+    <div className="mx-auto flex max-w-sm flex-col gap-4">
+      <nav className="flex gap-1 rounded-xl border border-borda bg-white p-1">
+        {(
+          [
+            ['bater', 'Bater ponto'],
+            ['almoco', 'Extra do almoço'],
+          ] as const
+        ).map(([a, rotulo]) => (
+          <button
+            key={a}
+            type="button"
+            onClick={() => setAba(a)}
+            className={cn(
+              'min-h-10 flex-1 rounded-lg px-3 text-sm font-semibold',
+              aba === a ? 'bg-verde text-white' : 'text-texto-suave hover:bg-lima-claro',
+            )}
+          >
+            {rotulo}
+          </button>
+        ))}
+      </nav>
+      {aba === 'bater' ? (
+        <BaterMeuPonto liberadoFora={liberadoFora} voltaIntervalo={voltaIntervalo} />
+      ) : (
+        <ExtraAlmocoAba />
+      )}
+    </div>
+  )
+}
+
+/** Opções de tempo da extra do almoço: de 15 em 15 min até 4 h. */
+const TEMPOS = Array.from({ length: 16 }, (_, i) => (i + 1) * 15)
+const ALMOCO_PADRAO = 80
+
+/**
+ * Quem não almoçou (seguiu viagem) anota aqui quanto tempo e o motivo. Entra direto
+ * no cálculo de extras; a gestão pode recusar.
+ */
+function ExtraAlmocoAba() {
+  const perfil = usePerfil()
+  const anotar = useAnotarExtraAlmoco()
+  const hoje = hojeISO()
+  const minhas = useExtrasAlmoco(perfil.id, somarDias(hoje, -60), hoje)
+  const [data, setData] = useState(hoje)
+  const [minutos, setMinutos] = useState(ALMOCO_PADRAO)
+  const [motivo, setMotivo] = useState('')
+  const [enviado, setEnviado] = useState(false)
+
+  return (
+    <div className="flex flex-col gap-4">
+      <Card className="flex flex-col gap-3">
+        <p className="flex items-center gap-2 font-semibold">
+          <UtensilsCrossed className="size-5 text-verde-escuro" aria-hidden /> Não almocei
+        </p>
+        <p className="text-sm text-texto-suave">
+          Não precisa bater o ponto do almoço: o sistema já considera que você almoçou. Se não
+          almoçou para seguir o serviço ou a viagem, anote aqui o tempo e o motivo.
+        </p>
+        {enviado ? (
+          <>
+            <Aviso tipo="sucesso">Extra do almoço anotada.</Aviso>
+            <Button
+              variante="secundario"
+              onClick={() => {
+                setEnviado(false)
+                setMotivo('')
+                anotar.reset()
+              }}
+            >
+              Anotar outro dia
+            </Button>
+          </>
+        ) : (
+          <form
+            className="flex flex-col gap-3"
+            onSubmit={(e) => {
+              e.preventDefault()
+              anotar.mutate(
+                { perfil_id: perfil.id, data, minutos, motivo: motivo.trim() },
+                { onSuccess: () => setEnviado(true) },
+              )
+            }}
+          >
+            <Campo rotulo="Dia" obrigatorio>
+              <Input
+                type="date"
+                value={data}
+                max={hoje}
+                onChange={(e) => setData(e.target.value)}
+                required
+              />
+            </Campo>
+            <Campo rotulo="Tempo de almoço que você trabalhou" obrigatorio>
+              <Select value={minutos} onChange={(e) => setMinutos(Number(e.target.value))}>
+                {TEMPOS.map((t) => (
+                  <option key={t} value={t}>
+                    {hhmm(t)}
+                    {t === ALMOCO_PADRAO ? ' (o almoço todo)' : ''}
+                  </option>
+                ))}
+              </Select>
+            </Campo>
+            <Campo rotulo="Motivo" obrigatorio>
+              <Textarea
+                rows={3}
+                value={motivo}
+                onChange={(e) => setMotivo(e.target.value)}
+                placeholder="Ex.: não almocei para seguir viagem até o cliente"
+                required
+                minLength={3}
+                maxLength={300}
+              />
+            </Campo>
+            {anotar.isError && <Aviso tipo="erro">{mensagemDeErro(anotar.error)}</Aviso>}
+            <Button type="submit" disabled={anotar.isPending}>
+              {anotar.isPending ? 'Salvando…' : 'Anotar extra do almoço'}
+            </Button>
+          </form>
+        )}
+      </Card>
+
+      <div className="flex flex-col gap-2">
+        <p className="text-sm font-semibold">Minhas anotações (últimos 60 dias)</p>
+        {minhas.isPending && <Carregando />}
+        {minhas.isError && <Aviso tipo="erro">{mensagemDeErro(minhas.error)}</Aviso>}
+        {minhas.data?.length === 0 && (
+          <p className="text-sm text-texto-suave">Nenhuma anotação ainda.</p>
+        )}
+        {minhas.data?.map((x) => (
+          <Card key={x.id} className="flex flex-col gap-1 py-3 text-sm">
+            <div className="flex items-center gap-2">
+              <b>{formatarData(x.data)}</b>
+              <span className="tabular-nums">· {hhmm(x.minutos)}</span>
+              {x.status === 'recusada' && (
+                <span className="ml-auto">
+                  <Etiqueta cor="perigo">Recusada</Etiqueta>
+                </span>
+              )}
+            </div>
+            <p className="text-texto-suave">{x.motivo}</p>
+            {x.status === 'recusada' && x.resposta && <p className="text-perigo">{x.resposta}</p>}
+          </Card>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 // ---------------------------------------------------------------------------
 // Celular de cada um
 // ---------------------------------------------------------------------------
-function BaterMeuPonto({ liberadoFora }: { liberadoFora: boolean }) {
+function BaterMeuPonto({
+  liberadoFora,
+  voltaIntervalo,
+}: {
+  liberadoFora: boolean
+  voltaIntervalo: string
+}) {
   const perfil = usePerfil()
   const camera = useRef<CameraRef>(null)
   const quantas = useQuantasHoje(null)
@@ -139,7 +318,7 @@ function BaterMeuPonto({ liberadoFora }: { liberadoFora: boolean }) {
     setRecente(null)
     const foto = await camera.current?.tirar()
     if (!foto) return
-    const tipo = proximaBatida(quantas.data ?? 0)
+    const tipo = proximaBatida(quantas.data ?? 0, minutosLocais(new Date()), voltaIntervalo)
     bater.mutate(
       { foto, perfilId: perfil.id, paraOutro: false },
       { onSuccess: (m) => setFeita({ m, tipo }), onSettled: () => URL.revokeObjectURL(foto.url) },
@@ -158,7 +337,7 @@ function BaterMeuPonto({ liberadoFora }: { liberadoFora: boolean }) {
   }
 
   return (
-    <div className="mx-auto flex max-w-sm flex-col gap-4">
+    <div className="flex flex-col gap-4">
       {liberadoFora && (
         <Aviso tipo="info">
           Hoje você está liberado para bater o ponto fora da empresa (viagem ou liberação).
@@ -172,7 +351,9 @@ function BaterMeuPonto({ liberadoFora }: { liberadoFora: boolean }) {
         onClick={aoTocar}
       >
         <Fingerprint className="size-6" aria-hidden />
-        {bater.isPending ? 'Registrando…' : `Bater ponto · ${proximaBatida(quantas.data ?? 0)}`}
+        {bater.isPending
+          ? 'Registrando…'
+          : `Bater ponto · ${proximaBatida(quantas.data ?? 0, minutosLocais(new Date()), voltaIntervalo)}`}
       </Button>
       <p className="flex items-center justify-center gap-1 text-center text-xs text-texto-suave">
         <MapPin className="size-3.5" aria-hidden /> O ponto usa a sua localização e só vale dentro
@@ -206,7 +387,11 @@ async function batidaRecente(perfilId: string | null): Promise<BatidaRecente | n
   if (!u) return null
   const minutos = Math.floor((Date.now() - new Date(u.momento).getTime()) / 60000)
   if (minutos >= RECENTE_MIN) return null
-  return { momento: u.momento, tipo: proximaBatida(u.quantas - 1), minutos: Math.max(0, minutos) }
+  return {
+    momento: u.momento,
+    tipo: proximaBatida(u.quantas - 1, minutosLocais(u.momento)),
+    minutos: Math.max(0, minutos),
+  }
 }
 
 function AvisoJaBateu({
@@ -528,7 +713,7 @@ function ModoAparelho({ desativado }: { desativado: boolean }) {
           let tipo = 'Batida'
           try {
             const u = await ultimaBatidaHoje(c.perfilId)
-            if (u) tipo = proximaBatida(u.quantas - 1)
+            if (u) tipo = proximaBatida(u.quantas - 1, minutosLocais(u.momento))
           } catch {
             // Fica "Batida": o ponto já está registrado.
           }

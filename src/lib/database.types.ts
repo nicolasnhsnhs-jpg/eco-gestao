@@ -6649,6 +6649,71 @@ export type Database = {
           },
         ]
       }
+      ponto_extras_almoco: {
+        Row: {
+          criado_em: string
+          criado_por: string | null
+          data: string
+          decidido_em: string | null
+          decidido_por: string | null
+          id: string
+          minutos: number
+          motivo: string
+          perfil_id: string
+          resposta: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          criado_em?: string
+          criado_por?: string | null
+          data: string
+          decidido_em?: string | null
+          decidido_por?: string | null
+          id?: string
+          minutos: number
+          motivo: string
+          perfil_id: string
+          resposta?: string
+          status?: string
+        }
+        Update: {
+          criado_em?: string
+          criado_por?: string | null
+          data?: string
+          decidido_em?: string | null
+          decidido_por?: string | null
+          id?: string
+          minutos?: number
+          motivo?: string
+          perfil_id?: string
+          resposta?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'ponto_extras_almoco_criado_por_fkey'
+            columns: ['criado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'ponto_extras_almoco_decidido_por_fkey'
+            columns: ['decidido_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'ponto_extras_almoco_perfil_id_fkey'
+            columns: ['perfil_id']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       ponto_funcionarios: {
         Row: {
           admissao: string | null

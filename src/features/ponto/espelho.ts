@@ -109,6 +109,8 @@ export async function gerarEspelho(d: DadosEspelho): Promise<Blob> {
             : `${hhmm(b.minutos)}*`,
       )
       .join('  ')
+      .concat(dia.almocoPresumido > 0 ? '  (almoço sem batida)' : '')
+      .concat(dia.extraAlmoco > 0 ? `  +${hhmm(dia.extraAlmoco)} almoço**` : '')
     txt(`${formatarData(dia.data).slice(0, 5)} ${sem}`, COLS[0].x + 2, y)
     txt(
       marcas || (dia.feriado ? 'Feriado' : dia.previsto ? 'Sem marcação' : ''),
@@ -142,7 +144,7 @@ export async function gerarEspelho(d: DadosEspelho): Promise<Blob> {
   txt(hhmm(t.falta), COLS[6].x + 2, y, 8, negrito)
   y -= 16
   txt(
-    '* horário incluído por ajuste   ·   [ ] marcação desconsiderada por ajuste',
+    '* horário incluído por ajuste   ·   [ ] marcação desconsiderada por ajuste   ·   ** não almoçou (extra anotada)',
     M,
     y,
     7,

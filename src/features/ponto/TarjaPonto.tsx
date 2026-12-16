@@ -8,8 +8,9 @@ import { useFeriados, useMeuPonto, usePontoAtivo, useQuantasHoje } from './api'
 import { avisoDeBatida, minutosLocais } from './regras'
 
 /**
- * Faixa no alto do app: "Hora de bater o ponto". Aparece 5 minutos antes de cada
- * horário (entrada, saída e volta do almoço, saída) e fica até a pessoa bater.
+ * Faixa no alto do app: "Hora de bater o ponto". Aparece 5 minutos antes da entrada
+ * e da saída do dia e fica até a pessoa bater. O almoço não é cobrado (só a volta,
+ * para quem bateu a saída para o almoço).
  */
 export function TarjaPonto() {
   const { pathname } = useLocation()
