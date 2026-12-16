@@ -27,7 +27,7 @@
     # do Google, o mapa do OpenStreetMap (endereço do local do ponto) e as imagens da assinatura de e-mail (ecoambientalsc.com.br/assinatura/img/). Qualquer outra origem
     # é bloqueada pelo navegador, o que limita o estrago de um código malicioso injetado.
     # frame-src blob: é a prévia do PDF da proposta, montado no próprio navegador.
-    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://*.supabase.co https://ecoambientalsc.com.br; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://viacep.com.br https://brasilapi.com.br https://publica.cnpj.ws https://nominatim.openstreetmap.org; frame-src 'self' blob: https://*.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    Content-Security-Policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://*.supabase.co https://ecoambientalsc.com.br; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://viacep.com.br https://brasilapi.com.br https://publica.cnpj.ws https://nominatim.openstreetmap.org; frame-src 'self' blob: https://*.supabase.co; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 
 # O Service Worker (app sem internet) sempre é conferido com o servidor: é assim que
 # o celular descobre que saiu versão nova do sistema.
