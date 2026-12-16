@@ -124,6 +124,10 @@ export function PontoPage() {
           liberadoFora={eu.data.liberadoFora}
           voltaIntervalo={eu.data.cadastro.volta_intervalo}
           saida={eu.data.cadastro.saida}
+          almocoMin={
+            minutosDe(eu.data.cadastro.volta_intervalo) -
+            minutosDe(eu.data.cadastro.saida_intervalo)
+          }
         />
       ) : (
         <CadastrarMeuRosto />
@@ -137,10 +141,12 @@ function MeuPontoAbas({
   liberadoFora,
   voltaIntervalo,
   saida,
+  almocoMin,
 }: {
   liberadoFora: boolean
   voltaIntervalo: string
   saida: string
+  almocoMin: number
 }) {
   const [aba, setAba] = useState<'bater' | 'almoco'>('bater')
   return (
@@ -168,27 +174,31 @@ function MeuPontoAbas({
       {aba === 'bater' ? (
         <BaterMeuPonto liberadoFora={liberadoFora} voltaIntervalo={voltaIntervalo} saida={saida} />
       ) : (
-        <ExtraAlmocoAba />
+        <ExtraAlmocoAba almocoMin={almocoMin} />
       )}
     </div>
   )
 }
 
-/** Opções de tempo da extra do almoço: de 15 em 15 min até 4 h. */
-const TEMPOS = Array.from({ length: 16 }, (_, i) => (i + 1) * 15)
-const ALMOCO_PADRAO = 80
+/** Opções de tempo da extra do almoço: de 15 em 15 min até o almoço todo (ex.: 01:20). */
+function temposDoAlmoco(almoco: number): number[] {
+  const tempos = Array.from({ length: Math.ceil(almoco / 15) - 1 }, (_, i) => (i + 1) * 15)
+  return [...tempos, almoco]
+}
 
 /**
  * Quem não almoçou (seguiu viagem) anota aqui quanto tempo e o motivo. Entra direto
  * no cálculo de extras; a gestão pode recusar.
  */
-function ExtraAlmocoAba() {
+function ExtraAlmocoAba({ almocoMin }: { almocoMin: number }) {
+  const almoco = almocoMin > 0 ? almocoMin : 80
+  const tempos = temposDoAlmoco(almoco)
   const perfil = usePerfil()
   const anotar = useAnotarExtraAlmoco()
   const hoje = hojeISO()
   const minhas = useExtrasAlmoco(perfil.id, somarDias(hoje, -60), hoje)
   const [data, setData] = useState(hoje)
-  const [minutos, setMinutos] = useState(ALMOCO_PADRAO)
+  const [minutos, setMinutos] = useState(almoco)
   const [motivo, setMotivo] = useState('')
   const [enviado, setEnviado] = useState(false)
 
@@ -200,7 +210,8 @@ function ExtraAlmocoAba() {
         </p>
         <p className="text-sm text-texto-suave">
           Não precisa bater o ponto do almoço: o sistema já considera que você almoçou. Se não
-          almoçou para seguir o serviço ou a viagem, anote aqui o tempo e o motivo.
+          almoçou para seguir o serviço ou a viagem, anote aqui o tempo e o motivo. Se bateu o
+          almoço, não anote: a extra já sai das batidas.
         </p>
         {enviado ? (
           <>
@@ -238,10 +249,10 @@ function ExtraAlmocoAba() {
             </Campo>
             <Campo rotulo="Tempo de almoço que você trabalhou" obrigatorio>
               <Select value={minutos} onChange={(e) => setMinutos(Number(e.target.value))}>
-                {TEMPOS.map((t) => (
+                {tempos.map((t) => (
                   <option key={t} value={t}>
                     {hhmm(t)}
-                    {t === ALMOCO_PADRAO ? ' (o almoço todo)' : ''}
+                    {t === almoco ? ' (o almoço todo)' : ''}
                   </option>
                 ))}
               </Select>

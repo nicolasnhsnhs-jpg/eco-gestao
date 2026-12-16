@@ -572,6 +572,7 @@ function DetalheFuncionario({
                 {d.extraAlmoco > 0 && (
                   <Etiqueta cor="verde">Extra do almoço +{hhmm(d.extraAlmoco)}</Etiqueta>
                 )}
+                {d.conflitoAlmoco && <Etiqueta cor="perigo">Conflito no almoço</Etiqueta>}
                 {d.conferido && <Etiqueta cor="verde">Conferido</Etiqueta>}
                 <span className="ml-auto text-xs text-texto-suave tabular-nums">
                   {hhmm(d.trabalhado)}
@@ -586,6 +587,7 @@ function DetalheFuncionario({
                   Não almoçou: {d.anotacaoAlmoco.motivo}
                 </p>
               )}
+              {d.conflitoAlmoco && <p className="text-sm text-perigo">{d.conflitoAlmoco}</p>}
               <div className="flex flex-wrap gap-2">
                 {d.precisaConferir && (
                   <Button
@@ -851,16 +853,68 @@ function ExtrasAlmocoAba() {
   const hoje = hojeISO()
   const [mes, setMes] = useState(mesDe(hoje))
   const dias = diasDoMes(mes)
-  const extras = useExtrasAlmoco(null, dias[0], dias[dias.length - 1])
+  const inicio = dias[0]
+  const fim = dias[dias.length - 1]
+  const extras = useExtrasAlmoco(null, inicio, fim)
   const pessoas = usePessoasAtivas()
+  const funcionarios = useFuncionariosPonto()
+  const batidas = useBatidas(null, inicio, fim)
+  const ajustes = useAjustes(null, inicio, fim)
+  const feriados = useFeriados(inicio, fim)
+  const escalas = useEscalasPonto(null, inicio, fim)
   const decidir = useDecidirExtraAlmoco()
   const [recusar, setRecusar] = useState<string | null>(null)
   const [resposta, setResposta] = useState('')
   const nomes = new Map((pessoas.data ?? []).map((p) => [p.id, p.nome]))
 
+  // Confere cada anotação com as batidas do dia: quanto conta e se há conflito
+  // (ex.: bateu o almoço e anotou também).
+  const prontos = !!(
+    funcionarios.data &&
+    batidas.data &&
+    ajustes.data &&
+    feriados.data &&
+    escalas.data &&
+    extras.data
+  )
+  const doDia = useMemo(() => {
+    const m = new Map<string, { conta: number; conflito: string | null }>()
+    if (!prontos) return m
+    for (const f of funcionarios.data!) {
+      const minhas = extras.data!.filter((e) => e.perfil_id === f.perfil_id)
+      if (minhas.length === 0) continue
+      const ds = montarDias(
+        [...new Set(minhas.map((e) => e.data))],
+        batidas.data!.filter((b) => b.perfil_id === f.perfil_id),
+        ajustes.data!.filter((a) => a.perfil_id === f.perfil_id),
+        f,
+        feriados.data!,
+        new Map(),
+        minhas,
+        escalas.data!.get(f.perfil_id),
+      )
+      for (const d of ds) {
+        m.set(`${f.perfil_id}|${d.data}`, { conta: d.extraAlmoco, conflito: d.conflitoAlmoco })
+      }
+    }
+    return m
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    prontos,
+    funcionarios.data,
+    batidas.data,
+    ajustes.data,
+    feriados.data,
+    escalas.data,
+    extras.data,
+  ])
+
   const valendo = (extras.data ?? []).filter((e) => e.status === 'lancada')
   const porPessoa = new Map<string, number>()
-  for (const e of valendo) porPessoa.set(e.perfil_id, (porPessoa.get(e.perfil_id) ?? 0) + e.minutos)
+  for (const e of valendo) {
+    const conta = doDia.get(`${e.perfil_id}|${e.data}`)?.conta ?? e.minutos
+    porPessoa.set(e.perfil_id, (porPessoa.get(e.perfil_id) ?? 0) + conta)
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -875,7 +929,7 @@ function ExtrasAlmocoAba() {
         />
         <p className="text-sm text-texto-suave">
           Quem não almoçou anota o tempo e o motivo no próprio ponto. Já entra nas extras do mês;
-          recuse se não valer.
+          recuse se não valer. Se a pessoa bateu o almoço no dia, vale só o das batidas (conflito).
         </p>
       </div>
       {extras.isPending && <Carregando />}
@@ -889,7 +943,7 @@ function ExtrasAlmocoAba() {
 
       {porPessoa.size > 0 && (
         <Card className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
-          <b className="w-full">Total do mês (valendo)</b>
+          <b className="w-full">Total do mês (o que conta)</b>
           {[...porPessoa.entries()]
             .sort((a, b) => (nomes.get(a[0]) ?? '').localeCompare(nomes.get(b[0]) ?? ''))
             .map(([id, min]) => (
@@ -900,51 +954,60 @@ function ExtrasAlmocoAba() {
         </Card>
       )}
 
-      {extras.data?.map((e) => (
-        <Card
-          key={e.id}
-          className={cn('flex flex-col gap-2', e.status === 'recusada' && 'opacity-70')}
-        >
-          <div className="flex flex-wrap items-center gap-2">
-            <UtensilsCrossed className="size-4 text-verde-escuro" aria-hidden />
-            <p className="font-semibold">{nomes.get(e.perfil_id) ?? '—'}</p>
-            <span className="text-sm text-texto-suave">
-              {formatarData(e.data)} · {SEMANA[diaDaSemana(e.data)]}
-            </span>
-            <span className="font-semibold tabular-nums">+{hhmm(e.minutos)}</span>
-            {e.status === 'recusada' && <Etiqueta cor="perigo">Recusada</Etiqueta>}
-          </div>
-          <p className="text-sm">{e.motivo}</p>
-          {e.status === 'recusada' && e.resposta && (
-            <p className="text-sm text-perigo">Motivo da recusa: {e.resposta}</p>
-          )}
-          <p className="text-xs text-texto-suave">Anotada em {formatarDataHora(e.criado_em)}</p>
-          <div className="flex gap-2">
-            {e.status === 'lancada' ? (
-              <Button
-                variante="secundario"
-                className="min-h-9 text-sm"
-                disabled={decidir.isPending}
-                onClick={() => {
-                  setResposta('')
-                  setRecusar(e.id)
-                }}
-              >
-                <X className="size-4" aria-hidden /> Recusar
-              </Button>
-            ) : (
-              <Button
-                variante="fantasma"
-                className="min-h-9 text-sm"
-                disabled={decidir.isPending}
-                onClick={() => decidir.mutate({ id: e.id, status: 'lancada' })}
-              >
-                <Undo2 className="size-4" aria-hidden /> Voltar a valer
-              </Button>
+      {extras.data?.map((e) => {
+        const conf = e.status === 'lancada' ? doDia.get(`${e.perfil_id}|${e.data}`) : undefined
+        return (
+          <Card
+            key={e.id}
+            className={cn(
+              'flex flex-col gap-2',
+              e.status === 'recusada' && 'opacity-70',
+              conf?.conflito && 'ring-1 ring-perigo',
             )}
-          </div>
-        </Card>
-      ))}
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <UtensilsCrossed className="size-4 text-verde-escuro" aria-hidden />
+              <p className="font-semibold">{nomes.get(e.perfil_id) ?? '—'}</p>
+              <span className="text-sm text-texto-suave">
+                {formatarData(e.data)} · {SEMANA[diaDaSemana(e.data)]}
+              </span>
+              <span className="font-semibold tabular-nums">+{hhmm(e.minutos)}</span>
+              {e.status === 'recusada' && <Etiqueta cor="perigo">Recusada</Etiqueta>}
+              {conf?.conflito && <Etiqueta cor="perigo">Conflito</Etiqueta>}
+            </div>
+            <p className="text-sm">{e.motivo}</p>
+            {conf?.conflito && <p className="text-sm font-semibold text-perigo">{conf.conflito}</p>}
+            {e.status === 'recusada' && e.resposta && (
+              <p className="text-sm text-perigo">Motivo da recusa: {e.resposta}</p>
+            )}
+            <p className="text-xs text-texto-suave">Anotada em {formatarDataHora(e.criado_em)}</p>
+            <div className="flex gap-2">
+              {e.status === 'lancada' ? (
+                <Button
+                  variante="secundario"
+                  className="min-h-9 text-sm"
+                  disabled={decidir.isPending}
+                  onClick={() => {
+                    setResposta('')
+                    setRecusar(e.id)
+                  }}
+                >
+                  <X className="size-4" aria-hidden /> Recusar
+                </Button>
+              ) : (
+                <Button
+                  variante="fantasma"
+                  className="min-h-9 text-sm"
+                  disabled={decidir.isPending}
+                  onClick={() => decidir.mutate({ id: e.id, status: 'lancada' })}
+                >
+                  <Undo2 className="size-4" aria-hidden /> Voltar a valer
+                </Button>
+              )}
+            </div>
+          </Card>
+        )
+      })}
 
       <Modal
         aberto={!!recusar}

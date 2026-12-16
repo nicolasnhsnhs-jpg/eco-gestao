@@ -109,8 +109,12 @@ export type ResultadoDia = {
   foraDoHorario: number
   /** Minutos de almoço descontados sem batida (só entrada e saída no dia). */
   almocoPresumido: number
-  /** Minutos anotados pela pessoa como extra do almoço (não almoçou). */
+  /** Extra do almoço que conta: a anotação, até o almoço descontado sem batida. */
   extraAlmoco: number
+  /** Minutos que a pessoa anotou (pode ser mais do que conta). */
+  extraAlmocoAnotado: number
+  /** Anotação que não bate com as batidas do dia (ex.: bateu o almoço e anotou). */
+  conflitoAlmoco: string | null
   /** Escala da agenda no dia (null = horário do cadastro). */
   escala: EscalaDia | null
 }
@@ -226,7 +230,7 @@ export function calcularDia(
   cadastro: CadastroPonto,
   feriado: boolean,
   /** Extra do almoço anotada pela pessoa (minutos). */
-  extraAlmoco = 0,
+  anotadoAlmoco = 0,
   /** Escala da agenda: muda a entrada e a saída esperadas (não muda a jornada). */
   escala: EscalaDia | null = null,
 ): ResultadoDia {
@@ -253,6 +257,17 @@ export function calcularDia(
     const fim = Math.min(validas[1].minutos, minutosDe(cadastro.volta_intervalo))
     almocoPresumido = Math.max(0, fim - ini)
     trabalhado -= almocoPresumido
+  }
+  // A anotação "não almocei" só devolve o almoço descontado sem batida. Almoço batido
+  // (ex.: voltou 12:45) já dá a extra pelas batidas: anotar também seria contar duas vezes.
+  const extraAlmoco = batido ? 0 : Math.min(anotadoAlmoco, almocoPresumido)
+  let conflitoAlmoco: string | null = null
+  if (anotadoAlmoco > 0 && batido) {
+    conflitoAlmoco = `Bateu o almoço (${hhmm(validas[1].minutos)}–${hhmm(validas[2].minutos)}) e anotou +${hhmm(anotadoAlmoco)}: vale só o das batidas`
+  } else if (anotadoAlmoco > extraAlmoco && validas.length >= 2 && !incompleto) {
+    conflitoAlmoco = `Anotou +${hhmm(anotadoAlmoco)}, mas o almoço descontado foi ${hhmm(almocoPresumido)}: conta ${hhmm(extraAlmoco)}`
+  } else if (anotadoAlmoco > 0 && validas.length === 0) {
+    conflitoAlmoco = `Anotou +${hhmm(anotadoAlmoco)} num dia sem batidas: não conta`
   }
   trabalhado += extraAlmoco
 
@@ -303,6 +318,8 @@ export function calcularDia(
     foraDoHorario: previsto > 0 || escala ? foraDoHorario(cadastro, validas) : 0,
     almocoPresumido,
     extraAlmoco,
+    extraAlmocoAnotado: anotadoAlmoco,
+    conflitoAlmoco,
     escala,
   }
 }
@@ -493,7 +510,12 @@ export function montarDias(
     const conferido =
       !!conferidoEm && (!ultima || new Date(conferidoEm).getTime() >= new Date(ultima).getTime())
     const alerta =
-      r.foraDoHorario > 0 || rostoDuvidoso || r.incompleto || r.acimaDoLimite || r.intervaloCurto
+      r.foraDoHorario > 0 ||
+      rostoDuvidoso ||
+      r.incompleto ||
+      r.acimaDoLimite ||
+      r.intervaloCurto ||
+      !!r.conflitoAlmoco
     return {
       ...r,
       anotacaoAlmoco: anotacao,

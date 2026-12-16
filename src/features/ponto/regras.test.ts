@@ -121,6 +121,24 @@ describe('ponto', () => {
     expect(totalizar([d]).extraAlmoco).toBe(60)
   })
 
+  it('extra do almoço em conflito com o almoço batido', () => {
+    // Bateu 12:00–12:45 (extra pelas batidas) e anotou 1 h também: vale só o das batidas.
+    const d = calcularDia('2026-12-01', b(['08:00', '12:00', '12:45', '17:48']), cad, false, 60)
+    expect(d.extraAlmoco).toBe(0)
+    expect(d.extra50).toBe(15)
+    expect(d.conflitoAlmoco).toMatch(/Bateu o almoço \(12:00–12:45\)/)
+    // Anotou mais do que o almoço descontado: conta só até ele.
+    const e = calcularDia('2026-12-01', b(['08:00', '17:48']), cad, false, 120)
+    expect(e.extraAlmoco).toBe(60)
+    expect(e.conflitoAlmoco).toMatch(/conta 01:00/)
+    // Anotação normal: sem conflito.
+    expect(
+      calcularDia('2026-12-01', b(['08:00', '17:48']), cad, false, 60).conflitoAlmoco,
+    ).toBeNull()
+    // Dia sem batidas.
+    expect(calcularDia('2026-12-01', [], cad, false, 60).conflitoAlmoco).toMatch(/sem batidas/)
+  })
+
   it('aviso não cobra o almoço', () => {
     // Depois da entrada, nada ao meio-dia; aviso só perto da saída.
     expect(avisoDeBatida(cad, '2026-12-01', minutosDe('11:58'), 1)).toBeNull()
