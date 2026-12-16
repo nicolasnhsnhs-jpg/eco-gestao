@@ -3,7 +3,7 @@ import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from 'pdf
 import { formatarData } from '@/lib/datas'
 import { UNIDADE } from '@/lib/unidade'
 
-import { hhmm, totalizar, type DiaPonto } from './regras'
+import { hhmm, horaDaBatida, totalizar, type DiaPonto } from './regras'
 
 /*
  * Espelho de ponto do mês (para o funcionário conferir e assinar). Os horários
@@ -103,10 +103,10 @@ export async function gerarEspelho(d: DadosEspelho): Promise<Blob> {
     const marcas = dia.batidas
       .map((b) =>
         b.desconsiderada
-          ? `[${hhmm(b.minutos)}]`
+          ? `[${horaDaBatida(b.minutos)}]`
           : b.original
-            ? hhmm(b.minutos)
-            : `${hhmm(b.minutos)}*`,
+            ? horaDaBatida(b.minutos)
+            : `${horaDaBatida(b.minutos)}*`,
       )
       .join('  ')
       .concat(dia.almocoPresumido > 0 ? '  (almoço sem batida)' : '')

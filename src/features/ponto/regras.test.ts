@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import {
   avisoDeBatida,
+  diaDoPontoAgora,
+  horaDaBatida,
   orientacaoDoRosto,
   calcularDia,
   hhmm,
@@ -127,6 +129,44 @@ describe('ponto', () => {
     expect(avisoDeBatida(cad, '2026-12-01', minutosDe('12:58'), 2)?.nome).toBe('Volta do almoço')
     expect(proximaBatida(1, minutosDe('12:00'), '13:00')).toBe('Saída para o almoço')
     expect(proximaBatida(1, minutosDe('15:00'), '13:00')).toBe('Saída')
+  })
+
+  it('escala da agenda muda a entrada e a saída esperadas', () => {
+    const esc = { inicio: minutosDe('06:00'), fim: minutosDe('15:48') }
+    // Entrou às 06:00 e saiu 15:48 seguindo a escala: sem fora do horário nem atraso.
+    const d = calcularDia('2026-12-01', b(['06:00', '15:48']), cad, false, 0, esc)
+    expect(d.foraDoHorario).toBe(0)
+    expect(d.atraso).toBe(0)
+    expect(d.trabalhado).toBe(528)
+    expect(d.escala).toEqual(esc)
+    // Sem a escala, 06:00 estaria fora do horário.
+    expect(calcularDia('2026-12-01', b(['06:00', '15:48']), cad, false).foraDoHorario).toBe(2)
+    // Aviso às 05:55 com a escala das 06:00.
+    expect(avisoDeBatida(cad, '2026-12-01', minutosDe('05:56'), 0, false, esc)?.hora).toBe('06:00')
+    // Sábado com escala também avisa.
+    expect(avisoDeBatida(cad, '2026-12-05', minutosDe('05:56'), 0, false, esc)?.nome).toBe(
+      'Entrada',
+    )
+  })
+
+  it('escala da tarde não desconta almoço; turno da noite passa da meia-noite', () => {
+    const tarde = calcularDia('2026-12-01', b(['13:00', '22:00']), cad, false, 0, {
+      inicio: 780,
+      fim: 1320,
+    })
+    expect(tarde.almocoPresumido).toBe(0)
+    const noite = { inicio: minutosDe('22:00'), fim: minutosDe('06:00') + 1440 }
+    const n = calcularDia('2026-12-01', b(['22:00', '30:00']), cad, false, 0, noite)
+    expect(n.trabalhado).toBe(480)
+    expect(n.foraDoHorario).toBe(0)
+    expect(horaDaBatida(1810)).toBe('06:10 (+1)')
+    // 02:00 com a batida da noite em aberto: conta no dia de ontem.
+    expect(diaDoPontoAgora(120, 1, null, noite)).toEqual({
+      ontem: true,
+      agoraMin: 1560,
+      escala: noite,
+    })
+    expect(diaDoPontoAgora(120, 2, null, noite).ontem).toBe(false)
   })
 
   it('formatos', () => {

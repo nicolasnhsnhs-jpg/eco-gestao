@@ -2,14 +2,14 @@ import { Fingerprint } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 
-import { hojeISO } from '@/lib/datas'
+import { hojeISO, somarDias } from '@/lib/datas'
 
-import { useFeriados, useMeuPonto, usePontoAtivo, useQuantasHoje } from './api'
-import { avisoDeBatida, minutosLocais } from './regras'
+import { useEscalasPonto, useFeriados, useMeuPonto, usePontoAtivo, useQuantasHoje } from './api'
+import { avisoDeBatida, diaDoPontoAgora, minutosLocais } from './regras'
 
 /**
  * Faixa no alto do app: "Hora de bater o ponto". Aparece 5 minutos antes da entrada
- * e da saída do dia e fica até a pessoa bater. O almoço não é cobrado (só a volta,
+ * e da saída do dia (as da escala da agenda, quando o técnico está nela) e fica até a pessoa bater. O almoço não é cobrado (só a volta,
  * para quem bateu a saída para o almoço).
  */
 export function TarjaPonto() {
@@ -19,7 +19,9 @@ export function TarjaPonto() {
   const cadastrado = ativo && !!eu.data?.cadastro?.ativo && !eu.data.aparelho
   const quantas = useQuantasHoje(cadastrado ? null : '')
   const hoje = hojeISO()
-  const feriados = useFeriados(hoje, hoje)
+  const ontem = somarDias(hoje, -1)
+  const feriados = useFeriados(ontem, hoje)
+  const escalas = useEscalasPonto(eu.data?.cadastro?.perfil_id ?? null, ontem, hoje, cadastrado)
   const [agora, setAgora] = useState(() => minutosLocais(new Date()))
 
   useEffect(() => {
@@ -33,18 +35,29 @@ export function TarjaPonto() {
       if (document.visibilityState !== 'visible') return
       setAgora(minutosLocais(new Date()))
       void quantas.refetch()
+      void escalas.refetch()
     }
     document.addEventListener('visibilitychange', aoVoltar)
     return () => document.removeEventListener('visibilitychange', aoVoltar)
-  }, [quantas])
+  }, [quantas, escalas])
 
-  if (!cadastrado || quantas.data == null || pathname.startsWith('/ponto')) return null
-  const aviso = avisoDeBatida(
-    eu.data!.cadastro!,
-    hoje,
+  if (!cadastrado || quantas.data == null || escalas.isPending || pathname.startsWith('/ponto'))
+    return null
+  const minhas = escalas.data?.get(eu.data!.cadastro!.perfil_id)
+  const dia = diaDoPontoAgora(
     agora,
     quantas.data,
-    feriados.data?.has(hoje),
+    minhas?.get(hoje) ?? null,
+    minhas?.get(ontem) ?? null,
+  )
+  const data = dia.ontem ? ontem : hoje
+  const aviso = avisoDeBatida(
+    eu.data!.cadastro!,
+    data,
+    dia.agoraMin,
+    quantas.data,
+    feriados.data?.has(data),
+    dia.escala,
   )
   if (!aviso) return null
 

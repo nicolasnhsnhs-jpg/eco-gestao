@@ -33,6 +33,7 @@ import {
   useDecidirAjuste,
   useDecidirExtraAlmoco,
   useDefinirPontoAtivo,
+  useEscalasPonto,
   useExtrasAlmoco,
   useFeriados,
   useFuncionariosPonto,
@@ -47,6 +48,8 @@ import { gerarEspelho } from './espelho'
 import {
   diasDoMes,
   hhmm,
+  horaDaBatida,
+  horarioDoDia,
   JANELA_MIN,
   minutosLocais,
   montarDias,
@@ -211,8 +214,18 @@ function MesAba({ unicoDia = false }: { unicoDia?: boolean }) {
   const feriados = useFeriados(inicio, fim)
   const conferencias = useConferencias(inicio, fim)
   const extras = useExtrasAlmoco(null, inicio, fim)
+  const escalas = useEscalasPonto(null, inicio, fim)
 
-  const consultas = [funcionarios, pessoas, batidas, ajustes, feriados, conferencias, extras]
+  const consultas = [
+    funcionarios,
+    pessoas,
+    batidas,
+    ajustes,
+    feriados,
+    conferencias,
+    extras,
+    escalas,
+  ]
   const carregando = consultas.some((q) => q.isPending)
   const erro = consultas.find((q) => q.isError)?.error
 
@@ -235,6 +248,7 @@ function MesAba({ unicoDia = false }: { unicoDia?: boolean }) {
           feriados.data!,
           conf,
           extras.data!.filter((e) => e.perfil_id === f.perfil_id),
+          escalas.data!.get(f.perfil_id),
         )
         return { f, nome: nomes.get(f.perfil_id) ?? '—', dias: ds, total: totalizar(ds) }
       })
@@ -250,6 +264,7 @@ function MesAba({ unicoDia = false }: { unicoDia?: boolean }) {
     feriados.data,
     conferencias.data,
     extras.data,
+    escalas.data,
     inicio,
     fim,
   ])
@@ -416,8 +431,8 @@ function BatidasDoDia({
       {dia.batidas.map((b) => {
         const posicao = b.desconsiderada ? -1 : posicoes[pos++]
         const d =
-          posicao >= 0 && dia.previsto > 0 && conferePosicao(posicao)
-            ? desvio(cadastro, posicao, b.minutos)
+          posicao >= 0 && (dia.previsto > 0 || dia.escala) && conferePosicao(posicao)
+            ? desvio(horarioDoDia(cadastro, dia.escala), posicao, b.minutos)
             : null
         const fora = d !== null && Math.abs(d) > JANELA_MIN
         const m = porId.get(b.id)
@@ -439,12 +454,17 @@ function BatidasDoDia({
               !b.original && 'border-dashed',
             )}
           >
-            {hhmm(b.minutos)}
+            {horaDaBatida(b.minutos)}
             {!b.original && '*'}
             {rostoRuim && ' ⚠'}
           </button>
         )
       })}
+      {dia.escala && (
+        <span className="text-xs text-texto-suave">
+          escala {hhmm(dia.escala.inicio)}–{horaDaBatida(dia.escala.fim)}
+        </span>
+      )}
       {dia.almocoPresumido > 0 && (
         <span className="text-xs text-texto-suave">
           almoço {cadastro.saida_intervalo.slice(0, 5)}–{cadastro.volta_intervalo.slice(0, 5)} sem

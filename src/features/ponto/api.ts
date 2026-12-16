@@ -8,6 +8,7 @@ import { supabase } from '@/lib/supabase'
 
 import { descritorDoRosto } from './rosto'
 import type { Foto } from './Camera'
+import type { EscalaDia } from './regras'
 
 /*
  * Controle de ponto. A batida só entra pela função ponto_bater (o banco confere o lugar
@@ -700,5 +701,39 @@ export function useDecidirExtraAlmoco() {
       }
     },
     onSettled: () => qc.invalidateQueries({ queryKey: CHAVE }),
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Escala da agenda do dia (o horário de cada técnico vem dela quando existe)
+// ---------------------------------------------------------------------------
+/** perfil → (data → escala). Sem perfil = de todos (gestão). */
+export type EscalasPonto = Map<string, Map<string, EscalaDia>>
+
+export function useEscalasPonto(
+  perfilId: string | null,
+  inicio: string,
+  fim: string,
+  ativo = true,
+) {
+  return useQuery({
+    queryKey: [...CHAVE, 'escalas', perfilId ?? 'todos', inicio, fim],
+    enabled: ativo,
+    staleTime: 5 * 60_000,
+    queryFn: async (): Promise<EscalasPonto> => {
+      const { data, error } = await supabase.rpc('ponto_escalas', {
+        p_inicio: inicio,
+        p_fim: fim,
+        p_perfil: perfilId ?? undefined,
+      })
+      if (error) throw error
+      const mapa: EscalasPonto = new Map()
+      for (const e of data ?? []) {
+        if (e.inicio_min == null || e.fim_min == null) continue
+        if (!mapa.has(e.perfil_id)) mapa.set(e.perfil_id, new Map())
+        mapa.get(e.perfil_id)!.set(e.data, { inicio: e.inicio_min, fim: e.fim_min })
+      }
+      return mapa
+    },
   })
 }

@@ -29,6 +29,7 @@ import {
   useBater,
   useAnotarExtraAlmoco,
   useCadastrarRosto,
+  useEscalasPonto,
   useExtrasAlmoco,
   useMeuPonto,
   usePedirAjuste,
@@ -40,7 +41,7 @@ import {
 } from './api'
 import { CadastroNoAparelho } from './CadastroNoAparelho'
 import { Camera, type CameraRef, type Foto } from './Camera'
-import { hhmm, minutosLocais, proximaBatida } from './regras'
+import { diaDoPontoAgora, hhmm, minutosLocais, proximaBatida } from './regras'
 import { carregarRosto, descritorDoRosto, LIMITE_ROSTO } from './rosto'
 
 const hora = (momento: string) =>
@@ -294,6 +295,9 @@ function BaterMeuPonto({
   const perfil = usePerfil()
   const camera = useRef<CameraRef>(null)
   const quantas = useQuantasHoje(null)
+  const hoje = hojeISO()
+  const ontem = somarDias(hoje, -1)
+  const escalas = useEscalasPonto(perfil.id, ontem, hoje)
   const bater = useBater()
   const [feita, setFeita] = useState<{ m: Marcacao; tipo: string } | null>(null)
   const [esqueci, setEsqueci] = useState(false)
@@ -301,6 +305,19 @@ function BaterMeuPonto({
   const [conferindo, setConferindo] = useState(false)
 
   /** Antes de bater: se já bateu há pouco, pergunta (eles não veem os horários). */
+  /** Nome da próxima batida, pelo horário de agora no dia do ponto (turno da noite incluso). */
+  function tipoAgora() {
+    const minhas = escalas.data?.get(perfil.id)
+    const q = quantas.data ?? 0
+    const dia = diaDoPontoAgora(
+      minutosLocais(new Date()),
+      q,
+      minhas?.get(hoje) ?? null,
+      minhas?.get(ontem) ?? null,
+    )
+    return proximaBatida(q, dia.agoraMin, voltaIntervalo)
+  }
+
   async function aoTocar() {
     setConferindo(true)
     try {
@@ -318,7 +335,7 @@ function BaterMeuPonto({
     setRecente(null)
     const foto = await camera.current?.tirar()
     if (!foto) return
-    const tipo = proximaBatida(quantas.data ?? 0, minutosLocais(new Date()), voltaIntervalo)
+    const tipo = tipoAgora()
     bater.mutate(
       { foto, perfilId: perfil.id, paraOutro: false },
       { onSuccess: (m) => setFeita({ m, tipo }), onSettled: () => URL.revokeObjectURL(foto.url) },
@@ -351,9 +368,7 @@ function BaterMeuPonto({
         onClick={aoTocar}
       >
         <Fingerprint className="size-6" aria-hidden />
-        {bater.isPending
-          ? 'Registrando…'
-          : `Bater ponto · ${proximaBatida(quantas.data ?? 0, minutosLocais(new Date()), voltaIntervalo)}`}
+        {bater.isPending ? 'Registrando…' : `Bater ponto · ${tipoAgora()}`}
       </Button>
       <p className="flex items-center justify-center gap-1 text-center text-xs text-texto-suave">
         <MapPin className="size-3.5" aria-hidden /> O ponto usa a sua localização e só vale dentro

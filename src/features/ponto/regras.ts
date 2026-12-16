@@ -31,6 +31,48 @@ export function jornadaDoDia(jornada: unknown, semana: number): number {
   return Number(j[String(semana)] ?? 0) || 0
 }
 
+/**
+ * Escala do técnico no dia, vinda da agenda (minutos desde a meia-noite do dia; o
+ * fim passa de 1440 quando a escala vira a noite).
+ */
+export type EscalaDia = { inicio: number; fim: number }
+
+/**
+ * O horário que vale no dia: com escala na agenda, a entrada e a saída são as da
+ * escala (ex.: 06:00); sem escala, as do cadastro. O almoço é sempre o do cadastro.
+ */
+export function horarioDoDia(c: CadastroPonto, escala?: EscalaDia | null): CadastroPonto {
+  if (!escala) return c
+  return { ...c, entrada: hhmm(escala.inicio), saida: hhmm(escala.fim) }
+}
+
+/**
+ * Em que dia do ponto a pessoa está agora: o de hoje, ou o de ontem quando a escala
+ * de ontem virou a noite e ela ainda está com a batida em aberto (mesma regra do
+ * banco). agoraMin fica contado da meia-noite desse dia (passa de 1440).
+ */
+export function diaDoPontoAgora(
+  agoraMin: number,
+  quantas: number,
+  escalaHoje: EscalaDia | null,
+  escalaOntem: EscalaDia | null,
+): { ontem: boolean; agoraMin: number; escala: EscalaDia | null } {
+  if (
+    escalaOntem &&
+    escalaOntem.fim > 1440 &&
+    quantas % 2 === 1 &&
+    agoraMin + 1440 <= escalaOntem.fim + 240
+  ) {
+    return { ontem: true, agoraMin: agoraMin + 1440, escala: escalaOntem }
+  }
+  return { ontem: false, agoraMin, escala: escalaHoje }
+}
+
+/** 1450 → "00:10 (+1)": batida depois da meia-noite, no turno da noite. */
+export function horaDaBatida(minutos: number): string {
+  return minutos >= 1440 ? `${hhmm(minutos - 1440)} (+1)` : hhmm(minutos)
+}
+
 export type BatidaDia = {
   /** Minutos desde a meia-noite. */
   minutos: number
@@ -62,6 +104,8 @@ export type ResultadoDia = {
   almocoPresumido: number
   /** Minutos anotados pela pessoa como extra do almoço (não almoçou). */
   extraAlmoco: number
+  /** Escala da agenda no dia (null = horário do cadastro). */
+  escala: EscalaDia | null
 }
 
 /** Janela para bater: 5 minutos antes ou depois de cada horário. */
@@ -102,9 +146,11 @@ export function avisoDeBatida(
   agoraMin: number,
   quantasHoje: number,
   feriado = false,
+  /** Escala da agenda no dia: o aviso sai no horário dela, mesmo em sábado/domingo. */
+  escala: EscalaDia | null = null,
 ): { nome: string; hora: string; atrasado: boolean } | null {
-  if (feriado || !jornadaDoDia(c.jornada, diaDaSemana(data))) return null
-  const previstos = horariosPrevistos(c)
+  if (!escala && (feriado || !jornadaDoDia(c.jornada, diaDaSemana(data)))) return null
+  const previstos = horariosPrevistos(horarioDoDia(c, escala))
   if (quantasHoje >= previstos.length) return null
   // Almoço não é cobrado: depois da entrada, o próximo aviso é o da saída do dia.
   // Só quem já bateu a saída para o almoço recebe o aviso da volta.
@@ -112,7 +158,7 @@ export function avisoDeBatida(
   if (agoraMin < alvo - JANELA_MIN) return null
   return {
     nome: proximaBatida(quantasHoje, agoraMin, c.volta_intervalo),
-    hora: hhmm(alvo),
+    hora: hhmm(alvo % 1440),
     atrasado: agoraMin > alvo + JANELA_MIN,
   }
 }
@@ -135,6 +181,18 @@ export function diaDaSemana(iso: string): number {
   return new Date(`${iso.slice(0, 10)}T12:00:00Z`).getUTCDay()
 }
 
+/** Data local (Brasília) de um momento: "2026-12-01". */
+export function dataLocal(momento: string | Date): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(
+    new Date(momento),
+  )
+}
+
+/** Dias de `de` até `ate` ("2026-12-01" → "2026-12-02" = 1). */
+export function diasEntre(de: string, ate: string): number {
+  return Math.round((Date.parse(`${ate}T12:00:00Z`) - Date.parse(`${de}T12:00:00Z`)) / 86_400_000)
+}
+
 /** Hora local (Brasília) de um momento, em minutos desde a meia-noite. */
 export function minutosLocais(momento: string | Date): number {
   const partes = new Intl.DateTimeFormat('pt-BR', {
@@ -155,7 +213,10 @@ export function calcularDia(
   feriado: boolean,
   /** Extra do almoço anotada pela pessoa (minutos). */
   extraAlmoco = 0,
+  /** Escala da agenda: muda a entrada e a saída esperadas (não muda a jornada). */
+  escala: EscalaDia | null = null,
 ): ResultadoDia {
+  cadastro = horarioDoDia(cadastro, escala)
   const ordenadas = [...batidas].sort((a, b) => a.minutos - b.minutos)
   const validas = ordenadas.filter((b) => !b.desconsiderada)
   const semana = diaDaSemana(data)
@@ -167,9 +228,10 @@ export function calcularDia(
   }
   const incompleto = validas.length % 2 === 1
 
-  // Só entrada e saída: o almoço previsto conta como feito (a parte que cai no período).
+  // Só entrada e saída: o almoço previsto conta como feito (a parte que cai no
+  // período). Quem entrou depois do meio-dia (escala da tarde) já almoçou antes.
   let almocoPresumido = 0
-  if (validas.length === 2) {
+  if (validas.length === 2 && validas[0].minutos < minutosDe(cadastro.saida_intervalo)) {
     const ini = Math.max(validas[0].minutos, minutosDe(cadastro.saida_intervalo))
     const fim = Math.min(validas[1].minutos, minutosDe(cadastro.volta_intervalo))
     almocoPresumido = Math.max(0, fim - ini)
@@ -221,9 +283,10 @@ export function calcularDia(
     acimaDoLimite: extra50 + extra100 > cadastro.limite_extra_min,
     feriado,
     batidas: ordenadas,
-    foraDoHorario: previsto > 0 ? foraDoHorario(cadastro, validas) : 0,
+    foraDoHorario: previsto > 0 || escala ? foraDoHorario(cadastro, validas) : 0,
     almocoPresumido,
     extraAlmoco,
+    escala,
   }
 }
 
@@ -363,6 +426,8 @@ export function montarDias(
   /** Dia → quando foi conferido. Batida depois disso volta a pedir conferência. */
   conferidos: Map<string, string>,
   extrasAlmoco: ExtraAlmocoBase[] = [],
+  /** Escala da agenda de cada dia (data → escala). */
+  escalas: Map<string, EscalaDia> = new Map(),
 ): DiaPonto[] {
   const aprovados = ajustes.filter((a) => a.status === 'aprovado')
   const desconsideradas = new Set(
@@ -373,7 +438,8 @@ export function montarDias(
     const batidas: BatidaDia[] = [
       ...doDia.map((m) => ({
         id: m.id,
-        minutos: minutosLocais(m.momento),
+        // Turno da noite: batida depois da meia-noite conta no dia em que começou.
+        minutos: minutosLocais(m.momento) + 1440 * diasEntre(data, dataLocal(m.momento)),
         original: true,
         desconsiderada: desconsideradas.has(m.id),
       })),
@@ -387,7 +453,14 @@ export function montarDias(
         })),
     ]
     const anotacao = extrasAlmoco.find((e) => e.data === data && e.status === 'lancada') ?? null
-    const r = calcularDia(data, batidas, cadastro, feriados.has(data), anotacao?.minutos ?? 0)
+    const r = calcularDia(
+      data,
+      batidas,
+      cadastro,
+      feriados.has(data),
+      anotacao?.minutos ?? 0,
+      escalas.get(data) ?? null,
+    )
     const rostoDuvidoso = doDia.some((m) => m.face_confere === false)
     const conferidoEm = conferidos.get(data)
     const ultima = doDia.reduce((u, m) => (m.momento > u ? m.momento : u), '')

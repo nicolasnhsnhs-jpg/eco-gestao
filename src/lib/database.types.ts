@@ -9916,6 +9916,15 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      ponto_escalas: {
+        Args: { p_fim: string; p_inicio: string; p_perfil?: string }
+        Returns: {
+          data: string
+          fim_min: number
+          inicio_min: number
+          perfil_id: string
+        }[]
+      }
       ponto_identificar: {
         Args: { p_descritor: number[] }
         Returns: {
