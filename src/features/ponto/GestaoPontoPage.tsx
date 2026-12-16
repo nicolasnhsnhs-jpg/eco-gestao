@@ -462,7 +462,7 @@ function BatidasDoDia({
       })}
       {dia.escala && (
         <span className="text-xs text-texto-suave">
-          escala {hhmm(dia.escala.inicio)}–{horaDaBatida(dia.escala.fim)}
+          escala: entra {hhmm(dia.escala.inicio)}, sai {horaDaBatida(dia.escala.fim)}
         </span>
       )}
       {dia.almocoPresumido > 0 && (
