@@ -152,6 +152,10 @@ export type ResultadoDia = {
   semBatidaAlmoco: boolean
   /** Almoço batido mais longo que o previsto (min além da tolerância): atraso na volta. */
   atrasoAlmoco: number
+  /** Minutos batidos antes da entrada prevista (chegou cedo). */
+  antecipada: number
+  /** Antecipada aprovada pelo administrador: conta como trabalhada. Sem isso, não conta. */
+  antecipadaAprovada: boolean
   /** Escala da agenda no dia (null = horário do cadastro). */
   escala: EscalaDia | null
 }
@@ -273,6 +277,13 @@ export function minutosLocais(momento: string | Date): number {
 /** A partir deste dia, bater a saída e a volta do almoço é obrigatório. */
 export const ALMOCO_OBRIGATORIO_DESDE = '2026-12-18'
 
+/**
+ * A partir deste dia, bater antes da entrada prevista (escala ou cadastro) não conta:
+ * chegou cedo para o café (CLT art. 4º, § 2º). A batida fica como foi; o administrador
+ * aprova como extra se trabalhou de verdade.
+ */
+export const ANTECIPADA_NAO_CONTA_DESDE = '2026-12-18'
+
 export function calcularDia(
   data: string,
   batidas: BatidaDia[],
@@ -282,6 +293,8 @@ export function calcularDia(
   anotadoAlmoco = 0,
   /** Escala da agenda: muda a entrada e a saída esperadas (não muda a jornada). */
   escala: EscalaDia | null = null,
+  /** O administrador aprovou a chegada antecipada como extra. */
+  antecipadaAprovada = false,
 ): ResultadoDia {
   cadastro = horarioDoDia(cadastro, escala, data)
   const ordenadas = [...batidas].sort((a, b) => a.minutos - b.minutos)
@@ -294,6 +307,14 @@ export function calcularDia(
     trabalhado += validas[i + 1].minutos - validas[i].minutos
   }
   const incompleto = validas.length % 2 === 1
+
+  // Chegou antes da entrada prevista: o tempo até a entrada não conta (salvo aprovação).
+  let antecipada = 0
+  if (previsto > 0 && validas.length > 0 && data >= ANTECIPADA_NAO_CONTA_DESDE) {
+    const ate = validas.length >= 2 ? validas[1].minutos : minutosDe(cadastro.entrada)
+    antecipada = Math.max(0, Math.min(minutosDe(cadastro.entrada), ate) - validas[0].minutos)
+    if (!antecipadaAprovada) trabalhado -= validas.length >= 2 ? antecipada : 0
+  }
 
   // Bater o almoço é obrigatório. Sem as batidas, o almoço previsto é descontado assim
   // mesmo (a parte que cai no período) e o dia fica para conferir. Quem entrou depois do
@@ -374,18 +395,28 @@ export function calcularDia(
     acimaDoLimite: extra50 + extra100 > cadastro.limite_extra_min,
     feriado,
     batidas: ordenadas,
-    foraDoHorario: previsto > 0 || escala ? foraDoHorario(cadastro, validas) : 0,
+    foraDoHorario:
+      previsto > 0 || escala
+        ? foraDoHorario(cadastro, validas, antecipada > 0 && !antecipadaAprovada)
+        : 0,
     almocoPresumido,
     extraAlmoco,
     extraAlmocoAnotado: anotadoAlmoco,
     conflitoAlmoco,
     semBatidaAlmoco,
     atrasoAlmoco,
+    antecipada,
+    antecipadaAprovada: antecipada > 0 && antecipadaAprovada,
     escala,
   }
 }
 
-function foraDoHorario(cadastro: CadastroPonto, validas: BatidaDia[]): number {
+function foraDoHorario(
+  cadastro: CadastroPonto,
+  validas: BatidaDia[],
+  /** Entrada cedo que não conta: não precisa conferir. */
+  ignorarEntradaCedo = false,
+): number {
   const pos = posicoesDoDia(
     validas.map((b) => b.minutos),
     cadastro,
@@ -393,6 +424,7 @@ function foraDoHorario(cadastro: CadastroPonto, validas: BatidaDia[]): number {
   return validas.filter((b, i) => {
     if (!conferePosicao(pos[i])) return false
     const d = desvio(cadastro, pos[i], b.minutos)
+    if (ignorarEntradaCedo && pos[i] === 0 && d !== null && d < 0) return false
     return d !== null && Math.abs(d) > JANELA_MIN
   }).length
 }
@@ -571,6 +603,7 @@ export function montarDias(
       feriados.has(data),
       anotacao?.minutos ?? 0,
       escalas.get(data) ?? null,
+      aprovados.some((a) => a.tipo === 'antecipada' && a.data === data),
     )
     const rostoDuvidoso = doDia.some((m) => m.face_confere === false)
     const conferidoEm = conferidos.get(data)

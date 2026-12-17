@@ -111,6 +111,13 @@ export async function gerarEspelho(d: DadosEspelho): Promise<Blob> {
       .join('  ')
       .concat(dia.almocoPresumido > 0 ? '  (sem batida do almoço)' : '')
       .concat(dia.extraAlmoco > 0 ? `  +${hhmm(dia.extraAlmoco)} almoço**` : '')
+      .concat(
+        dia.antecipada > 0 && dia.previsto > 0 && dia.batidas.length > 1
+          ? dia.antecipadaAprovada
+            ? `  (antes do horário: extra aprovada)`
+            : `  (antes do horário: não computado)`
+          : '',
+      )
     txt(`${formatarData(dia.data).slice(0, 5)} ${sem}`, COLS[0].x + 2, y)
     txt(
       marcas || (dia.feriado ? 'Feriado' : dia.previsto ? 'Sem marcação' : ''),
@@ -155,6 +162,16 @@ export async function gerarEspelho(d: DadosEspelho): Promise<Blob> {
   y -= 10
   txt(
     'Sem batida do almoço: descontado o intervalo do horário acima (pré-assinalação, CLT art. 74, § 2º). Não gera marcação.',
+    M,
+    y,
+    7,
+    normal,
+    cinza,
+  )
+
+  y -= 10
+  txt(
+    'Antes do horário: a jornada conta da entrada prevista (chegada antecipada sem trabalho, CLT art. 4º, § 2º), salvo extra aprovada.',
     M,
     y,
     7,

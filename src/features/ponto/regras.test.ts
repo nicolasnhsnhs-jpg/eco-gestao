@@ -298,3 +298,27 @@ describe('saída prevista pela jornada do dia (42 h por semana)', () => {
     expect(textoHorario(c)).toBe('07:30–12:00 · 13:30–17:30 (sex até 17:00)')
   })
 })
+
+describe('chegada antes do horário (desde 18/12)', () => {
+  const dia = b(['07:30', '12:00', '13:00', '17:48'])
+  it('não conta como extra e não pede conferência', () => {
+    const d = calcularDia('2026-12-18', dia, cad, false)
+    expect(d.antecipada).toBe(30)
+    expect(d.trabalhado).toBe(528)
+    expect(d.extra50).toBe(0)
+    expect(d.foraDoHorario).toBe(0)
+  })
+  it('aprovada pelo administrador: vira extra', () => {
+    const d = calcularDia('2026-12-18', dia, cad, false, 0, null, true)
+    expect(d.antecipadaAprovada).toBe(true)
+    expect(d.extra50).toBe(30)
+  })
+  it('antes de 18/12 continua contando', () => {
+    expect(calcularDia('2026-12-17', dia, cad, false).extra50).toBe(30)
+  })
+  it('chegou 6 min antes e saiu 5 min antes: sem falta (tolerância)', () => {
+    const d = calcularDia('2026-12-18', b(['07:54', '12:00', '13:00', '17:43']), cad, false)
+    expect(d.trabalhado).toBe(523)
+    expect(d.falta).toBe(0)
+  })
+})

@@ -602,6 +602,13 @@ function DetalheFuncionario({
                     Atraso na volta do almoço +{hhmm(d.atrasoAlmoco)}
                   </Etiqueta>
                 )}
+                {d.antecipada > 0 && d.batidas.length > 1 && (
+                  <Etiqueta cor={d.antecipadaAprovada ? 'verde' : undefined}>
+                    {d.antecipadaAprovada
+                      ? `Antes do horário +${hhmm(d.antecipada)}: extra aprovada`
+                      : `Antes do horário ${hhmm(d.antecipada)}: não conta`}
+                  </Etiqueta>
+                )}
                 {d.conferido && <Etiqueta cor="verde">Conferido</Etiqueta>}
                 <span className="ml-auto text-xs text-texto-suave tabular-nums">
                   {hhmm(d.trabalhado)}
@@ -741,6 +748,8 @@ function AjustarDia({
   const [hora, setHora] = useState('')
   const [motivo, setMotivo] = useState('')
   const [desconsiderar, setDesconsiderar] = useState<string | null>(null)
+  const [antecipada, setAntecipada] = useState(false)
+  const podeAprovarAntecipada = dia.antecipada > 0 && !dia.antecipadaAprovada
   const jaDesconsideradas = new Set(dia.batidas.filter((b) => b.desconsiderada).map((b) => b.id))
 
   return (
@@ -750,23 +759,31 @@ function AjustarDia({
         onSubmit={(e) => {
           e.preventDefault()
           ajustar.mutate(
-            desconsiderar
+            antecipada
               ? {
                   perfil_id: perfilId,
                   data: dia.data,
-                  tipo: 'desconsiderar',
-                  marcacao_id: desconsiderar,
+                  tipo: 'antecipada',
                   motivo,
                   status: 'aprovado',
                 }
-              : {
-                  perfil_id: perfilId,
-                  data: dia.data,
-                  tipo: 'incluir',
-                  hora,
-                  motivo,
-                  status: 'aprovado',
-                },
+              : desconsiderar
+                ? {
+                    perfil_id: perfilId,
+                    data: dia.data,
+                    tipo: 'desconsiderar',
+                    marcacao_id: desconsiderar,
+                    motivo,
+                    status: 'aprovado',
+                  }
+                : {
+                    perfil_id: perfilId,
+                    data: dia.data,
+                    tipo: 'incluir',
+                    hora,
+                    motivo,
+                    status: 'aprovado',
+                  },
             { onSuccess: aoFechar },
           )
         }}
@@ -781,8 +798,11 @@ function AjustarDia({
             <input
               type="radio"
               className="accent-verde"
-              checked={!desconsiderar}
-              onChange={() => setDesconsiderar(null)}
+              checked={!desconsiderar && !antecipada}
+              onChange={() => {
+                setDesconsiderar(null)
+                setAntecipada(false)
+              }}
             />
             Incluir uma batida que faltou
           </label>
@@ -794,13 +814,30 @@ function AjustarDia({
                   type="radio"
                   className="accent-verde"
                   checked={desconsiderar === m.id}
-                  onChange={() => setDesconsiderar(m.id)}
+                  onChange={() => {
+                    setDesconsiderar(m.id)
+                    setAntecipada(false)
+                  }}
                 />
                 Desconsiderar a batida das {hhmm(minutosLocais(m.momento))} (ex.: bateu duas vezes)
               </label>
             ))}
+          {podeAprovarAntecipada && (
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="radio"
+                className="accent-verde"
+                checked={antecipada}
+                onChange={() => {
+                  setAntecipada(true)
+                  setDesconsiderar(null)
+                }}
+              />
+              Contar como extra os {hhmm(dia.antecipada)} antes do horário (trabalhou de verdade)
+            </label>
+          )}
         </fieldset>
-        {!desconsiderar && (
+        {!desconsiderar && !antecipada && (
           <Campo rotulo="Hora" obrigatorio>
             <Input type="time" value={hora} onChange={(e) => setHora(e.target.value)} required />
           </Campo>
@@ -848,7 +885,11 @@ function PedidosAba() {
             <p className="font-semibold">{nomes.get(a.perfil_id) ?? '—'}</p>
             <span className="text-sm text-texto-suave">
               {formatarData(a.data)} ·{' '}
-              {a.tipo === 'incluir' ? `incluir ${a.hora?.slice(0, 5)}` : 'desconsiderar batida'}
+              {a.tipo === 'incluir'
+                ? `incluir ${a.hora?.slice(0, 5)}`
+                : a.tipo === 'antecipada'
+                  ? 'extra antes do horário'
+                  : 'desconsiderar batida'}
             </span>
           </div>
           <p className="text-sm">{a.motivo}</p>
