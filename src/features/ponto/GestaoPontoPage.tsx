@@ -471,8 +471,8 @@ function BatidasDoDia({
       )}
       {dia.almocoPresumido > 0 && (
         <span className="text-xs text-texto-suave">
-          almoço {cadastro.saida_intervalo.slice(0, 5)}–{cadastro.volta_intervalo.slice(0, 5)} sem
-          batida
+          intervalo pré-assinalado {cadastro.saida_intervalo.slice(0, 5)}–
+          {cadastro.volta_intervalo.slice(0, 5)}
         </span>
       )}
     </div>
