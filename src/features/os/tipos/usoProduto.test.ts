@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { lerUso, produtoServePara, produtosPara } from './usoProduto'
+import { controleDoProduto, lerUso, produtoServePara, produtosPara } from './usoProduto'
 
 describe('uso do produto na OS', () => {
   it('"ambos" aparece em roedores, insetos e todos', () => {
@@ -24,5 +24,13 @@ describe('uso do produto na OS', () => {
     expect(lerUso(undefined)).toBe('ambos')
     expect(lerUso('xyz')).toBe('ambos')
     expect(produtosPara([{ id: 1 }, { id: 2, uso: 'insetos' }], 'roedores')).toEqual([{ id: 1 }])
+  })
+})
+
+describe('controle do produto na OS', () => {
+  it('insetos vai para insetos; antigo (sem parte) continua em roedores', () => {
+    expect(controleDoProduto({ controle: 'insetos' })).toBe('insetos')
+    expect(controleDoProduto({ controle: 'roedores' })).toBe('roedores')
+    expect(controleDoProduto({ controle: null })).toBe('roedores')
   })
 })

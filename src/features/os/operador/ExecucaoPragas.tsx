@@ -54,7 +54,13 @@ import {
   type Ocorrencia,
 } from '../tipos/pragas'
 import { capturasCompletas } from '../offline/pendencias'
-import { FILTROS_USO, produtosPara, type FiltroUso } from '../tipos/usoProduto'
+import {
+  FILTROS_USO,
+  controleDoProduto,
+  produtosPara,
+  type ControleProduto,
+  type FiltroUso,
+} from '../tipos/usoProduto'
 import { MarcarProdutosProgramados } from '../ProdutosProgramados'
 import type { ChecklistProgramas } from '../tipos/programas'
 import { CadastroImplantacao } from './CadastroImplantacao'
@@ -84,6 +90,17 @@ export function ExecucaoPragas({ os, campos, alterar, aberta, primeira }: Props)
   const temMonitoramento = feromonios.length + moscas.length > 0
   const etapaInsetos = primeira + 2 + (armadilhas.length > 0 ? 1 : 0) + (temMonitoramento ? 1 : 0)
   const sugestao = sugerirNivelRoedores(portaIscas.map((p) => p.situacao))
+  const temInsetos = escopo.subtipo === 'insetos_roedores'
+  // Produtos do controle de insetos (biológicos, adesivos das AL…): na última
+  // etapa de insetos que a OS tiver.
+  const produtosInsetos = (
+    <div className="flex flex-col gap-2 border-t border-borda pt-3">
+      <h3 className="font-semibold text-verde-escuro">
+        Produtos utilizados no controle de insetos
+      </h3>
+      <Produtos osId={os.id} aberta={aberta} filtroInicial="insetos" controle="insetos" />
+    </div>
+  )
   const pragasAlvo = checklist.pragas_alvo ?? escopo.pragas_alvo ?? []
 
   return (
@@ -182,7 +199,7 @@ export function ExecucaoPragas({ os, campos, alterar, aberta, primeira }: Props)
           aberta={aberta}
           mudar={mudar}
         />
-        <Produtos osId={os.id} aberta={aberta} filtroInicial="roedores" />
+        <Produtos osId={os.id} aberta={aberta} filtroInicial="roedores" controle="roedores" />
       </Etapa>
 
       {armadilhas.length > 0 && (
@@ -191,6 +208,7 @@ export function ExecucaoPragas({ os, campos, alterar, aberta, primeira }: Props)
           {armadilhas.map((a) => (
             <Armadilha key={a.id} osId={os.id} ponto={a} aberta={aberta} />
           ))}
+          {!temInsetos && !temMonitoramento && produtosInsetos}
         </Etapa>
       )}
 
@@ -222,10 +240,11 @@ export function ExecucaoPragas({ os, campos, alterar, aberta, primeira }: Props)
               ))}
             </>
           )}
+          {!temInsetos && produtosInsetos}
         </Etapa>
       )}
 
-      {escopo.subtipo === 'insetos_roedores' && (
+      {temInsetos && (
         <Etapa numero={etapaInsetos} titulo="Controle de insetos">
           {escopo.areas_insetos && (
             <p>
@@ -260,6 +279,7 @@ export function ExecucaoPragas({ os, campos, alterar, aberta, primeira }: Props)
             />
           </div>
           <Insetos osId={os.id} aberta={aberta} />
+          {produtosInsetos}
         </Etapa>
       )}
 
@@ -1088,23 +1108,38 @@ export function Produtos({
   osId,
   aberta,
   filtroInicial = 'pragas',
+  controle,
 }: {
   osId: string
   aberta: boolean
   /** Lista que abre primeiro (o técnico pode trocar nos botões acima do produto). */
   filtroInicial?: FiltroUso
+  /**
+   * Parte da OS (controle de roedores ou de insetos): mostra e grava só os dessa
+   * parte. Sem ela (outros serviços), uma lista só. Antigos sem parte = roedores.
+   */
+  controle?: ControleProduto
 }) {
-  const produtos = useProdutos(osId)
+  const todos = useProdutos(osId)
+  // Duas listas na mesma tela (roedores e insetos): ids diferentes.
+  const sufixo = controle ? `-${controle}` : ''
+  const produtos = {
+    ...todos,
+    data: controle ? todos.data?.filter((p) => controleDoProduto(p) === controle) : todos.data,
+  }
   const gravar = useGravarProduto(osId)
   const catalogo = useCatalogoProdutos()
   const [filtro, setFiltro] = useState<FiltroUso>(filtroInicial)
   const lista = produtosPara(catalogo.data, filtro)
   const [produtoId, setProdutoId] = useState('')
   const escolhido = lista.find((c) => c.id === produtoId)
-  const [forma, setForma] = useState('bloco')
+  // Insetos costuma ser líquido em mL; roedores, bloco em g.
+  const [forma, setForma] = useState(controle === 'insetos' ? 'liquido' : 'bloco')
   // Uma quantidade e a unidade dela (litro vai para o campo de mL: 1 L = 1.000 mL).
   const [quantidade, setQuantidade] = useState('')
-  const [unidade, setUnidade] = useState<'un' | 'g' | 'mL' | 'L'>('g')
+  const [unidade, setUnidade] = useState<'un' | 'g' | 'mL' | 'L'>(
+    controle === 'insetos' ? 'mL' : 'g',
+  )
   const valor = quantidade ? Number(quantidade.replace(',', '.')) : null
   const emMl =
     valor == null ? null : unidade === 'L' ? valor * 1000 : unidade === 'mL' ? valor : null
@@ -1161,11 +1196,11 @@ export function Produtos({
           <div className="col-span-2">
             <Campo
               rotulo="Produto"
-              htmlFor="prod-produto"
+              htmlFor={`prod-produto${sufixo}`}
               dica="Não achou o produto? Peça ao escritório para cadastrar."
             >
               <Select
-                id="prod-produto"
+                id={`prod-produto${sufixo}`}
                 value={produtoId}
                 onChange={(e) => setProdutoId(e.target.value)}
               >
@@ -1186,8 +1221,12 @@ export function Produtos({
             )}
           </div>
           <div className="col-span-2">
-            <Campo rotulo="Forma" htmlFor="prod-forma">
-              <Select id="prod-forma" value={forma} onChange={(e) => setForma(e.target.value)}>
+            <Campo rotulo="Forma" htmlFor={`prod-forma${sufixo}`}>
+              <Select
+                id={`prod-forma${sufixo}`}
+                value={forma}
+                onChange={(e) => setForma(e.target.value)}
+              >
                 {Object.entries(FORMAS_PRODUTO).map(([codigo, nome]) => (
                   <option key={codigo} value={codigo}>
                     {nome}
@@ -1197,10 +1236,10 @@ export function Produtos({
             </Campo>
           </div>
           <div className="col-span-2">
-            <Campo rotulo="Quantidade" htmlFor="prod-quantidade">
+            <Campo rotulo="Quantidade" htmlFor={`prod-quantidade${sufixo}`}>
               <div className="flex gap-1">
                 <Input
-                  id="prod-quantidade"
+                  id={`prod-quantidade${sufixo}`}
                   inputMode="decimal"
                   className="min-w-0"
                   value={quantidade}
@@ -1233,6 +1272,7 @@ export function Produtos({
                     nome_comercial: escolhido.nome_comercial,
                     principio_ativo: escolhido.principio_ativo,
                     forma,
+                    ...(controle && { controle }),
                     unidades: unidade === 'un' ? valor : null,
                     gramas: unidade === 'g' ? valor : null,
                     ml: emMl,

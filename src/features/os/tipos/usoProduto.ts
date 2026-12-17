@@ -39,3 +39,10 @@ export const produtosPara = <T extends { uso?: string | null }>(
   lista: readonly T[] | undefined,
   filtro: FiltroUso,
 ): T[] => (lista ?? []).filter((p) => produtoServePara(p.uso, filtro))
+
+/** Em qual parte da OS de pragas o produto foi usado (coluna os_produtos.controle). */
+export type ControleProduto = 'roedores' | 'insetos'
+
+/** Anotado antes da separação (sem parte) continua em roedores, como saía antes. */
+export const controleDoProduto = (p: { controle?: string | null }): ControleProduto =>
+  p.controle === 'insetos' ? 'insetos' : 'roedores'

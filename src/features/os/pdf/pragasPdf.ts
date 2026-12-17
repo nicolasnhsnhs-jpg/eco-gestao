@@ -18,6 +18,8 @@ import {
   PRAGAS_INSETOS,
   REFIL,
   PROCEDIMENTOS,
+  SITUACOES_ARMADILHA,
+  SITUACOES_FEROMONIO,
   SITUACOES_ISCA,
   SITUACOES_PLACA,
   nomeModeloArmadilha,
@@ -28,6 +30,7 @@ import {
   ordenarPontos,
 } from '../tipos/pragas'
 import { dosesMarcadas, type ChecklistProgramas, type EscopoProgramas } from '../tipos/programas'
+import { controleDoProduto } from '../tipos/usoProduto'
 
 /*
  * Seções do controle de pragas no PDF da OS. Os porta-iscas saem resumidos por
@@ -349,6 +352,25 @@ const CORES_PLACA: Record<keyof typeof SITUACOES_PLACA, ReturnType<typeof rgb>> 
   NE: rgb(0.8, 0.3, 0.3),
 }
 
+/** "F = Funcionando; D = Danificada…" para o cliente entender os códigos. */
+const legendaDe = (codigos: Record<string, string>) =>
+  Object.entries(codigos)
+    .map(([codigo, nome]) => `${codigo} = ${nome}`)
+    .join('; ')
+
+/** Códigos da ficha das armadilhas luminosas (pedido Naturovos: "o que é F, DL?"). */
+export const LEGENDA_ARMADILHAS = [
+  `Situação: ${legendaDe(SITUACOES_ARMADILHA)}.`,
+  `Refil: ${legendaDe(REFIL)}.`,
+  `Higiene: ${legendaDe(HIGIENE)}.`,
+].join(' ')
+
+/** Na armadilha de feromônio a "Situação" é a do refil. */
+export const LEGENDA_FEROMONIO = [
+  `Situação: ${legendaDe(SITUACOES_FEROMONIO)}.`,
+  `Higiene: ${legendaDe(HIGIENE)}.`,
+].join(' ')
+
 /** Quantos pontos em cada situação (só as que aparecem), na ordem da legenda. */
 export function contarSituacoes<C extends string>(
   pontos: PontoOs[],
@@ -524,7 +546,12 @@ export function escreverPragas(
   w.campo('Comentários', checklist.comentarios_roedores)
 
   escreverProgramas(w, os.escopo, checklist)
-  escreverProdutos(w, dados.produtos)
+  const produtosInsetos = dados.produtos.filter((p) => controleDoProduto(p) === 'insetos')
+  escreverProdutos(
+    w,
+    dados.produtos.filter((p) => controleDoProduto(p) === 'roedores'),
+    produtosInsetos.length > 0 ? 'Produtos utilizados no controle de roedores' : undefined,
+  )
 
   if (armadilhas.length > 0) {
     const contrato = escopo.armadilhas_contrato ?? armadilhas.length
@@ -566,6 +593,7 @@ export function escreverPragas(
       }),
       'Armadilhas luminosas',
     )
+    w.campo('Legenda', LEGENDA_ARMADILHAS)
     w.campo('Observação', 'Troca de lâmpada com custo à parte.')
     w.secao('Capturas nas armadilhas luminosas')
     pizzaInsetos(w, fonte, armadilhas)
@@ -592,6 +620,7 @@ export function escreverPragas(
       }),
       'Armadilhas de feromônio',
     )
+    w.campo('Legenda', LEGENDA_FEROMONIO)
   }
 
   if (moscas.length > 0) {
@@ -639,6 +668,8 @@ export function escreverPragas(
       )
     }
   }
+
+  escreverProdutos(w, produtosInsetos, 'Produtos utilizados no controle de insetos')
 
   if ((escopo.locais_planilha ?? []).length > 0) {
     w.secao('Locais com planilha de ocorrência de pragas')
@@ -709,9 +740,13 @@ export function escreverProgramas(w: EscritorPdf, escopoOs: unknown, checklistOs
 }
 
 /** Produtos usados na OS (pragas e controle só de insetos ou roedores). */
-export function escreverProdutos(w: EscritorPdf, produtos: ProdutoOs[]) {
+export function escreverProdutos(
+  w: EscritorPdf,
+  produtos: ProdutoOs[],
+  titulo = 'Produtos utilizados',
+) {
   if (produtos.length === 0) return
-  w.secao('Produtos utilizados')
+  w.secao(titulo)
   for (const p of produtos) {
     w.campo(
       nomeDoProduto(p),
