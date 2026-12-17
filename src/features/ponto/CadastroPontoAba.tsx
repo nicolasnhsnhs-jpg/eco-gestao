@@ -37,20 +37,22 @@ import { TermoRosto } from './PontoPage'
 import { hhmm, minutosDe, saidaDoCadastro, textoHorario } from './regras'
 
 /**
- * Horário da empresa, igual para todos: seg–qui 07:30–12:00 / 13:30–17:30 (8h30) e
- * sexta até 17:00 (8h) = 42h por semana (decidido 17/12; antes 13:20–17:30 todo dia,
- * 43h20). Antes ainda havia Operacional e Administrativo.
+ * Horário da empresa, igual para todos, segunda a sexta: 07:45–12:00 / 13:20–17:30
+ * (8h25 = 42h05 por semana; decidido 17/12, valendo desde 16/12). Antes 07:30 (8h40 =
+ * 43h20: a conta 42 ÷ 5 = 8,4 foi lida como 8h40, mas 8,4 h = 8h24). A sexta pode ter
+ * saída própria no cadastro (a jornada é por dia). Antes ainda havia Operacional e
+ * Administrativo.
  */
 export const HORARIO_PADRAO = {
-  entrada: '07:30',
+  entrada: '07:45',
   saida_intervalo: '12:00',
-  volta_intervalo: '13:30',
+  volta_intervalo: '13:20',
   saida: '17:30',
-  saida_sexta: '17:00',
+  saida_sexta: '17:30',
 } as const
 
-/** "07:30–12:00 · 13:30–17:30 (sex até 17:00)" do horário padrão. */
-export const TEXTO_HORARIO_PADRAO = `${HORARIO_PADRAO.entrada}–${HORARIO_PADRAO.saida_intervalo} · ${HORARIO_PADRAO.volta_intervalo}–${HORARIO_PADRAO.saida} (sex até ${HORARIO_PADRAO.saida_sexta})`
+/** "07:45–12:00 · 13:20–17:30" do horário padrão (com a sexta à parte, se for outra). */
+export const TEXTO_HORARIO_PADRAO = `${HORARIO_PADRAO.entrada}–${HORARIO_PADRAO.saida_intervalo} · ${HORARIO_PADRAO.volta_intervalo}–${HORARIO_PADRAO.saida}${(HORARIO_PADRAO.saida_sexta as string) === HORARIO_PADRAO.saida ? '' : ` (sex até ${HORARIO_PADRAO.saida_sexta})`}`
 
 const SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
 
@@ -223,11 +225,11 @@ export function EditarFuncionario({
 }) {
   const salvar = useSalvarFuncionario()
   const [f, setF] = useState({
-    entrada: (inicial.entrada ?? '07:30').slice(0, 5),
-    saida_intervalo: (inicial.saida_intervalo ?? '12:00').slice(0, 5),
+    entrada: (inicial.entrada ?? HORARIO_PADRAO.entrada).slice(0, 5),
+    saida_intervalo: (inicial.saida_intervalo ?? HORARIO_PADRAO.saida_intervalo).slice(0, 5),
     volta_intervalo: (inicial.volta_intervalo ?? HORARIO_PADRAO.volta_intervalo).slice(0, 5),
     saida: (inicial.saida ?? HORARIO_PADRAO.saida).slice(0, 5),
-    // A sexta sai da jornada gravada (8h → 17:00); sem cadastro, a do padrão.
+    // A sexta sai da jornada gravada (ex.: 8h → 17:00); sem cadastro, a do padrão.
     saida_sexta:
       inicial.jornada && inicial.entrada && inicial.saida_intervalo && inicial.volta_intervalo
         ? saidaDoCadastro(

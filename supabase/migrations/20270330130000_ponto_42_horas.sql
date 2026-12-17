@@ -1,13 +1,13 @@
 -- =============================================================================
 -- Ponto: 42 horas por semana (decidido 17/12/2026, valendo desde 16/12).
---   Segunda a quinta 07:30–12:00 e 13:30–17:30 (8h30)
---   Sexta            07:30–12:00 e 13:30–17:00 (8h)
--- Antes: 07:30–12:00 e 13:20–17:30 todo dia (8h40 = 43h20, conta 42 ÷ 5 = 8,4 lida
--- como 8h40; 8,4 h = 8h24).
+--   Segunda a sexta 07:45–12:00 e 13:20–17:30 (8h25 = 42h05 por semana).
+-- Antes: 07:30–12:00 e 13:20–17:30 (8h40 = 43h20; a conta 42 ÷ 5 = 8,4 foi lida
+-- como 8h40, mas 8,4 h = 8h24).
 --
 -- O cadastro tem uma saída só; a jornada já é por dia da semana. A saída prevista
--- de cada dia passa a sair da jornada: volta do almoço + (jornada − manhã). Assim a
--- sexta sai às 17:00 sem coluna nova. Dia sem jornada: a saída do cadastro.
+-- de cada dia passa a sair da jornada: volta do almoço + (jornada − manhã). Assim dá
+-- para ter a sexta com saída própria sem coluna nova (a gestão marca no cadastro).
+-- Dia sem jornada: a saída do cadastro.
 -- =============================================================================
 
 create or replace function privado.ponto_saida_cadastro(p_perfil uuid, p_data date)
@@ -27,18 +27,21 @@ as $$
 $$;
 
 alter table public.ponto_funcionarios
-  alter column volta_intervalo set default '13:30',
+  alter column entrada set default '07:45',
+  alter column volta_intervalo set default '13:20',
   alter column saida set default '17:30',
-  alter column intervalo_min set default 90,
-  alter column jornada set default '{"0":0,"1":510,"2":510,"3":510,"4":510,"5":480,"6":0}'::jsonb;
+  alter column intervalo_min set default 80,
+  alter column jornada set default '{"0":0,"1":505,"2":505,"3":505,"4":505,"5":505,"6":0}'::jsonb;
 
 -- Quem está no horário único (o de 14/12) passa para o novo. Quem a gestão mudou
--- à mão fica como está.
+-- à mão fica como está. (No dev, a 1ª versão desta migração tinha posto 13:30 e
+-- sexta 17:00: volta também.)
 update public.ponto_funcionarios
-   set volta_intervalo = '13:30', saida = '17:30', intervalo_min = 90,
-       jornada = '{"0":0,"1":510,"2":510,"3":510,"4":510,"5":480,"6":0}'::jsonb
- where entrada = '07:30' and saida_intervalo = '12:00' and volta_intervalo = '13:20'
-   and saida = '17:30';
+   set entrada = '07:45', saida_intervalo = '12:00', volta_intervalo = '13:20',
+       saida = '17:30', intervalo_min = 80,
+       jornada = '{"0":0,"1":505,"2":505,"3":505,"4":505,"5":505,"6":0}'::jsonb
+ where entrada = '07:30' and saida_intervalo = '12:00' and saida = '17:30'
+   and volta_intervalo in ('13:20', '13:30');
 
 -- Saída prevista do cadastro (sem escala na agenda) pelo dia da semana.
 create or replace function public.ponto_bater(
@@ -351,11 +354,11 @@ begin
 
   select * into v_func from public.ponto_funcionarios where perfil_id = p_perfil;
   if v_func.perfil_id is null then
-    -- Horário único da empresa (desde 17/12/2026: seg–qui até 17:30, sexta até 17:00,
-    -- pela jornada padrão da coluna). p_modelo fica só por compatibilidade.
+    -- Horário único da empresa (desde 17/12/2026: 07:45–12:00 / 13:20–17:30, jornada
+    -- padrão da coluna). p_modelo fica só por compatibilidade.
     insert into public.ponto_funcionarios
       (perfil_id, entrada, saida_intervalo, volta_intervalo, saida, intervalo_min, criado_por)
-    values (p_perfil, '07:30', '12:00', '13:30', '17:30', 90, auth.uid());
+    values (p_perfil, '07:45', '12:00', '13:20', '17:30', 80, auth.uid());
   elsif not v_func.ativo then
     raise exception 'A gestão marcou esta pessoa como "não bate ponto".' using errcode = '42501';
   end if;
