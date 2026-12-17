@@ -448,6 +448,9 @@ async function batidaRecente(
   }
 }
 
+/** Menos que isso depois da saída para o almoço é toque repetido, não volta. */
+const TOQUE_REPETIDO_MIN = 5
+
 function AvisoJaBateu({
   recente,
   aoCancelar,
@@ -461,6 +464,35 @@ function AvisoJaBateu({
   ocupado: boolean
   nome?: string
 }) {
+  // Almoço curto: a última foi a saída para o almoço e já passou do toque repetido.
+  // Pergunta se está voltando, em vez de dizer que não precisa bater.
+  const voltaCurta =
+    !!recente && recente.tipo === 'Saída para o almoço' && recente.minutos >= TOQUE_REPETIDO_MIN
+  if (voltaCurta) {
+    return (
+      <Modal aberto aoFechar={aoCancelar} titulo="Está voltando do almoço?">
+        <div className="flex flex-col gap-4 text-center">
+          <p className="text-lg">
+            {nome && <b className="block">{nome}</b>}
+            Você saiu para o almoço às <b className="tabular-nums">
+              {hora(recente.momento)}
+            </b> (há {recente.minutos} min).
+          </p>
+          <p className="text-sm text-texto-suave">
+            Se bater agora, o seu intervalo de almoço fica com só <b>{recente.minutos} min</b>.
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            <Button variante="secundario" onClick={aoCancelar}>
+              Não, cancelar
+            </Button>
+            <Button disabled={ocupado} onClick={aoBaterDeNovo}>
+              Sim, bater a volta do almoço
+            </Button>
+          </div>
+        </div>
+      </Modal>
+    )
+  }
   return (
     <Modal aberto={!!recente} aoFechar={aoCancelar} titulo="Você já bateu o ponto">
       {recente && (
