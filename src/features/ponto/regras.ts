@@ -41,9 +41,42 @@ export type EscalaDia = { inicio: number; fim: number }
  * O horário que vale no dia: com escala na agenda, a entrada e a saída são as da
  * escala (ex.: 06:00); sem escala, as do cadastro. O almoço é sempre o do cadastro.
  */
-export function horarioDoDia(c: CadastroPonto, escala?: EscalaDia | null): CadastroPonto {
-  if (!escala) return c
-  return { ...c, entrada: hhmm(escala.inicio), saida: hhmm(escala.fim) }
+export function horarioDoDia(
+  c: CadastroPonto,
+  escala?: EscalaDia | null,
+  /** Dia do ponto: sem escala, a saída sai da jornada desse dia (sexta mais cedo). */
+  data?: string,
+): CadastroPonto {
+  if (escala) return { ...c, entrada: hhmm(escala.inicio), saida: hhmm(escala.fim) }
+  if (!data) return c
+  return { ...c, saida: saidaDoCadastro(c, diaDaSemana(data)) }
+}
+
+type HorarioCadastro = Pick<
+  CadastroPonto,
+  'jornada' | 'entrada' | 'saida_intervalo' | 'volta_intervalo' | 'saida'
+>
+
+/**
+ * Saída prevista pelo cadastro num dia da semana: a volta do almoço mais o que falta
+ * da jornada desse dia. Ex.: 07:30–12:00 / 13:30, jornada de 8h na sexta → 17:00
+ * (seg–qui 8h30 → 17:30). Dia sem jornada: a saída do cadastro. Mesma conta do banco
+ * (privado.ponto_saida_cadastro).
+ */
+export function saidaDoCadastro(c: HorarioCadastro, semana: number): string {
+  const jornada = jornadaDoDia(c.jornada, semana)
+  if (!jornada) return c.saida.slice(0, 5)
+  const manha = minutosDe(c.saida_intervalo) - minutosDe(c.entrada)
+  return hhmm(minutosDe(c.volta_intervalo) + jornada - manha)
+}
+
+/** "07:30–12:00 · 13:30–17:30 (sex até 17:00)": o horário escrito, com a sexta à parte. */
+export function textoHorario(c: HorarioCadastro, separador = ' · '): string {
+  const base = `${c.entrada.slice(0, 5)}–${c.saida_intervalo.slice(0, 5)}${separador}${c.volta_intervalo.slice(0, 5)}–${c.saida.slice(0, 5)}`
+  const sexta = saidaDoCadastro(c, 5)
+  return jornadaDoDia(c.jornada, 5) && sexta !== c.saida.slice(0, 5)
+    ? `${base} (sex até ${sexta})`
+    : base
 }
 
 /**
@@ -165,7 +198,7 @@ export function avisoDeBatida(
   ultimaMin: number | null = null,
 ): { nome: string; hora: string; atrasado: boolean } | null {
   if (!escala && (feriado || !jornadaDoDia(c.jornada, diaDaSemana(data)))) return null
-  const previstos = horariosPrevistos(horarioDoDia(c, escala))
+  const previstos = horariosPrevistos(horarioDoDia(c, escala, data))
   if (quantasHoje >= previstos.length) return null
   // A saída do dia já foi batida (2ª batida perto ou depois da saída prevista): o que
   // vier depois é volta à noite, sem aviso.
@@ -234,7 +267,7 @@ export function calcularDia(
   /** Escala da agenda: muda a entrada e a saída esperadas (não muda a jornada). */
   escala: EscalaDia | null = null,
 ): ResultadoDia {
-  cadastro = horarioDoDia(cadastro, escala)
+  cadastro = horarioDoDia(cadastro, escala, data)
   const ordenadas = [...batidas].sort((a, b) => a.minutos - b.minutos)
   const validas = ordenadas.filter((b) => !b.desconsiderada)
   const semana = diaDaSemana(data)

@@ -34,15 +34,23 @@ import {
 import { Camera, type CameraRef } from './Camera'
 import { buscarEndereco, lerCoordenadas, type ResultadoEndereco } from './enderecoLocal'
 import { TermoRosto } from './PontoPage'
-import { hhmm, minutosDe } from './regras'
+import { hhmm, minutosDe, saidaDoCadastro, textoHorario } from './regras'
 
-/** Horário da empresa, igual para todos (segunda a sexta). Antes havia Operacional e Administrativo. */
+/**
+ * Horário da empresa, igual para todos: seg–qui 07:30–12:00 / 13:30–17:30 (8h30) e
+ * sexta até 17:00 (8h) = 42h por semana (decidido 17/12; antes 13:20–17:30 todo dia,
+ * 43h20). Antes ainda havia Operacional e Administrativo.
+ */
 export const HORARIO_PADRAO = {
   entrada: '07:30',
   saida_intervalo: '12:00',
-  volta_intervalo: '13:20',
+  volta_intervalo: '13:30',
   saida: '17:30',
+  saida_sexta: '17:00',
 } as const
+
+/** "07:30–12:00 · 13:30–17:30 (sex até 17:00)" do horário padrão. */
+export const TEXTO_HORARIO_PADRAO = `${HORARIO_PADRAO.entrada}–${HORARIO_PADRAO.saida_intervalo} · ${HORARIO_PADRAO.volta_intervalo}–${HORARIO_PADRAO.saida} (sex até ${HORARIO_PADRAO.saida_sexta})`
 
 const SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
 
@@ -125,8 +133,7 @@ function Funcionarios() {
                 )}
               </div>
               <p className="text-sm text-texto-suave tabular-nums">
-                {f.entrada.slice(0, 5)}–{f.saida_intervalo.slice(0, 5)} ·{' '}
-                {f.volta_intervalo.slice(0, 5)}–{f.saida.slice(0, 5)}
+                {textoHorario(f)}
                 {' · '}
                 {SEMANA.filter((_, i) => Number((f.jornada as Record<string, number>)[i]) > 0).join(
                   ', ',
@@ -182,15 +189,23 @@ function Funcionarios() {
 }
 
 export function jornadaPadrao(
-  h: { entrada: string; saida_intervalo: string; volta_intervalo: string; saida: string },
+  h: {
+    entrada: string
+    saida_intervalo: string
+    volta_intervalo: string
+    saida: string
+    /** Saída na sexta (vazio = a mesma dos outros dias). */
+    saida_sexta?: string
+  },
   dias = [1, 2, 3, 4, 5],
 ) {
-  const total =
-    minutosDe(h.saida_intervalo) -
-    minutosDe(h.entrada) +
-    (minutosDe(h.saida) - minutosDe(h.volta_intervalo))
+  const manha = minutosDe(h.saida_intervalo) - minutosDe(h.entrada)
+  const total = manha + (minutosDe(h.saida) - minutosDe(h.volta_intervalo))
+  const sexta = h.saida_sexta
+    ? manha + (minutosDe(h.saida_sexta) - minutosDe(h.volta_intervalo))
+    : total
   return Object.fromEntries(
-    [0, 1, 2, 3, 4, 5, 6].map((d) => [String(d), dias.includes(d) ? total : 0]),
+    [0, 1, 2, 3, 4, 5, 6].map((d) => [String(d), dias.includes(d) ? (d === 5 ? sexta : total) : 0]),
   )
 }
 
@@ -212,6 +227,20 @@ export function EditarFuncionario({
     saida_intervalo: (inicial.saida_intervalo ?? '12:00').slice(0, 5),
     volta_intervalo: (inicial.volta_intervalo ?? HORARIO_PADRAO.volta_intervalo).slice(0, 5),
     saida: (inicial.saida ?? HORARIO_PADRAO.saida).slice(0, 5),
+    // A sexta sai da jornada gravada (8h → 17:00); sem cadastro, a do padrão.
+    saida_sexta:
+      inicial.jornada && inicial.entrada && inicial.saida_intervalo && inicial.volta_intervalo
+        ? saidaDoCadastro(
+            {
+              jornada: inicial.jornada,
+              entrada: inicial.entrada,
+              saida_intervalo: inicial.saida_intervalo,
+              volta_intervalo: inicial.volta_intervalo,
+              saida: inicial.saida ?? HORARIO_PADRAO.saida,
+            },
+            5,
+          )
+        : HORARIO_PADRAO.saida_sexta,
     dias: Object.entries(
       (inicial.jornada as Record<string, number> | undefined) ?? jornadaPadrao(HORARIO_PADRAO),
     )
@@ -226,6 +255,7 @@ export function EditarFuncionario({
   const mudar = (p: Partial<typeof f>) => setF((v) => ({ ...v, ...p }))
   const jornada = jornadaPadrao(f, f.dias)
   const porDia = Math.max(...Object.values(jornada))
+  const semana = Object.values(jornada).reduce((s, m) => s + m, 0)
 
   return (
     <Modal aberto aoFechar={aoFechar} titulo={nome}>
@@ -259,8 +289,7 @@ export function EditarFuncionario({
             className="min-h-9 text-sm"
             onClick={() => mudar({ ...HORARIO_PADRAO })}
           >
-            Horário padrão ({HORARIO_PADRAO.entrada}–{HORARIO_PADRAO.saida_intervalo} ·{' '}
-            {HORARIO_PADRAO.volta_intervalo}–{HORARIO_PADRAO.saida})
+            Horário padrão ({TEXTO_HORARIO_PADRAO})
           </Button>
         </div>
         <div className="grid grid-cols-2 gap-3">
@@ -296,10 +325,18 @@ export function EditarFuncionario({
               required
             />
           </Campo>
+          <Campo rotulo="Saída na sexta" dica="Igual à saída se a sexta for como os outros dias.">
+            <Input
+              type="time"
+              value={f.saida_sexta}
+              onChange={(e) => mudar({ saida_sexta: e.target.value })}
+              required
+            />
+          </Campo>
         </div>
         <fieldset className="flex flex-wrap gap-3">
           <legend className="mb-1 text-sm font-semibold">
-            Dias de trabalho ({hhmm(porDia)} por dia)
+            Dias de trabalho ({hhmm(porDia)} por dia · {hhmm(semana)} na semana)
           </legend>
           {SEMANA.map((s, i) => (
             <label key={s} className="flex items-center gap-1 text-sm">

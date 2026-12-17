@@ -50,6 +50,7 @@ import {
   hhmm,
   horaDaBatida,
   horarioDoDia,
+  textoHorario,
   JANELA_MIN,
   minutosLocais,
   montarDias,
@@ -426,7 +427,7 @@ function BatidasDoDia({
   const porId = new Map(marcacoes.map((m) => [m.id, m]))
   const posicoes = posicoesDoDia(
     dia.batidas.filter((b) => !b.desconsiderada).map((b) => b.minutos),
-    horarioDoDia(cadastro, dia.escala),
+    horarioDoDia(cadastro, dia.escala, dia.data),
   )
   let pos = 0
   return (
@@ -435,7 +436,7 @@ function BatidasDoDia({
         const posicao = b.desconsiderada ? -1 : posicoes[pos++]
         const d =
           posicao >= 0 && (dia.previsto > 0 || dia.escala) && conferePosicao(posicao)
-            ? desvio(horarioDoDia(cadastro, dia.escala), posicao, b.minutos)
+            ? desvio(horarioDoDia(cadastro, dia.escala, dia.data), posicao, b.minutos)
             : null
         const fora = d !== null && Math.abs(d) > JANELA_MIN
         const m = porId.get(b.id)
@@ -504,7 +505,7 @@ function DetalheFuncionario({
   const [gerando, setGerando] = useState(false)
   const conferir = useConferir()
   const total = totalizar(dias)
-  const horario = `${cadastro.entrada.slice(0, 5)}–${cadastro.saida_intervalo.slice(0, 5)} / ${cadastro.volta_intervalo.slice(0, 5)}–${cadastro.saida.slice(0, 5)}`
+  const horario = textoHorario(cadastro, ' / ')
 
   async function baixarEspelho() {
     setGerando(true)

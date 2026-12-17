@@ -42,12 +42,14 @@ import {
 import { CadastroNoAparelho } from './CadastroNoAparelho'
 import { Camera, type CameraRef, type Foto } from './Camera'
 import {
+  diaDaSemana,
   diaDoPontoAgora,
   hhmm,
   minutosDe,
   minutosDoDia,
   minutosLocais,
   proximaBatida,
+  saidaDoCadastro,
 } from './regras'
 import { carregarRosto, descritorDoRosto, LIMITE_ROSTO } from './rosto'
 
@@ -116,6 +118,7 @@ export function PontoPage() {
     )
   }
 
+  const cadastro = eu.data.cadastro
   return (
     <>
       <PageHeader titulo="Bater ponto" acoes={gestao} />
@@ -123,7 +126,7 @@ export function PontoPage() {
         <MeuPontoAbas
           liberadoFora={eu.data.liberadoFora}
           voltaIntervalo={eu.data.cadastro.volta_intervalo}
-          saida={eu.data.cadastro.saida}
+          saidaNoDia={(data) => saidaDoCadastro(cadastro, diaDaSemana(data))}
           almocoMin={
             minutosDe(eu.data.cadastro.volta_intervalo) -
             minutosDe(eu.data.cadastro.saida_intervalo)
@@ -140,12 +143,13 @@ export function PontoPage() {
 function MeuPontoAbas({
   liberadoFora,
   voltaIntervalo,
-  saida,
+  saidaNoDia,
   almocoMin,
 }: {
   liberadoFora: boolean
   voltaIntervalo: string
-  saida: string
+  /** Saída prevista do cadastro num dia (sexta pode ser mais cedo). */
+  saidaNoDia: (data: string) => string
   almocoMin: number
 }) {
   const [aba, setAba] = useState<'bater' | 'almoco'>('bater')
@@ -172,7 +176,11 @@ function MeuPontoAbas({
         ))}
       </nav>
       {aba === 'bater' ? (
-        <BaterMeuPonto liberadoFora={liberadoFora} voltaIntervalo={voltaIntervalo} saida={saida} />
+        <BaterMeuPonto
+          liberadoFora={liberadoFora}
+          voltaIntervalo={voltaIntervalo}
+          saidaNoDia={saidaNoDia}
+        />
       ) : (
         <ExtraAlmocoAba almocoMin={almocoMin} />
       )}
@@ -309,11 +317,11 @@ function ExtraAlmocoAba({ almocoMin }: { almocoMin: number }) {
 function BaterMeuPonto({
   liberadoFora,
   voltaIntervalo,
-  saida,
+  saidaNoDia,
 }: {
   liberadoFora: boolean
   voltaIntervalo: string
-  saida: string
+  saidaNoDia: (data: string) => string
 }) {
   const perfil = usePerfil()
   const camera = useRef<CameraRef>(null)
@@ -340,14 +348,14 @@ function BaterMeuPonto({
       minhas?.get(ontem) ?? null,
     )
     const ultimaMin = d?.momento ? minutosDoDia(d.momento, d.data) : null
-    const saidaMin = dia.escala?.fim ?? minutosDe(saida)
+    const saidaMin = dia.escala?.fim ?? minutosDe(saidaNoDia(dia.ontem ? ontem : hoje))
     return proximaBatida(q, dia.agoraMin, voltaIntervalo, ultimaMin, saidaMin)
   }
 
   async function aoTocar() {
     setConferindo(true)
     try {
-      const r = await batidaRecente(null, minutosDe(saida))
+      const r = await batidaRecente(null, minutosDe(saidaNoDia(hoje)))
       if (r) return setRecente(r)
     } catch {
       // Sem conseguir conferir, bate assim mesmo (o banco barra o toque duplo).

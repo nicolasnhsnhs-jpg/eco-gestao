@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  saidaDoCadastro,
+  textoHorario,
   avisoDeBatida,
   diaDoPontoAgora,
   horaDaBatida,
@@ -252,5 +254,23 @@ describe('orientacaoDoRosto', () => {
       texto: 'Pronto! Pode tocar no botão.',
       ok: true,
     })
+  })
+})
+
+describe('saída prevista pela jornada do dia (42 h por semana)', () => {
+  const c = {
+    jornada: { '0': 0, '1': 510, '2': 510, '3': 510, '4': 510, '5': 480, '6': 0 },
+    entrada: '07:30',
+    saida_intervalo: '12:00',
+    volta_intervalo: '13:30',
+    saida: '17:30:00',
+  }
+  it('segunda a quinta 17:30, sexta 17:00, sábado a do cadastro', () => {
+    expect(saidaDoCadastro(c, 1)).toBe('17:30')
+    expect(saidaDoCadastro(c, 5)).toBe('17:00')
+    expect(saidaDoCadastro(c, 6)).toBe('17:30')
+  })
+  it('o texto mostra a sexta à parte', () => {
+    expect(textoHorario(c)).toBe('07:30–12:00 · 13:30–17:30 (sex até 17:00)')
   })
 })

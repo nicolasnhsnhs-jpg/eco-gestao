@@ -11,7 +11,7 @@ import { NOME_DO_PAPEL, type Papel } from '@/lib/papeis'
 
 import { useCadastrarNoAparelho, usePendentesNoAparelho } from './api'
 import { Camera, type CameraRef } from './Camera'
-import { HORARIO_PADRAO } from './CadastroPontoAba'
+import { TEXTO_HORARIO_PADRAO } from './CadastroPontoAba'
 import { TermoRosto } from './PontoPage'
 
 /** Sem mexer por este tempo, o cadastro fecha e volta ao botão do ponto. */
@@ -158,8 +158,7 @@ function CadastrarPessoa({
           <div>
             <p className="mb-2 text-sm font-semibold">Seu horário</p>
             <p className="rounded-xl border border-borda p-3 text-sm">
-              {HORARIO_PADRAO.entrada}–{HORARIO_PADRAO.saida_intervalo} ·{' '}
-              {HORARIO_PADRAO.volta_intervalo}–{HORARIO_PADRAO.saida}
+              {TEXTO_HORARIO_PADRAO}
               <span className="block text-xs text-texto-suave">Segunda a sexta</span>
             </p>
           </div>
