@@ -198,7 +198,12 @@ function NovaCoifa({
     >
       <div className="col-span-2 sm:col-span-1">
         <Campo rotulo="Localização da coifa" htmlFor="coifa-area" dica='Ex.: "Coifa do fogão".'>
-          <Input id="coifa-area" value={area} onChange={(e) => setArea(e.target.value)} />
+          <Input
+            id="coifa-area"
+            maxLength={300}
+            value={area}
+            onChange={(e) => setArea(e.target.value)}
+          />
         </Campo>
       </div>
       {comMaterial && (

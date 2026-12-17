@@ -647,7 +647,12 @@ function FormEditar({
           <Input id="editar-numeros" value={numeros} onChange={(e) => escolher(e.target.value)} />
         </Campo>
         <Campo rotulo="Novo nome da área" htmlFor="editar-area">
-          <Input id="editar-area" value={area} onChange={(e) => setArea(e.target.value)} />
+          <Input
+            id="editar-area"
+            maxLength={300}
+            value={area}
+            onChange={(e) => setArea(e.target.value)}
+          />
         </Campo>
         <Campo rotulo="Iscagem" htmlFor="editar-forma">
           <Select id="editar-forma" value={forma} onChange={(e) => setForma(e.target.value)}>
@@ -772,7 +777,12 @@ function FormArmadilha({
         </div>
       )}
       <Campo rotulo="Localização" htmlFor="arm-area">
-        <Input id="arm-area" value={area} onChange={(e) => setArea(e.target.value)} />
+        <Input
+          id="arm-area"
+          maxLength={300}
+          value={area}
+          onChange={(e) => setArea(e.target.value)}
+        />
       </Campo>
       <Campo rotulo="Números" htmlFor="arm-numeros" dica="Ex.: 3-33">
         <Input

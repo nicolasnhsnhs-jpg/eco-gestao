@@ -262,7 +262,12 @@ export function EscopoReservatorio({ alvo }: { alvo: AlvoEscopo }) {
       <div className="grid grid-cols-2 gap-2 rounded-xl bg-fundo-suave p-3 sm:grid-cols-[1fr_5rem_8rem_9rem_8rem_auto] sm:items-end">
         <div className="col-span-2 sm:col-span-1">
           <Campo rotulo="Localização" htmlFor="res-area" dica='Ex.: "Subsolo" ou "Terraço".'>
-            <Input id="res-area" value={area} onChange={(e) => setArea(e.target.value)} />
+            <Input
+              id="res-area"
+              maxLength={300}
+              value={area}
+              onChange={(e) => setArea(e.target.value)}
+            />
           </Campo>
         </div>
         <Campo rotulo="Qtde" htmlFor="res-qtde">
