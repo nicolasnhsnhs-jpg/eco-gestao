@@ -217,9 +217,9 @@ function ExtraAlmocoAba({ almocoMin }: { almocoMin: number }) {
           <UtensilsCrossed className="size-5 text-verde-escuro" aria-hidden /> Não almocei
         </p>
         <p className="text-sm text-texto-suave">
-          Não precisa bater o ponto do almoço: o sistema já considera que você almoçou. Se não
-          almoçou para seguir o serviço ou a viagem, anote aqui o tempo e o motivo. Se bateu o
-          almoço, não anote: a extra já sai das batidas.
+          Bata sempre a saída e a volta do almoço. Só se não almoçou (para seguir o serviço ou a
+          viagem) e por isso não bateu, anote aqui o tempo e o motivo. Se bateu o almoço, não anote:
+          a extra já sai das batidas.
         </p>
         {enviado ? (
           <>

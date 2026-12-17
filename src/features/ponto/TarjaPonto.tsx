@@ -9,8 +9,8 @@ import { avisoDeBatida, diaDoPontoAgora, minutosDoDia, minutosLocais } from './r
 
 /**
  * Faixa no alto do app: "Hora de bater o ponto". Aparece 5 minutos antes da entrada
- * e da saída do dia (as da escala da agenda, quando o técnico está nela) e fica até a pessoa bater. O almoço não é cobrado (só a volta,
- * para quem bateu a saída para o almoço).
+ * e da saída do dia (as da escala da agenda, quando o técnico está nela), e da saída e
+ * volta do almoço (obrigatórias), e fica até a pessoa bater.
  */
 export function TarjaPonto() {
   const { pathname } = useLocation()

@@ -148,6 +148,10 @@ export type ResultadoDia = {
   extraAlmocoAnotado: number
   /** Anotação que não bate com as batidas do dia (ex.: bateu o almoço e anotou). */
   conflitoAlmoco: string | null
+  /** Bater o almoço é obrigatório: dia com almoço descontado sem batida e sem anotação. */
+  semBatidaAlmoco: boolean
+  /** Almoço batido mais longo que o previsto (min além da tolerância): atraso na volta. */
+  atrasoAlmoco: number
   /** Escala da agenda no dia (null = horário do cadastro). */
   escala: EscalaDia | null
 }
@@ -203,12 +207,21 @@ export function avisoDeBatida(
   // A saída do dia já foi batida (2ª batida perto ou depois da saída prevista): o que
   // vier depois é volta à noite, sem aviso.
   if (quantasHoje >= 2 && ultimaMin !== null && ultimaMin >= previstos[3] - 60) return null
-  // Almoço não é cobrado: depois da entrada, o próximo aviso é o da saída do dia.
-  // Só quem já bateu a saída para o almoço recebe o aviso da volta.
-  const alvo = quantasHoje === 1 ? previstos[3] : previstos[quantasHoje]
+  // Depois da entrada: aviso da saída para o almoço (12:00), para quem entrou antes dele,
+  // até 1 h antes da saída do dia; daí em diante, o da saída do dia.
+  let alvo = previstos[quantasHoje]
+  if (quantasHoje === 1) {
+    const entrouAntes = ultimaMin === null || ultimaMin < previstos[1]
+    alvo = entrouAntes && agoraMin < previstos[3] - 60 ? previstos[1] : previstos[3]
+  }
   if (agoraMin < alvo - JANELA_MIN) return null
   return {
-    nome: proximaBatida(quantasHoje, agoraMin, c.volta_intervalo, ultimaMin, previstos[3]),
+    nome:
+      quantasHoje === 1
+        ? alvo === previstos[1]
+          ? 'Saída para o almoço'
+          : 'Saída'
+        : proximaBatida(quantasHoje, agoraMin, c.volta_intervalo, ultimaMin, previstos[3]),
     hora: hhmm(alvo % 1440),
     atrasado: agoraMin > alvo + JANELA_MIN,
   }
@@ -257,6 +270,9 @@ export function minutosLocais(momento: string | Date): number {
   return h * 60 + m
 }
 
+/** A partir deste dia, bater a saída e a volta do almoço é obrigatório. */
+export const ALMOCO_OBRIGATORIO_DESDE = '2026-12-18'
+
 export function calcularDia(
   data: string,
   batidas: BatidaDia[],
@@ -279,9 +295,9 @@ export function calcularDia(
   }
   const incompleto = validas.length % 2 === 1
 
-  // Só entrada e saída: o almoço previsto conta como feito (a parte que cai no
-  // período). Quem entrou depois do meio-dia (escala da tarde) já almoçou antes.
-  // Vale também com a volta à noite (4 batidas sem o almoço batido).
+  // Bater o almoço é obrigatório. Sem as batidas, o almoço previsto é descontado assim
+  // mesmo (a parte que cai no período) e o dia fica para conferir. Quem entrou depois do
+  // meio-dia (escala da tarde) já almoçou antes. Vale também com a volta à noite.
   const minutos = validas.map((b) => b.minutos)
   const batido = almocoBatido(minutos, cadastro)
   let almocoPresumido = 0
@@ -303,6 +319,16 @@ export function calcularDia(
     conflitoAlmoco = `Anotou +${hhmm(anotadoAlmoco)} num dia sem batidas: não conta`
   }
   trabalhado += extraAlmoco
+  const semBatidaAlmoco =
+    data >= ALMOCO_OBRIGATORIO_DESDE && !batido && almocoPresumido > 0 && anotadoAlmoco === 0
+
+  // Atraso na volta do almoço: almoço batido mais longo que o previsto.
+  let atrasoAlmoco = 0
+  if (batido && validas.length >= 3) {
+    const previstoAlmoco = minutosDe(cadastro.volta_intervalo) - minutosDe(cadastro.saida_intervalo)
+    const a = validas[2].minutos - validas[1].minutos - previstoAlmoco
+    if (a > cadastro.tolerancia_min) atrasoAlmoco = a
+  }
 
   // Almoço batido com menos de 1 hora (mínimo da CLT): marca para conferir. Acima
   // disso, voltar mais cedo é só extra.
@@ -353,6 +379,8 @@ export function calcularDia(
     extraAlmoco,
     extraAlmocoAnotado: anotadoAlmoco,
     conflitoAlmoco,
+    semBatidaAlmoco,
+    atrasoAlmoco,
     escala,
   }
 }
@@ -380,6 +408,9 @@ export type TotaisMes = {
   diasIncompletos: number
   /** Extras do almoço anotadas (já dentro de trabalhado e das extras). */
   extraAlmoco: number
+  /** Atrasos na volta do almoço (já dentro das faltas). */
+  atrasoAlmoco: number
+  diasSemBatidaAlmoco: number
   /** Trabalhado − previsto (positivo = horas a mais). */
   saldo: number
 }
@@ -395,6 +426,8 @@ export function totalizar(dias: ResultadoDia[]): TotaisMes {
     diasAcimaDoLimite: 0,
     diasIncompletos: 0,
     extraAlmoco: 0,
+    atrasoAlmoco: 0,
+    diasSemBatidaAlmoco: 0,
     saldo: 0,
   }
   for (const d of dias) {
@@ -405,6 +438,8 @@ export function totalizar(dias: ResultadoDia[]): TotaisMes {
     t.falta += d.falta
     t.atraso += d.atraso
     t.extraAlmoco += d.extraAlmoco
+    t.atrasoAlmoco += d.atrasoAlmoco
+    if (d.semBatidaAlmoco) t.diasSemBatidaAlmoco++
     if (d.acimaDoLimite) t.diasAcimaDoLimite++
     if (d.incompleto) t.diasIncompletos++
   }
@@ -548,6 +583,8 @@ export function montarDias(
       r.incompleto ||
       r.acimaDoLimite ||
       r.intervaloCurto ||
+      r.semBatidaAlmoco ||
+      r.atrasoAlmoco > 0 ||
       !!r.conflitoAlmoco
     return {
       ...r,

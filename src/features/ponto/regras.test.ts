@@ -141,14 +141,38 @@ describe('ponto', () => {
     expect(calcularDia('2026-12-01', [], cad, false, 60).conflitoAlmoco).toMatch(/sem batidas/)
   })
 
-  it('aviso não cobra o almoço', () => {
-    // Depois da entrada, nada ao meio-dia; aviso só perto da saída.
-    expect(avisoDeBatida(cad, '2026-12-01', minutosDe('11:58'), 1)).toBeNull()
-    expect(avisoDeBatida(cad, '2026-12-01', minutosDe('17:45'), 1)?.nome).toBe('Saída')
+  it('almoço obrigatório: aviso, sem batida e atraso na volta', () => {
+    // Depois da entrada, aviso da saída para o almoço ao meio-dia; perto da saída, o da saída.
+    expect(avisoDeBatida(cad, '2026-12-18', minutosDe('11:50'), 1)).toBeNull()
+    expect(avisoDeBatida(cad, '2026-12-18', minutosDe('11:58'), 1)?.nome).toBe(
+      'Saída para o almoço',
+    )
+    expect(avisoDeBatida(cad, '2026-12-18', minutosDe('17:45'), 1)?.nome).toBe('Saída')
+    // Entrou à tarde: não cobra o almoço.
+    expect(
+      avisoDeBatida(cad, '2026-12-18', minutosDe('14:00'), 1, false, null, minutosDe('13:30')),
+    ).toBeNull()
     // Bateu a saída para o almoço: avisa a volta.
-    expect(avisoDeBatida(cad, '2026-12-01', minutosDe('12:58'), 2)?.nome).toBe('Volta do almoço')
+    expect(avisoDeBatida(cad, '2026-12-18', minutosDe('12:58'), 2)?.nome).toBe('Volta do almoço')
     expect(proximaBatida(1, minutosDe('12:00'), '13:00')).toBe('Saída para o almoço')
     expect(proximaBatida(1, minutosDe('15:00'), '13:00')).toBe('Saída')
+
+    // Sem bater o almoço a partir de 18/12: desconta e marca para conferir.
+    const sem = calcularDia('2026-12-18', b(['08:00', '17:48']), cad, false)
+    expect(sem.semBatidaAlmoco).toBe(true)
+    expect(sem.almocoPresumido).toBe(60)
+    expect(calcularDia('2026-12-17', b(['08:00', '17:48']), cad, false).semBatidaAlmoco).toBe(false)
+    // Com a anotação "não almocei", não marca.
+    expect(calcularDia('2026-12-18', b(['08:00', '17:48']), cad, false, 60).semBatidaAlmoco).toBe(
+      false,
+    )
+    // Voltou 13:30 de um almoço de 1 h: 30 min de atraso (tolerância 10).
+    const atr = calcularDia('2026-12-18', b(['08:00', '12:00', '13:30', '17:48']), cad, false)
+    expect(atr.atrasoAlmoco).toBe(30)
+    expect(atr.falta).toBe(30)
+    expect(
+      calcularDia('2026-12-18', b(['08:00', '12:00', '13:05', '17:48']), cad, false).atrasoAlmoco,
+    ).toBe(0)
   })
 
   it('escala da agenda muda a entrada e a saída esperadas', () => {

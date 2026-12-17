@@ -340,6 +340,12 @@ function MesAba({ unicoDia = false }: { unicoDia?: boolean }) {
                   >
                     Extra almoço
                   </th>
+                  <th
+                    className="p-2"
+                    title="Almoço batido mais longo que o previsto; já está dentro das faltas"
+                  >
+                    Atraso almoço
+                  </th>
                   <th className="p-2">Faltas</th>
                   <th className="p-2">Saldo</th>
                   <th className="p-2">Conferir</th>
@@ -368,6 +374,22 @@ function MesAba({ unicoDia = false }: { unicoDia?: boolean }) {
                       <td className="p-2 tabular-nums">{hhmm(l.total.extra100)}</td>
                       <td className="p-2 tabular-nums">
                         {l.total.extraAlmoco ? hhmm(l.total.extraAlmoco) : ''}
+                      </td>
+                      <td
+                        className={cn(
+                          'p-2 tabular-nums',
+                          l.total.atrasoAlmoco > 0 && 'font-semibold text-perigo',
+                        )}
+                      >
+                        {l.total.atrasoAlmoco ? hhmm(l.total.atrasoAlmoco) : ''}
+                        {l.total.diasSemBatidaAlmoco > 0 && (
+                          <span
+                            className="ml-1 text-xs font-normal text-alerta"
+                            title="Dias sem bater o almoço"
+                          >
+                            ({l.total.diasSemBatidaAlmoco} sem bater)
+                          </span>
+                        )}
                       </td>
                       <td className="p-2 tabular-nums">{hhmm(l.total.falta)}</td>
                       <td
@@ -471,7 +493,7 @@ function BatidasDoDia({
       )}
       {dia.almocoPresumido > 0 && (
         <span className="text-xs text-texto-suave">
-          intervalo pré-assinalado {cadastro.saida_intervalo.slice(0, 5)}–
+          sem batida do almoço: descontado {cadastro.saida_intervalo.slice(0, 5)}–
           {cadastro.volta_intervalo.slice(0, 5)}
         </span>
       )}
@@ -574,6 +596,12 @@ function DetalheFuncionario({
                   <Etiqueta cor="verde">Extra do almoço +{hhmm(d.extraAlmoco)}</Etiqueta>
                 )}
                 {d.conflitoAlmoco && <Etiqueta cor="perigo">Conflito no almoço</Etiqueta>}
+                {d.semBatidaAlmoco && <Etiqueta cor="alerta">Sem batida do almoço</Etiqueta>}
+                {d.atrasoAlmoco > 0 && (
+                  <Etiqueta cor="alerta">
+                    Atraso na volta do almoço +{hhmm(d.atrasoAlmoco)}
+                  </Etiqueta>
+                )}
                 {d.conferido && <Etiqueta cor="verde">Conferido</Etiqueta>}
                 <span className="ml-auto text-xs text-texto-suave tabular-nums">
                   {hhmm(d.trabalhado)}
