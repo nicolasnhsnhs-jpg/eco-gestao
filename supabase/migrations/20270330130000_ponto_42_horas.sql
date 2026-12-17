@@ -1,6 +1,6 @@
 -- =============================================================================
 -- Ponto: 42 horas por semana (decidido 17/12/2026, valendo desde 16/12).
---   Segunda a sexta 07:45–12:00 e 13:20–17:30 (8h25 = 42h05 por semana).
+--   Segunda a sexta 07:46–12:00 e 13:20–17:30 (8h24 = 42h00 por semana).
 -- Antes: 07:30–12:00 e 13:20–17:30 (8h40 = 43h20; a conta 42 ÷ 5 = 8,4 foi lida
 -- como 8h40, mas 8,4 h = 8h24).
 --
@@ -27,20 +27,20 @@ as $$
 $$;
 
 alter table public.ponto_funcionarios
-  alter column entrada set default '07:45',
+  alter column entrada set default '07:46',
   alter column volta_intervalo set default '13:20',
   alter column saida set default '17:30',
   alter column intervalo_min set default 80,
-  alter column jornada set default '{"0":0,"1":505,"2":505,"3":505,"4":505,"5":505,"6":0}'::jsonb;
+  alter column jornada set default '{"0":0,"1":504,"2":504,"3":504,"4":504,"5":504,"6":0}'::jsonb;
 
 -- Quem está no horário único (o de 14/12) passa para o novo. Quem a gestão mudou
--- à mão fica como está. (No dev, a 1ª versão desta migração tinha posto 13:30 e
--- sexta 17:00: volta também.)
+-- à mão fica como está. (No dev, versões anteriores desta migração puseram 13:30 /
+-- sexta 17:00 e depois 07:45: voltam também.)
 update public.ponto_funcionarios
-   set entrada = '07:45', saida_intervalo = '12:00', volta_intervalo = '13:20',
+   set entrada = '07:46', saida_intervalo = '12:00', volta_intervalo = '13:20',
        saida = '17:30', intervalo_min = 80,
-       jornada = '{"0":0,"1":505,"2":505,"3":505,"4":505,"5":505,"6":0}'::jsonb
- where entrada = '07:30' and saida_intervalo = '12:00' and saida = '17:30'
+       jornada = '{"0":0,"1":504,"2":504,"3":504,"4":504,"5":504,"6":0}'::jsonb
+ where entrada in ('07:30', '07:45') and saida_intervalo = '12:00' and saida = '17:30'
    and volta_intervalo in ('13:20', '13:30');
 
 -- Saída prevista do cadastro (sem escala na agenda) pelo dia da semana.
@@ -354,11 +354,11 @@ begin
 
   select * into v_func from public.ponto_funcionarios where perfil_id = p_perfil;
   if v_func.perfil_id is null then
-    -- Horário único da empresa (desde 17/12/2026: 07:45–12:00 / 13:20–17:30, jornada
+    -- Horário único da empresa (desde 17/12/2026: 07:46–12:00 / 13:20–17:30, jornada
     -- padrão da coluna). p_modelo fica só por compatibilidade.
     insert into public.ponto_funcionarios
       (perfil_id, entrada, saida_intervalo, volta_intervalo, saida, intervalo_min, criado_por)
-    values (p_perfil, '07:45', '12:00', '13:20', '17:30', 80, auth.uid());
+    values (p_perfil, '07:46', '12:00', '13:20', '17:30', 80, auth.uid());
   elsif not v_func.ativo then
     raise exception 'A gestão marcou esta pessoa como "não bate ponto".' using errcode = '42501';
   end if;

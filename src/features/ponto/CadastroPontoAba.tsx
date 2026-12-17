@@ -37,21 +37,21 @@ import { TermoRosto } from './PontoPage'
 import { hhmm, minutosDe, saidaDoCadastro, textoHorario } from './regras'
 
 /**
- * Horário da empresa, igual para todos, segunda a sexta: 07:45–12:00 / 13:20–17:30
- * (8h25 = 42h05 por semana; decidido 17/12, valendo desde 16/12). Antes 07:30 (8h40 =
+ * Horário da empresa, igual para todos, segunda a sexta: 07:46–12:00 / 13:20–17:30
+ * (8h24 = 42h por semana; decidido 17/12, valendo desde 16/12). Antes 07:30 (8h40 =
  * 43h20: a conta 42 ÷ 5 = 8,4 foi lida como 8h40, mas 8,4 h = 8h24). A sexta pode ter
  * saída própria no cadastro (a jornada é por dia). Antes ainda havia Operacional e
  * Administrativo.
  */
 export const HORARIO_PADRAO = {
-  entrada: '07:45',
+  entrada: '07:46',
   saida_intervalo: '12:00',
   volta_intervalo: '13:20',
   saida: '17:30',
   saida_sexta: '17:30',
 } as const
 
-/** "07:45–12:00 · 13:20–17:30" do horário padrão (com a sexta à parte, se for outra). */
+/** "07:46–12:00 · 13:20–17:30" do horário padrão (com a sexta à parte, se for outra). */
 export const TEXTO_HORARIO_PADRAO = `${HORARIO_PADRAO.entrada}–${HORARIO_PADRAO.saida_intervalo} · ${HORARIO_PADRAO.volta_intervalo}–${HORARIO_PADRAO.saida}${(HORARIO_PADRAO.saida_sexta as string) === HORARIO_PADRAO.saida ? '' : ` (sex até ${HORARIO_PADRAO.saida_sexta})`}`
 
 const SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
