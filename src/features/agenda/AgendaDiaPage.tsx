@@ -719,7 +719,8 @@ function Linhas({
 
   const adicionar = () => {
     const ultima = lista.at(-1)
-    const hora = ultima?.hora ?? '07:30'
+    // Primeira linha do dia: o horário padrão do ponto (07:46); as outras seguem a de cima.
+    const hora = ultima?.hora ?? `07:${MINUTOS_INICIO}`
     criar.mutate(
       { hora, ordem: Math.max(0, ...lista.map((i) => i.ordem)) + 1, almoco: almocoPadrao(hora) },
       {
