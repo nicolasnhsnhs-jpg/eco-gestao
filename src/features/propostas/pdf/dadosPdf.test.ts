@@ -15,7 +15,9 @@ import {
 import {
   linhasDoTexto,
   montarDadosPdf,
+  rotuloValorContrato,
   valorAnualDosItens,
+  valoresDoContrato,
   type ItemBase,
   type PropostaBase,
 } from './dadosPdf'
@@ -349,10 +351,38 @@ describe('montarDadosPdf', () => {
       null,
       vendedor,
     )
+    // 10 meses: 600 × 2 (semestral) + 200 × 10 (por mês)
     const t2 = semValor.custos.map((c) => c.texto)
-    expect(t2[0]).toContain('R$ 3.600,00')
+    expect(t2[0]).toContain('Valor do contrato por 10 (dez) meses: **R$ 3.200,00')
     expect(t2).toContain('Controle de pragas')
-    expect(t2.some((t) => t.includes('10 parcelas mensais de R$ 360,00'))).toBe(true)
+    expect(t2.some((t) => t.includes('10 parcelas mensais de R$ 320,00'))).toBe(true)
+  })
+
+  it('contrato de 6 meses: soma os serviços só no período', () => {
+    const itens = [
+      item({ descricao: 'Limpeza de reservatórios', valor_unitario: 600, periodicidade_meses: 6 }),
+      item({ descricao: 'Desratização', valor_unitario: 300, periodicidade_meses: 3 }),
+      item({ descricao: 'Controle de pragas', valor_unitario: 200, cobranca: 'mensal' }),
+      item({ descricao: 'Higienização', valor_unitario: 100, periodicidade_meses: 12 }),
+    ]
+    // 600 × 1 + 300 × 2 + 200 × 6 + 100 × 1
+    expect(valorAnualDosItens(itens, 6)).toBe(2500)
+    expect(valoresDoContrato(base({ tipo: 'contrato', contrato_parcelas: 6, itens }))).toEqual({
+      total: 2500,
+      parcelas: 6,
+      parcela: 416.67,
+    })
+    expect(rotuloValorContrato(6)).toBe('Valor do contrato (6 meses)')
+    expect(rotuloValorContrato(12)).toBe('Valor anual do contrato')
+    const d = montarDadosPdf(
+      base({ tipo: 'contrato', contrato_parcelas: 6, itens }),
+      cliente,
+      null,
+      vendedor,
+    )
+    const textos = d.custos.map((c) => c.texto)
+    expect(textos[0]).toContain('Valor do contrato por 6 (seis) meses: **R$ 2.500,00')
+    expect(textos.some((t) => t.includes('**6 parcelas mensais de R$ 416,67'))).toBe(true)
   })
 
   it('contrato completo: memorial com o texto de cada serviço, seções fixas e investimento', () => {

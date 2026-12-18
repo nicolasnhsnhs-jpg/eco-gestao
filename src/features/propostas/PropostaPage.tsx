@@ -31,7 +31,7 @@ import { EnviarAoFinanceiro } from './EnviarAoFinanceiro'
 import { etapasDaProposta } from './etapas'
 import { JanelaExecucao } from './JanelaExecucao'
 import { descreverPrazos, nomeFrequencia, prazosDe, textoPagamento } from './modelos'
-import { valoresDoContrato } from './pdf/dadosPdf'
+import { rotuloValorContrato, valoresDoContrato } from './pdf/dadosPdf'
 import { AcoesPdfProposta } from './pdf/PdfProposta'
 import { propostaGravadaParaBase, taxasDoItem } from './pdf/usoPdf'
 
@@ -338,12 +338,12 @@ function valorComTaxas(i: PropostaCompleta['itens'][number]) {
   return (base + taxas) / 100
 }
 
-/** Valor anual e parcelas da proposta de contrato. */
+/** Valor do contrato (anual ou do período) e parcelas da proposta de contrato. */
 function DadosContrato({ p }: { p: PropostaCompleta }) {
-  const { anual, parcelas, parcela } = valoresDoContrato(propostaGravadaParaBase(p))
+  const { total, parcelas, parcela } = valoresDoContrato(propostaGravadaParaBase(p))
   return (
     <>
-      <Dado rotulo="Valor anual do contrato" valor={formatarReais(anual)} />
+      <Dado rotulo={rotuloValorContrato(parcelas)} valor={formatarReais(total)} />
       <Dado rotulo="Parcelas" valor={`${parcelas}× de ${formatarReais(parcela)}`} />
     </>
   )

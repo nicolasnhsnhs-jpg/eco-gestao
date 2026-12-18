@@ -73,7 +73,7 @@ import {
   textoAtendimento,
   type ChaveModelo,
 } from './modelos'
-import { valoresDoContrato, valorAnualDosItens } from './pdf/dadosPdf'
+import { rotuloValorContrato, valoresDoContrato, valorAnualDosItens } from './pdf/dadosPdf'
 import { PreviaPdf } from '@/components/PreviaPdf'
 import { pdfDaProposta, taxasDoItem, useVendedorPdf } from './pdf/usoPdf'
 
@@ -389,7 +389,11 @@ function Formulario({ proposta }: { proposta?: PropostaCompleta }) {
               {(
                 [
                   ['avulsa', 'Serviço avulso', 'Valor do serviço, pago uma vez.'],
-                  ['contrato', 'Contrato', 'Valor anual, pago em parcelas mensais.'],
+                  [
+                    'contrato',
+                    'Contrato',
+                    'Valor do período (12 meses ou menos), pago em parcelas mensais.',
+                  ],
                 ] as const
               ).map(([valor, nome, dica]) => {
                 const marcado = valores.tipo === valor
@@ -427,7 +431,11 @@ function Formulario({ proposta }: { proposta?: PropostaCompleta }) {
               >
                 {(
                   [
-                    ['tradicional', 'Proposta tradicional', 'O modelo de sempre, com valor anual.'],
+                    [
+                      'tradicional',
+                      'Proposta tradicional',
+                      'O modelo de sempre, com o valor do contrato.',
+                    ],
                     [
                       'completo',
                       'Proposta contratual completa',
@@ -574,7 +582,7 @@ function Formulario({ proposta }: { proposta?: PropostaCompleta }) {
               {contrato ? (
                 <SomaDoContrato
                   porMes={totalMensal(valores.itens ?? [])}
-                  somaNoAno={valorAnualDosItens(base.itens)}
+                  somaNoAno={valorAnualDosItens(base.itens, contratoCalculado.parcelas)}
                   {...contratoCalculado}
                   informado={!!valores.contrato_valor_anual?.trim()}
                 />
@@ -612,19 +620,12 @@ function Formulario({ proposta }: { proposta?: PropostaCompleta }) {
             {contrato && !completo && (
               <div className="grid gap-4 rounded-xl bg-fundo-suave p-3 sm:col-span-2 sm:grid-cols-2">
                 <p className="text-sm sm:col-span-2">
-                  <strong>Contrato:</strong> o PDF mostra o valor anual, os serviços que ele
-                  contempla (com a frequência) e as parcelas mensais.
+                  <strong>Contrato:</strong> o PDF mostra o valor do contrato, os serviços que ele
+                  contempla (com a frequência) e as parcelas mensais. Uma parcela por mês: 12 =
+                  contrato anual; para um contrato mais curto, ponha os meses (ex.: 6).
                 </p>
-                <CampoValor
-                  form={form}
-                  nome="contrato_valor_anual"
-                  rotulo="Valor anual do contrato (R$)"
-                  placeholder={valorParaCampo(valorAnualDosItens(base.itens))}
-                  dica="Em branco: a soma dos serviços no ano (o valor em cinza)."
-                  erro={errors.contrato_valor_anual?.message}
-                />
                 <Campo
-                  rotulo="Parcelas mensais"
+                  rotulo="Período do contrato (meses)"
                   htmlFor="parcelas"
                   erro={errors.contrato_parcelas?.message}
                   dica={`${contratoCalculado.parcelas}× de ${formatarReais(contratoCalculado.parcela)}`}
@@ -635,6 +636,16 @@ function Formulario({ proposta }: { proposta?: PropostaCompleta }) {
                     {...form.register('contrato_parcelas')}
                   />
                 </Campo>
+                <CampoValor
+                  form={form}
+                  nome="contrato_valor_anual"
+                  rotulo={`${rotuloValorContrato(contratoCalculado.parcelas)} (R$)`}
+                  placeholder={valorParaCampo(
+                    valorAnualDosItens(base.itens, contratoCalculado.parcelas),
+                  )}
+                  dica="Em branco: a soma dos serviços no período (o valor em cinza)."
+                  erro={errors.contrato_valor_anual?.message}
+                />
               </div>
             )}
             <Campo
@@ -773,14 +784,14 @@ function totalMensal(itens: FormItem[]) {
 function SomaDoContrato({
   porMes,
   somaNoAno,
-  anual,
+  total,
   parcelas,
   parcela,
   informado,
 }: {
   porMes: number
   somaNoAno: number
-  anual: number
+  total: number
   parcelas: number
   parcela: number
   informado: boolean
@@ -793,12 +804,15 @@ function SomaDoContrato({
         </p>
       )}
       <p className="text-lg">
-        No ano: <strong>{formatarReais(anual)}</strong>
+        {parcelas === 12
+          ? 'No ano'
+          : `No contrato (${parcelas} ${parcelas === 1 ? 'mês' : 'meses'})`}
+        : <strong>{formatarReais(total)}</strong>
       </p>
       <p className="text-sm text-texto-suave">
         {parcelas}× de {formatarReais(parcela)}
-        {informado && Math.abs(anual - somaNoAno) >= 0.01 && (
-          <> · soma dos serviços no ano: {formatarReais(somaNoAno)}</>
+        {informado && Math.abs(total - somaNoAno) >= 0.01 && (
+          <> · soma dos serviços: {formatarReais(somaNoAno)}</>
         )}
       </p>
     </div>

@@ -1,6 +1,7 @@
 import { formatarCep, formatarDocumento, formatarTelefone } from '@/lib/documentos'
 import { formatarData } from '@/lib/datas'
 import { formatarReais } from '@/lib/dinheiro'
+import { inteiroPorExtenso } from '@/lib/extenso'
 
 import {
   introducaoContrato,
@@ -54,7 +55,10 @@ export type TaxaBase = { descricao: string; valor: number }
 
 export type PropostaBase = {
   numero?: string | null
-  /** Contrato: valor anual (vazio = soma dos serviços) pago em parcelas mensais. */
+  /**
+   * Contrato: valor total (vazio = soma dos serviços no período), pago em parcelas mensais;
+   * as parcelas são os meses do contrato. O nome diz "anual" porque o padrão é 12 meses.
+   */
   tipo?: 'avulsa' | 'contrato' | string | null
   contrato_valor_anual?: number | null
   contrato_parcelas?: number | null
@@ -343,7 +347,7 @@ function memorialDescritivo(p: PropostaBase, cliente: string) {
   itens.push(...secoesFixas(p.itens, cliente))
 
   const custos: LinhaCusto[] = []
-  const meses = p.contrato_parcelas && p.contrato_parcelas > 0 ? p.contrato_parcelas : 12
+  const meses = mesesDoContrato(p)
   custos.push({ tipo: 'paragrafo', texto: textoInvestimento(meses) })
   custos.push({ tipo: 'espaco', texto: '' })
 
@@ -432,31 +436,46 @@ function memorialDescritivo(p: PropostaBase, cliente: string) {
 const juntarComE = (l: string[]) =>
   l.length <= 1 ? (l[0] ?? '') : `${l.slice(0, -1).join(', ')} e ${l[l.length - 1]}`
 
-/** Quantas vezes o serviço acontece no ano, pela frequência (avulso = 1). */
-function vezesNoAno(i: ItemBase) {
-  if (i.frequencia === 'semanal') return 52
-  if (i.frequencia === 'quinzenal') return 26
-  return i.periodicidade_meses ? Math.max(1, Math.round(12 / i.periodicidade_meses)) : 1
+/** Quantas vezes o serviço acontece em `meses` meses, pela frequência (avulso = 1). */
+function vezesNoPeriodo(i: ItemBase, meses: number) {
+  if (i.frequencia === 'semanal') return Math.max(1, Math.round((52 * meses) / 12))
+  if (i.frequencia === 'quinzenal') return Math.max(1, Math.round((26 * meses) / 12))
+  return i.periodicidade_meses ? Math.max(1, Math.round(meses / i.periodicidade_meses)) : 1
 }
 
 /**
- * Valor anual estimado pelos serviços: cobrança por mês × 12; por visita ou valor
- * do serviço × vezes no ano. É o que vale quando o valor anual fica em branco.
+ * Valor estimado pelos serviços no período do contrato (padrão 12 meses): cobrança por
+ * mês × meses; por visita ou valor do serviço × vezes no período. É o que vale quando o
+ * valor do contrato fica em branco.
  */
-export function valorAnualDosItens(itens: ItemBase[]) {
+export function valorAnualDosItens(itens: ItemBase[], meses = 12) {
   return (
     itens.reduce((s, i) => {
-      const vezes = i.cobranca === 'mensal' ? 12 : vezesNoAno(i)
+      const vezes = i.cobranca === 'mensal' ? meses : vezesNoPeriodo(i, meses)
       return s + centavos(valorItem(i)) * vezes
     }, 0) / 100
   )
 }
 
-/** Valor anual do contrato e das parcelas (em reais, a parcela arredondada nos centavos). */
+/** Meses do contrato: uma parcela por mês (padrão 12). */
+export function mesesDoContrato(p: Pick<PropostaBase, 'contrato_parcelas'>) {
+  return p.contrato_parcelas && p.contrato_parcelas > 0 ? p.contrato_parcelas : 12
+}
+
+/**
+ * Valor total do contrato e das parcelas (em reais, a parcela arredondada nos centavos).
+ * As parcelas são os meses do contrato: 12 = anual; 6 = contrato de 6 meses.
+ */
 export function valoresDoContrato(p: PropostaBase) {
-  const anual = p.contrato_valor_anual ?? valorAnualDosItens(p.itens)
-  const parcelas = p.contrato_parcelas && p.contrato_parcelas > 0 ? p.contrato_parcelas : 12
-  return { anual, parcelas, parcela: Math.round((anual * 100) / parcelas) / 100 }
+  const parcelas = mesesDoContrato(p)
+  const total = p.contrato_valor_anual ?? valorAnualDosItens(p.itens, parcelas)
+  return { total, parcelas, parcela: Math.round((total * 100) / parcelas) / 100 }
+}
+
+/** "Valor anual do contrato" (12 meses) ou "Valor do contrato (6 meses)". */
+export function rotuloValorContrato(meses: number) {
+  if (meses === 12) return 'Valor anual do contrato'
+  return `Valor do contrato (${meses} ${meses === 1 ? 'mês' : 'meses'})`
 }
 
 /**
@@ -464,13 +483,18 @@ export function valoresDoContrato(p: PropostaBase) {
  *   Valor anual do contrato: R$ 6.000,00 (...), contemplando:
  *   • Limpeza de reservatórios - semestral
  *   Forma de pagamento: 12 parcelas mensais de R$ 500,00 (...), boleto bancário.
+ * Com outro período: "Valor do contrato por 6 (seis) meses: ...".
  */
 function custosDoContrato(p: PropostaBase): LinhaCusto[] {
-  const { anual, parcelas, parcela } = valoresDoContrato(p)
+  const { total, parcelas, parcela } = valoresDoContrato(p)
+  const rotulo =
+    parcelas === 12
+      ? 'Valor anual do contrato'
+      : `Valor do contrato por ${parcelas} (${inteiroPorExtenso(parcelas)}) ${parcelas === 1 ? 'mês' : 'meses'}`
   const linhas: LinhaCusto[] = [
     {
       tipo: 'linha',
-      texto: `Valor anual do contrato: **${valorComExtenso(anual)}**, contemplando:`,
+      texto: `${rotulo}: **${valorComExtenso(total)}**, contemplando:`,
     },
   ]
   for (const i of p.itens) {
