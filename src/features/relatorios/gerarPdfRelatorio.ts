@@ -1,10 +1,19 @@
 import fontkit from '@pdf-lib/fontkit'
-import { PDFDocument, rgb, type PDFFont, type PDFImage, type PDFPage, type RGB } from 'pdf-lib'
+import {
+  degrees,
+  PDFDocument,
+  rgb,
+  type PDFFont,
+  type PDFImage,
+  type PDFPage,
+  type RGB,
+} from 'pdf-lib'
 
 import { textoSeguro } from '@/features/os/pdf/gerarPdfOs'
 import { dataPorExtenso, recursosPdf } from '@/features/propostas/pdf/gerarPdfProposta'
 import { UNIDADE } from '@/lib/unidade'
 
+import { dataCurta, mesCurto, type OcorrenciaVisita, type RelatorioCompleto } from './completo'
 import { lerTextoVisita, type RelatorioMensal } from './montarRelatorio'
 
 /*
@@ -232,13 +241,68 @@ export async function gerarPdfRelatorio(
         rico(partes, { justificar: true })
       }
     }
+    if (r.completo && v.ocorrencias?.length) planilhaOcorrencias(v.ocorrencias)
+  }
+
+  /** Planilha de gerenciamento de ocorrências da visita (modelo completo). */
+  function planilhaOcorrencias(linhas: OcorrenciaVisita[]) {
+    const ALTURA = 12.5
+    const colunas = [104, 66, 66, LARGURA - 236]
+    const xs: number[] = []
+    colunas.forEach((_, i) => xs.push(i === 0 ? M : xs[i - 1] + colunas[i - 1]))
+    y -= 4
+    garantir(14 + ALTURA * 4)
+    rico([{ texto: 'PLANILHA DE GERENCIAMENTO DE OCORRÊNCIAS COM PRAGAS', negrito: true }], {
+      tamanho: 8.5,
+    })
+    const linha = (celulas: string[], cabecalho: boolean) => {
+      garantir(ALTURA)
+      celulas.forEach((t, i) => {
+        p.drawRectangle({
+          x: xs[i],
+          y: y - ALTURA,
+          width: colunas[i],
+          height: ALTURA,
+          borderColor: COR.suave,
+          borderWidth: 0.5,
+          color: cabecalho ? COR.limaClaro : undefined,
+        })
+        const fonte = cabecalho ? f.negrito : f.normal
+        const texto = caber(t, fonte, 7.6, colunas[i] - 6)
+        escrever(
+          p,
+          texto,
+          i === 3 && !cabecalho ? xs[i] + 4 : xs[i] + colunas[i] / 2,
+          y - ALTURA + 3.6,
+          7.6,
+          fonte,
+          COR.texto,
+          i === 3 && !cabecalho ? 'esquerda' : 'centro',
+        )
+      })
+      y -= ALTURA
+    }
+    linha(['Pragas Encontradas', 'Quant. Vivos', 'Quant. Mortos', 'Áreas e comentários'], true)
+    const numero = (n: number | null) => (n ? n.toLocaleString('pt-BR') : '-')
+    for (const o of linhas) linha([o.praga, numero(o.vivos), numero(o.mortos), o.comentario], false)
+    y -= 4
   }
 
   // ---- 3. Resultado dos dispositivos de monitoramento ----
   const g = r.grafico
   const temRoedores = g.instalados + g.capturados + g.consumidas + g.degradadas > 0
   const temInsetos = r.capturasInsetos.some((c) => c.n > 0)
-  if (temRoedores || temInsetos) {
+  const c = r.completo
+  if (c) {
+    const graficos = graficosCompletos(c)
+    if (graficos.length) {
+      secao('Resultado da avaliação dos dispositivos de monitoramento', 210)
+      for (const gr of graficos) {
+        garantir(alturaGrafico(gr) + 8)
+        y = graficoAgrupado(p, f, y, gr) - 10
+      }
+    }
+  } else if (temRoedores || temInsetos) {
     secao('Resultado da avaliação dos dispositivos de monitoramento', 190)
     if (temRoedores) {
       y = graficoBarras(
@@ -480,4 +544,317 @@ function graficoBarras(
       .forEach((l, k) => escrever(p, l, cx, base - 11 - k * 9, 7.5, f.medio, COR.texto, 'centro'))
   })
   return base - 42
+}
+
+// -----------------------------------------------------------------------------
+// Modelo completo: gráficos de colunas agrupadas (uma cor por série), como os da
+// Neovia: externos e internos por visita, anual, volume do mês, cliente e histórico.
+// -----------------------------------------------------------------------------
+
+const MESES = [
+  'Janeiro',
+  'Fevereiro',
+  'Março',
+  'Abril',
+  'Maio',
+  'Junho',
+  'Julho',
+  'Agosto',
+  'Setembro',
+  'Outubro',
+  'Novembro',
+  'Dezembro',
+]
+
+const COR_SERIE = {
+  instalados: hex('#9BBB59'),
+  consumidos: hex('#E3261C'),
+  capturados: hex('#7F60A0'),
+  degradados: hex('#4BACC6'),
+  substituidos: hex('#F2B705'),
+}
+
+/** Cores das pragas (volume do mês, cliente e histórico), sempre a mesma por praga. */
+const PALETA_PRAGAS = [
+  hex('#1F6E8C'),
+  hex('#ED7D31'),
+  hex('#2E8B3E'),
+  hex('#7F60A0'),
+  hex('#C0392B'),
+  hex('#E0A526'),
+  hex('#4BACC6'),
+  hex('#7A8C99'),
+  hex('#8C564B'),
+  hex('#D45D9B'),
+  hex('#5B9BD5'),
+  hex('#70AD47'),
+]
+
+export type Serie = { nome: string; cor: RGB; valores: number[]; semNumero?: boolean }
+export type GraficoAgrupado = {
+  titulo: string
+  eixo: string
+  categorias: string[]
+  series: Serie[]
+  /** Rótulos das categorias inclinados (datas). */
+  girar?: boolean
+}
+
+export function graficosCompletos(c: RelatorioCompleto): GraficoAgrupado[] {
+  const [ano, mesNum] = c.mes.split('-')
+  const nomeMes = `${MESES[Number(mesNum) - 1] ?? ''}/${ano}`
+  const lista: GraficoAgrupado[] = []
+  const pontos = (titulo: string, linhas: RelatorioCompleto['externos'], comCaptura: boolean) => {
+    if (!linhas.length) return
+    const serie = (
+      nome: string,
+      cor: RGB,
+      campo: keyof (typeof linhas)[number],
+      semNumero = false,
+    ) => ({
+      nome,
+      cor,
+      valores: linhas.map((l) => Number(l[campo]) || 0),
+      semNumero,
+    })
+    lista.push({
+      titulo,
+      eixo: 'Pontos de Iscagem',
+      categorias: linhas.map((l) => dataCurta(l.data)),
+      girar: true,
+      series: [
+        serie('Instalados', COR_SERIE.instalados, 'instalados', true),
+        serie('Consumidos', COR_SERIE.consumidos, 'consumidos'),
+        ...(comCaptura ? [serie('Capturados', COR_SERIE.capturados, 'capturados')] : []),
+        serie('Degradados', COR_SERIE.degradados, 'degradados'),
+        serie('Total de Substituídas', COR_SERIE.substituidos, 'substituidos'),
+      ],
+    })
+  }
+  pontos(
+    'Frequência de Roedores - Pontos Externos de Monitoramento',
+    c.externos,
+    c.externos.some((l) => l.capturados > 0),
+  )
+  pontos('Frequência de Roedores - Pontos Internos de Monitoramento', c.internos, true)
+
+  if (c.anual.length)
+    lista.push({
+      titulo: 'Frequência de Roedores Anual - Consumos e Capturas',
+      eixo: 'Pontos de Iscagem',
+      categorias: c.anual.map((b) => dataCurta(b.data)),
+      girar: true,
+      series: [
+        {
+          nome: 'Consumidos',
+          cor: COR_SERIE.consumidos,
+          valores: c.anual.map((b) => b.consumidos),
+        },
+        {
+          nome: 'Capturados',
+          cor: COR_SERIE.capturados,
+          valores: c.anual.map((b) => b.capturados),
+        },
+      ],
+    })
+
+  // Uma cor por praga, a mesma nos três gráficos de pragas.
+  const ordem = [
+    ...new Set([
+      ...c.pragasMes.map((x) => x.praga),
+      ...c.historicoMensal.map((x) => x.praga),
+      ...c.registroCliente.map((x) => x.praga),
+    ]),
+  ]
+  const corDa = (praga: string) =>
+    PALETA_PRAGAS[Math.max(0, ordem.indexOf(praga)) % PALETA_PRAGAS.length]
+
+  const doMes = c.pragasMes.filter((x) => x.n > 0)
+  lista.push({
+    titulo: `Volume Total de Pragas Registradas - Campo da O.S. (${nomeMes})`,
+    eixo: 'Quantidades total - Vivas e mortas',
+    categorias: [doMes.length ? '' : 'Nenhuma praga registrada'],
+    series: doMes.map((x) => ({ nome: x.praga, cor: corDa(x.praga), valores: [x.n] })),
+  })
+
+  const cliente = c.registroCliente.filter((x) => x.praga.trim() && x.n > 0)
+  if (cliente.length) {
+    const pragas = [...new Set(cliente.map((x) => x.praga.trim()))]
+    const setores = [...new Set(cliente.map((x) => x.setor.trim() || 'Geral'))]
+    lista.push({
+      titulo: `Registro informado pelo cliente (MIP-Setores) - ${nomeMes}`,
+      eixo: 'Quantidades total - Vivas e mortas',
+      categorias: pragas,
+      series: setores.map((s, i) => ({
+        nome: s,
+        cor: PALETA_PRAGAS[i % PALETA_PRAGAS.length],
+        valores: pragas.map((pr) =>
+          cliente
+            .filter((x) => x.praga.trim() === pr && (x.setor.trim() || 'Geral') === s)
+            .reduce((soma, x) => soma + x.n, 0),
+        ),
+      })),
+    })
+  }
+
+  const meses = [...new Set(c.historicoMensal.map((h) => h.mes))].sort()
+  if (!meses.includes(c.mes)) meses.push(c.mes)
+  meses.sort()
+  const pragasHist = [...new Set(c.historicoMensal.filter((h) => h.n > 0).map((h) => h.praga))]
+  lista.push({
+    titulo: `Volume Total de Pragas Registradas - Histórico Mensal (De ${mesCurto(meses[0])} a ${mesCurto(meses.at(-1)!)})`,
+    eixo: 'Volume total - Vivas e mortas',
+    categorias: meses.map((m) => `Total Mês ${mesCurto(m)}`),
+    series: pragasHist.map((pr) => ({
+      nome: pr,
+      cor: corDa(pr),
+      valores: meses.map((m) =>
+        c.historicoMensal.filter((h) => h.mes === m && h.praga === pr).reduce((s, h) => s + h.n, 0),
+      ),
+    })),
+  })
+  return lista
+}
+
+export const alturaGrafico = (g: GraficoAgrupado) => (g.girar ? 214 : 196)
+
+/** Escala "redonda" (0, 10, 20… ou 0, 20, 40…) que cabe o maior valor. */
+function escala(maximo: number) {
+  const bruto = Math.max(1, maximo) / 4
+  const potencia = 10 ** Math.floor(Math.log10(bruto))
+  const passo = [1, 2, 5, 10].map((k) => k * potencia).find((k) => k >= bruto) ?? bruto
+  const passoInteiro = Math.max(1, Math.round(passo))
+  return { passo: passoInteiro, topo: passoInteiro * Math.max(1, Math.ceil(maximo / passoInteiro)) }
+}
+
+/** Gráfico de colunas agrupadas numa moldura, com legenda e número em cima. Devolve o novo y. */
+export function graficoAgrupado(p: PDFPage, f: Fontes, y: number, g: GraficoAgrupado) {
+  const altura = alturaGrafico(g)
+  const topo = y
+  p.drawRectangle({
+    x: M,
+    y: topo - altura,
+    width: LARGURA,
+    height: altura,
+    borderColor: COR.suave,
+    borderWidth: 0.6,
+  })
+  escrever(
+    p,
+    caber(g.titulo, f.negrito, 9, LARGURA - 16),
+    A4.largura / 2,
+    topo - 14,
+    9,
+    f.negrito,
+    COR.noite,
+    'centro',
+  )
+
+  // Legenda: quadradinho colorido + nome, centralizada (quebra em duas linhas se precisar).
+  const itens = g.series.map((s) => ({
+    s,
+    w: 9 + f.normal.widthOfTextAtSize(textoSeguro(s.nome), 7.6) + 12,
+  }))
+  const linhasLegenda: (typeof itens)[] = [[]]
+  for (const it of itens) {
+    const atual = linhasLegenda.at(-1)!
+    if (atual.reduce((s, x) => s + x.w, 0) + it.w > LARGURA - 20 && atual.length)
+      linhasLegenda.push([it])
+    else atual.push(it)
+  }
+  linhasLegenda.forEach((linha, k) => {
+    let x = A4.largura / 2 - linha.reduce((s, it) => s + it.w, 0) / 2
+    const yl = topo - 27 - k * 10
+    for (const { s, w } of linha) {
+      p.drawRectangle({ x, y: yl - 0.5, width: 6, height: 6, color: s.cor })
+      escrever(p, s.nome, x + 9, yl, 7.6, f.normal, COR.texto)
+      x += w
+    }
+  })
+
+  const esquerda = M + 44
+  const direita = M + LARGURA - 14
+  const alto = topo - 36 - linhasLegenda.length * 10
+  const base = topo - altura + (g.girar ? 46 : 26)
+  const maximo = Math.max(0, ...g.series.flatMap((s) => s.valores))
+  const { passo, topo: topoEscala } = escala(maximo)
+  for (let v = 0; v <= topoEscala; v += passo) {
+    const yl = base + (v / topoEscala) * (alto - base)
+    p.drawLine({
+      start: { x: esquerda, y: yl },
+      end: { x: direita, y: yl },
+      thickness: 0.4,
+      color: COR.borda,
+    })
+    escrever(p, String(v), esquerda - 5, yl - 2.6, 7, f.normal, COR.suave, 'direita')
+  }
+  p.drawLine({
+    start: { x: esquerda, y: base },
+    end: { x: direita, y: base },
+    thickness: 0.7,
+    color: COR.suave,
+  })
+  // Título do eixo, em pé.
+  const eixo = caber(g.eixo, f.negrito, 7.2, alto - base)
+  const larguraEixo = f.negrito.widthOfTextAtSize(eixo, 7.2)
+  p.drawText(eixo, {
+    x: M + 13,
+    y: (alto + base) / 2 - larguraEixo / 2,
+    size: 7.2,
+    font: f.negrito,
+    color: COR.texto,
+    rotate: degrees(90),
+  })
+
+  const n = Math.max(1, g.categorias.length)
+  const larguraGrupo = (direita - esquerda) / n
+  const series = Math.max(1, g.series.length)
+  const larguraBarra = Math.min(g.girar ? 16 : 70, (larguraGrupo * 0.78) / series)
+  g.categorias.forEach((cat, i) => {
+    const cx = esquerda + larguraGrupo * i + larguraGrupo / 2
+    const x0 = cx - (larguraBarra * series) / 2
+    g.series.forEach((s, k) => {
+      const valor = s.valores[i] ?? 0
+      const h = (valor / topoEscala) * (alto - base)
+      const x = x0 + k * larguraBarra
+      if (h > 0)
+        p.drawRectangle({ x: x + 0.4, y: base, width: larguraBarra - 0.8, height: h, color: s.cor })
+      if (valor > 0 && !s.semNumero)
+        escrever(
+          p,
+          valor.toLocaleString('pt-BR'),
+          x + larguraBarra / 2,
+          base + h + 3,
+          7.6,
+          f.medio,
+          COR.noite,
+          'centro',
+        )
+    })
+    if (!cat) return
+    if (g.girar) {
+      const t = textoSeguro(cat)
+      const w = f.normal.widthOfTextAtSize(t, 7.2)
+      const cos = Math.SQRT1_2
+      p.drawText(t, {
+        x: cx - w * cos + 2,
+        y: base - 9 - w * cos,
+        size: 7.2,
+        font: f.normal,
+        color: COR.texto,
+        rotate: degrees(45),
+      })
+    } else
+      escrever(
+        p,
+        caber(cat, f.normal, 7.6, larguraGrupo - 4),
+        cx,
+        base - 11,
+        7.6,
+        f.normal,
+        COR.texto,
+        'centro',
+      )
+  })
+  return topo - altura
 }

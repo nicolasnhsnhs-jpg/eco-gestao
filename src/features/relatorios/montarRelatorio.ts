@@ -13,6 +13,8 @@ import {
 } from '../os/tipos/pragas'
 import { dosesMarcadas, type ChecklistProgramas, type EscopoProgramas } from '../os/tipos/programas'
 
+import type { OcorrenciaVisita, RelatorioCompleto } from './completo'
+
 /*
  * Relatório técnico mensal (modelo da Naturovos): junta as OS do mês de um cliente
  * e escreve, para cada visita, o que foi feito, a partir do que o técnico anotou.
@@ -62,6 +64,10 @@ export type VisitaRelatorio = {
   numero: string
   equipe: string
   texto: string
+  /** Modelo completo: a planilha de ocorrências da visita (null = não imprime). */
+  ocorrencias?: OcorrenciaVisita[] | null
+  /** Visita digitada à mão (O.S de papel): não tem O.S no sistema. */
+  manual?: boolean
 }
 
 export type GraficoRoedores = {
@@ -86,6 +92,8 @@ export type RelatorioMensal = {
   produtos: string
   parecer: string
   consideracoes: string
+  /** Modelo completo (gráficos por visita e histórico); sem ele, o relatório simples. */
+  completo?: RelatorioCompleto | null
 }
 
 export const TEXTO_OBJETIVO =

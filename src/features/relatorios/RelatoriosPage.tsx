@@ -1,4 +1,4 @@
-import { FileDown, FileText, History, PencilLine, RotateCcw } from 'lucide-react'
+import { FileDown, FileText, History, PencilLine, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 
 import { PageHeader } from '@/components/PageHeader'
@@ -14,6 +14,7 @@ import { UNIDADE } from '@/lib/unidade'
 import { ClienteSeletor, type ClienteEscolhido } from '../clientes/ClienteSeletor'
 
 import {
+  buscarCompletoAnterior,
   buscarOsParaRelatorio,
   useOsDoPeriodo,
   useRelatoriosEmitidos,
@@ -21,7 +22,39 @@ import {
   type OsDoPeriodo,
   type RelatorioEmitido,
 } from './api'
-import { montarRelatorio, type RelatorioMensal } from './montarRelatorio'
+import {
+  montarCompleto,
+  planilhaVazia,
+  recalcularCompleto,
+  type RelatorioCompleto,
+} from './completo'
+import {
+  PlanilhaVisita,
+  TabelaAnual,
+  TabelaCliente,
+  TabelaDispositivos,
+  TabelaHistorico,
+} from './EditorCompleto'
+import { montarRelatorio, type RelatorioMensal, type VisitaRelatorio } from './montarRelatorio'
+
+/** O cliente usa o modelo completo? Fica lembrado no navegador, por cliente. */
+const chaveCompleto = (clienteId: string) => `eco-relatorio-completo-${clienteId}`
+function lerCompleto(clienteId: string | undefined) {
+  if (!clienteId) return false
+  try {
+    return localStorage.getItem(chaveCompleto(clienteId)) === '1'
+  } catch {
+    return false
+  }
+}
+function gravarCompleto(clienteId: string, sim: boolean) {
+  try {
+    if (sim) localStorage.setItem(chaveCompleto(clienteId), '1')
+    else localStorage.removeItem(chaveCompleto(clienteId))
+  } catch {
+    // Navegação privada: vale só enquanto a tela está aberta.
+  }
+}
 
 /** Formulários que contam como controle de pragas (já vêm marcados). */
 const DE_PRAGAS = new Set(['pragas', 'pragas_simples'])
@@ -38,6 +71,12 @@ function mesPassado() {
   const [a, m] = hojeISO().split('-').map(Number)
   const d = new Date(Date.UTC(a, m - 2, 1))
   return d.toISOString().slice(0, 7)
+}
+
+/** "03/11/2026" → "2026-11-03" (para ordenar as visitas). */
+const dataIso = (d: string) => {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(d.trim())
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : d
 }
 
 const nomeDoArquivo = (r: RelatorioMensal, mes: string) =>
@@ -79,6 +118,7 @@ export function RelatoriosPage() {
   const [erro, setErro] = useState<string | null>(null)
   // Relatório já gravado que está aberto na tela (gerar o PDF de novo atualiza o mesmo).
   const [emitidoId, setEmitidoId] = useState<string | null>(null)
+  const [completo, setCompleto] = useState(false)
   const conferir = useRef<HTMLDivElement>(null)
   const salvar = useSalvarRelatorio()
 
@@ -127,6 +167,7 @@ export function RelatoriosPage() {
     })
     setMarcadas(new Set(r.os_ids))
     setRelatorio(r.dados)
+    setCompleto(!!r.dados.completo)
     setEmitidoId(r.id)
     setErro(null)
     requestAnimationFrame(() => conferir.current?.scrollIntoView({ behavior: 'smooth' }))
@@ -172,7 +213,37 @@ export function RelatoriosPage() {
     setMontando(true)
     try {
       const dados = await buscarOsParaRelatorio(escolhidas.map((os) => os.id))
-      setRelatorio(montarRelatorio(dados, { dataEmissao: hojeISO() }))
+      const simples = montarRelatorio(dados, { dataEmissao: hojeISO() })
+      if (!completo || !cliente) {
+        setRelatorio(simples)
+        return
+      }
+      // Modelo completo: o histórico continua o do último relatório completo do cliente.
+      // As visitas digitadas à mão (O.S de papel) continuam se o relatório for refeito.
+      const anterior = await buscarCompletoAnterior(cliente.id, mes)
+      const manuais = relatorio?.visitas.filter((v) => v.manual) ?? []
+      const montado = montarCompleto(simples, dados, mes, anterior)
+      const visitas = [...montado.visitas, ...manuais].sort((a, b) =>
+        dataIso(a.data).localeCompare(dataIso(b.data)),
+      )
+      const manuaisLinhas = (lado: 'externos' | 'internos') =>
+        relatorio?.completo?.[lado].filter((l) => !dados.some((os) => os.data === l.data)) ?? []
+      setRelatorio(
+        recalcularCompleto({
+          ...montado,
+          visitas,
+          completo: montado.completo && {
+            ...montado.completo,
+            externos: [...montado.completo.externos, ...manuaisLinhas('externos')].sort((a, b) =>
+              a.data.localeCompare(b.data),
+            ),
+            internos: [...montado.completo.internos, ...manuaisLinhas('internos')].sort((a, b) =>
+              a.data.localeCompare(b.data),
+            ),
+            registroCliente: relatorio?.completo?.registroCliente ?? [],
+          },
+        }),
+      )
     } catch (e) {
       setErro(mensagemDeErro(e))
     } finally {
@@ -202,7 +273,7 @@ export function RelatoriosPage() {
         mes,
         de: periodo.de,
         ate: periodo.ate,
-        osIds: relatorio.visitas.map((v) => v.osId),
+        osIds: relatorio.visitas.filter((v) => !v.manual).map((v) => v.osId),
         relatorio,
       })
       setEmitidoId(id)
@@ -215,9 +286,51 @@ export function RelatoriosPage() {
 
   const mudar = <K extends keyof RelatorioMensal>(campo: K, valor: RelatorioMensal[K]) =>
     setRelatorio((r) => (r ? { ...r, [campo]: valor } : r))
-  const mudarVisita = (i: number, campo: 'data' | 'numero' | 'equipe' | 'texto', valor: string) =>
+  const mudarVisita = <K extends keyof VisitaRelatorio>(
+    i: number,
+    campo: K,
+    valor: VisitaRelatorio[K],
+  ) =>
     setRelatorio((r) =>
-      r ? { ...r, visitas: r.visitas.map((v, k) => (k === i ? { ...v, [campo]: valor } : v)) } : r,
+      r
+        ? recalcularCompleto({
+            ...r,
+            visitas: r.visitas.map((v, k) => (k === i ? { ...v, [campo]: valor } : v)),
+          })
+        : r,
+    )
+  const mudarCompleto = <K extends keyof RelatorioCompleto>(
+    campo: K,
+    valor: RelatorioCompleto[K],
+  ) =>
+    setRelatorio((r) =>
+      r?.completo ? recalcularCompleto({ ...r, completo: { ...r.completo, [campo]: valor } }) : r,
+    )
+  /** Visita de uma O.S de papel: entra digitada (texto e planilha). */
+  function adicionarVisita() {
+    setRelatorio((r) =>
+      r
+        ? {
+            ...r,
+            visitas: [
+              ...r.visitas,
+              {
+                osId: `manual-${crypto.randomUUID()}`,
+                manual: true,
+                data: '',
+                numero: '',
+                equipe: '',
+                texto: '',
+                ocorrencias: r.completo ? planilhaVazia() : null,
+              },
+            ],
+          }
+        : r,
+    )
+  }
+  const tirarVisita = (i: number) =>
+    setRelatorio((r) =>
+      r ? recalcularCompleto({ ...r, visitas: r.visitas.filter((_, k) => k !== i) }) : r,
     )
   const mudarGrafico = (campo: keyof RelatorioMensal['grafico'], valor: string) =>
     setRelatorio((r) =>
@@ -250,6 +363,7 @@ export function RelatoriosPage() {
             valor={cliente}
             aoMudar={(c) => {
               setCliente(c)
+              setCompleto(lerCompleto(c?.id))
               setTipo('')
               setUnidade('')
               recomecar()
@@ -368,10 +482,30 @@ export function RelatoriosPage() {
                   </li>
                 ))}
               </ul>
+              <label className="flex cursor-pointer items-start gap-3 rounded-xl bg-lima-claro p-3">
+                <input
+                  type="checkbox"
+                  className="mt-1 size-5 accent-verde"
+                  checked={completo}
+                  onChange={(e) => {
+                    setCompleto(e.target.checked)
+                    gravarCompleto(cliente.id, e.target.checked)
+                    setRelatorio(null)
+                  }}
+                />
+                <span>
+                  <span className="block font-semibold text-verde-escuro">Modelo completo</span>
+                  <span className="block text-sm text-texto-suave">
+                    Gráficos por visita (pontos externos e internos), anual, volume de pragas do
+                    mês, registro do cliente e histórico mensal, e a planilha de ocorrências em cada
+                    visita. O sistema lembra a escolha para este cliente.
+                  </span>
+                </span>
+              </label>
               <div className="flex flex-wrap items-center gap-3">
                 <Button
                   onClick={() => void montar()}
-                  disabled={escolhidas.length === 0 || montando}
+                  disabled={(escolhidas.length === 0 && !completo) || montando}
                 >
                   <FileText className="size-5" aria-hidden />
                   {montando
@@ -478,30 +612,105 @@ export function RelatoriosPage() {
                   onChange={(e) => mudarVisita(i, 'texto', e.target.value)}
                 />
               </Campo>
+              {relatorio.completo && (
+                <>
+                  <label className="flex items-center gap-2 text-sm font-semibold">
+                    <input
+                      type="checkbox"
+                      className="size-5 accent-verde"
+                      checked={!!v.ocorrencias}
+                      onChange={(e) =>
+                        mudarVisita(i, 'ocorrencias', e.target.checked ? planilhaVazia() : null)
+                      }
+                    />
+                    Planilha de ocorrências com pragas nesta visita
+                  </label>
+                  {v.ocorrencias && (
+                    <PlanilhaVisita
+                      id={`v-ocorr-${i}`}
+                      linhas={v.ocorrencias}
+                      aoMudar={(linhas) => mudarVisita(i, 'ocorrencias', linhas)}
+                    />
+                  )}
+                </>
+              )}
+              {v.manual && (
+                <div>
+                  <Button variante="fantasma" onClick={() => tirarVisita(i)}>
+                    <Trash2 className="size-4" aria-hidden /> Tirar esta visita
+                  </Button>
+                </div>
+              )}
             </div>
           ))}
-
-          <h3 className="mt-2 font-semibold text-verde-escuro">Gráfico dos pontos de iscagem</h3>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {(
-              [
-                ['instalados', 'Instalados'],
-                ['capturados', 'Capturados'],
-                ['consumidas', 'Iscas consumidas'],
-                ['degradadas', 'Degradadas e substituídas'],
-              ] as const
-            ).map(([campo, rotulo]) => (
-              <Campo key={campo} rotulo={rotulo} htmlFor={`g-${campo}`}>
-                <Input
-                  id={`g-${campo}`}
-                  type="number"
-                  min={0}
-                  value={relatorio.grafico[campo]}
-                  onChange={(e) => mudarGrafico(campo, e.target.value)}
-                />
-              </Campo>
-            ))}
+          <div>
+            <Button variante="secundario" onClick={adicionarVisita}>
+              <Plus className="size-4" aria-hidden /> Visita de O.S de papel
+            </Button>
+            <p className="mt-1 text-sm text-texto-suave">
+              Para a O.S que não está no sistema: digite a data (dd/mm/aaaa), o número, a equipe e o
+              texto
+              {relatorio.completo &&
+                '; os números dos porta-iscas entram nas tabelas dos pontos externos e internos, abaixo'}
+              .
+            </p>
           </div>
+
+          {relatorio.completo ? (
+            <div className="flex flex-col gap-5">
+              <h3 className="mt-2 font-semibold text-verde-escuro">Gráficos (modelo completo)</h3>
+              <TabelaDispositivos
+                titulo="Pontos externos"
+                linhas={relatorio.completo.externos}
+                comCaptura={relatorio.completo.externos.some((l) => l.capturados > 0)}
+                aoMudar={(l) => mudarCompleto('externos', l)}
+              />
+              <TabelaDispositivos
+                titulo="Pontos internos"
+                linhas={relatorio.completo.internos}
+                comCaptura
+                aoMudar={(l) => mudarCompleto('internos', l)}
+              />
+              <TabelaAnual
+                completo={relatorio.completo}
+                aoMudar={(l) => mudarCompleto('anual', l)}
+              />
+              <TabelaCliente
+                linhas={relatorio.completo.registroCliente}
+                aoMudar={(l) => mudarCompleto('registroCliente', l)}
+              />
+              <TabelaHistorico
+                completo={relatorio.completo}
+                aoMudar={(l) => mudarCompleto('historicoMensal', l)}
+              />
+            </div>
+          ) : (
+            <>
+              <h3 className="mt-2 font-semibold text-verde-escuro">
+                Gráfico dos pontos de iscagem
+              </h3>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {(
+                  [
+                    ['instalados', 'Instalados'],
+                    ['capturados', 'Capturados'],
+                    ['consumidas', 'Iscas consumidas'],
+                    ['degradadas', 'Degradadas e substituídas'],
+                  ] as const
+                ).map(([campo, rotulo]) => (
+                  <Campo key={campo} rotulo={rotulo} htmlFor={`g-${campo}`}>
+                    <Input
+                      id={`g-${campo}`}
+                      type="number"
+                      min={0}
+                      value={relatorio.grafico[campo]}
+                      onChange={(e) => mudarGrafico(campo, e.target.value)}
+                    />
+                  </Campo>
+                ))}
+              </div>
+            </>
+          )}
 
           <Campo
             rotulo="Produtos e registro na Anvisa"

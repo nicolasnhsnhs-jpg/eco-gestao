@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase'
 
 import { fichaDaOs } from '../os/api'
 
+import type { RelatorioCompleto } from './completo'
 import type { OsParaRelatorio, RelatorioMensal } from './montarRelatorio'
 
 // -----------------------------------------------------------------------------
@@ -64,6 +65,30 @@ export function useSalvarRelatorio() {
     void queryClient.invalidateQueries({ queryKey: ['relatorios', 'emitidos'] })
     return data.id
   }
+}
+
+/**
+ * O último relatório completo do cliente de um mês anterior: de onde vem o
+ * histórico (gráfico anual e histórico mensal) do relatório novo.
+ */
+export async function buscarCompletoAnterior(
+  clienteId: string,
+  mes: string,
+): Promise<RelatorioCompleto | null> {
+  const { data, error } = await supabase
+    .from('relatorios_emitidos')
+    .select('mes, dados')
+    .eq('cliente_id', clienteId)
+    .lt('mes', mes)
+    .order('mes', { ascending: false })
+    .order('atualizado_em', { ascending: false })
+    .limit(12)
+  if (error) throw error
+  for (const r of data) {
+    const completo = (r.dados as unknown as RelatorioMensal | null)?.completo
+    if (completo) return completo
+  }
+  return null
 }
 
 /*
