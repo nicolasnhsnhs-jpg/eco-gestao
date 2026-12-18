@@ -6,6 +6,8 @@ import {
   densidade,
   escalaDoTecnico,
   lerEscalas,
+  inicioComMinutos,
+  escalasDoDiaNovo,
   lerPlacas,
   lerTecnicos,
   ordenarItens,
@@ -448,5 +450,24 @@ describe('dados presos a cada cliente da linha', () => {
     expect(novaDescricaoDaLinha(linha, 'GHC / Unimed às 9h')).toEqual({
       descricao: 'GHC / Unimed às 9h',
     })
+  })
+})
+
+describe('início da escala com :46', () => {
+  it('só a hora vira HH:46; com minutos fica', () => {
+    expect(inicioComMinutos('6')).toBe('06:46')
+    expect(inicioComMinutos('6h')).toBe('06:46')
+    expect(inicioComMinutos('08')).toBe('08:46')
+    expect(inicioComMinutos('06:30')).toBe('06:30')
+    expect(inicioComMinutos('')).toBe('')
+  })
+  it('dia novo: mantém a hora e põe 46', () => {
+    expect(
+      escalasDoDiaNovo([
+        { inicio: '06:30', fim: '16h', tecnicos: [5] },
+        { inicio: '7h', fim: '17h', tecnicos: [] },
+        { inicio: '', fim: '', tecnicos: [] },
+      ]).map((e) => e.inicio),
+    ).toEqual(['06:46', '07:46', '07:46'])
   })
 })

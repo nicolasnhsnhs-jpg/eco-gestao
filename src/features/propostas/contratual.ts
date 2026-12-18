@@ -123,6 +123,7 @@ const ESPECIALIZADOS: ChaveModelo[] = [
   'bebedouro',
   'coifa',
   'exaustor',
+  'limpeza_tecnica',
   'forro',
   'succao',
   'caixa_gordura',

@@ -88,6 +88,8 @@ import {
   TAXAS_COMUNS,
   escreverTecnicos,
   lerEscalas,
+  inicioComMinutos,
+  MINUTOS_INICIO,
   lerTecnicos,
   veiculosSemSemParar,
   ordenarItens,
@@ -1459,10 +1461,12 @@ function DadosDoDia({ dia, tecnicos }: { dia: AgendaDia; tecnicos: Tecnico[] }) 
           <div key={i} className="grid grid-cols-[5.5rem_auto_5rem_1fr_auto] items-center gap-2">
             <CampoAuto
               aria-label="Início"
-              placeholder="06:30"
+              placeholder="07:46"
               valor={e.inicio}
               onSalvar={(v) =>
-                salvarEscalas(escalas.map((x, j) => (j === i ? { ...x, inicio: v } : x)))
+                salvarEscalas(
+                  escalas.map((x, j) => (j === i ? { ...x, inicio: inicioComMinutos(v) } : x)),
+                )
               }
             />
             <span className="text-sm text-texto-suave">às</span>
@@ -1496,7 +1500,9 @@ function DadosDoDia({ dia, tecnicos }: { dia: AgendaDia; tecnicos: Tecnico[] }) 
         <Button
           variante="secundario"
           className="self-start"
-          onClick={() => salvarEscalas([...escalas, { inicio: '', fim: '', tecnicos: [] }])}
+          onClick={() =>
+            salvarEscalas([...escalas, { inicio: `07:${MINUTOS_INICIO}`, fim: '', tecnicos: [] }])
+          }
         >
           <Plus className="size-5" aria-hidden /> Escala
         </Button>

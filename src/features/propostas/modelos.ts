@@ -247,6 +247,28 @@ export const MODELOS = {
     recursos: recursosCoifa('1 etapa entre 1h30 e 3 horas'),
     periodicidade: 6,
   },
+  limpeza_tecnica: {
+    // Limpeza técnica de estruturas industriais (ex.: centrais de óleo, tanques,
+    // galerias), muitas vezes em espaço confinado. Pedido de 18/12.
+    nome: 'Limpeza técnica',
+    tipo: 'Limpeza técnica',
+    assunto: 'de limpeza técnica',
+    titulo: 'Serviço de limpeza técnica',
+    descricao: 'Limpeza técnica de ...',
+    escopo:
+      '- Limpeza técnica de ..., com aproximadamente ... metros de extensão, ... m de largura e ... m de altura, com acesso por ...\n' +
+      '- Inicialmente, o cliente realizará a retirada do volume máximo do material, deixando o mínimo necessário para que a equipe da Eco Ambiental efetue a remoção dos resíduos remanescentes.\n' +
+      '- Em seguida, será feita a raspagem manual e o recolhimento dos resíduos onde houver acúmulo, garantindo a completa limpeza das superfícies internas.\n' +
+      '- A destinação do material recolhido será realizada conforme orientação e procedimentos internos definidos pelo cliente.',
+    metodologia:
+      '**Limpeza técnica:** raspagem manual com espátulas, rodos e escovas, recolhimento dos resíduos em recipientes próprios e limpeza final das superfícies, repetindo o processo até que o objetivo seja atingido.',
+    recursos: (u: DadosUnidade) => [
+      NR33,
+      'Execução do serviço: 02 técnicos;',
+      u.responsavel && `Responsável técnica - ${u.responsavel};`,
+      'Procedimento com utilização dos EPIs necessários para execução (macacão, luvas, botas, máscara e óculos).',
+    ],
+  },
   forro: {
     nome: 'Limpeza de forro',
     tipo: null,

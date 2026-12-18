@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import type { TablesUpdate } from '@/lib/database.types'
 import { supabase } from '@/lib/supabase'
 
-import { compararVeiculos } from './regras'
+import { compararVeiculos, escalasDoDiaNovo, lerEscalas } from './regras'
 import type { AgendaDia, AgendaItem, Escala, Tecnico, Veiculo } from './regras'
 
 /*
@@ -124,16 +124,19 @@ export function useCriarDia() {
         .limit(1)
         .maybeSingle()
       if (e1) throw e1
-      const padrao = {
-        escalas: [
-          { inicio: '06:30', fim: '16h', tecnicos: [] },
-          { inicio: '07:30', fim: '17h', tecnicos: [] },
-        ] satisfies Escala[],
-      }
+      // O início da escala começa sempre com os minutos do ponto (07:46, 06:46...).
+      const novo = base
+        ? { mensagem: base.mensagem, escalas: escalasDoDiaNovo(lerEscalas(base.escalas)) }
+        : {
+            escalas: [
+              { inicio: '06:46', fim: '16h', tecnicos: [] },
+              { inicio: '07:46', fim: '17h', tecnicos: [] },
+            ] satisfies Escala[],
+          }
       // Se duas pessoas criarem juntas, a segunda só pega o que já existe.
       const { error } = await supabase
         .from('agenda_dias')
-        .upsert({ data, ...(base ?? padrao) }, { onConflict: 'data', ignoreDuplicates: true })
+        .upsert({ data, ...novo }, { onConflict: 'data', ignoreDuplicates: true })
       if (error) throw error
     },
     onSuccess: (_r, data) => {

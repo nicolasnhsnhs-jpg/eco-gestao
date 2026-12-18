@@ -126,6 +126,34 @@ export function lerEscalas(valor: Json | null | undefined): Escala[] {
   })
 }
 
+/** Minutos padrão do início da escala: o mesmo do ponto (07:46, 06:46...). */
+export const MINUTOS_INICIO = 46
+
+/**
+ * Início da escala com os minutos padrão. Só a hora ("6", "6h", "06") vira
+ * "06:46"; horário com minutos escritos ("06:30") fica como está.
+ */
+export function inicioComMinutos(texto: string): string {
+  const t = texto.trim()
+  const m = /^(\d{1,2})\s*h?$/i.exec(t)
+  if (!m) return t
+  const hora = Number(m[1])
+  if (hora > 23) return t
+  return `${String(hora).padStart(2, '0')}:${MINUTOS_INICIO}`
+}
+
+/**
+ * Escalas de um dia novo: as do último dia, mas o início volta para os minutos
+ * padrão (a hora fica; sem hora, 07:46). Quem precisar muda no dia.
+ */
+export function escalasDoDiaNovo(escalas: readonly Escala[]): Escala[] {
+  return escalas.map((e) => {
+    const hora = /^(\d{1,2})/.exec(e.inicio.trim())
+    const h = hora && Number(hora[1]) <= 23 ? Number(hora[1]) : 7
+    return { ...e, inicio: `${String(h).padStart(2, '0')}:${MINUTOS_INICIO}` }
+  })
+}
+
 /** Em qual escala o técnico está (índice), ou -1. */
 export function escalaDoTecnico(n: number, escalas: readonly Escala[]): number {
   return escalas.findIndex((e) => e.tecnicos.includes(n))
