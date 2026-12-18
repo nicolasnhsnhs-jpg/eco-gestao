@@ -25,6 +25,7 @@ import { mensagemDeErro } from '@/lib/erros'
 import { cn } from '@/lib/utils'
 
 import {
+  useAjustarBatida,
   useAjustes,
   useAjustesPendentes,
   useBatidas,
@@ -52,6 +53,7 @@ import {
   horarioDoDia,
   textoHorario,
   JANELA_MIN,
+  minutosDe,
   minutosLocais,
   montarDias,
   nomeDaBatida,
@@ -60,6 +62,7 @@ import {
   posicoesDoDia,
   diaDaSemana,
   totalizar,
+  type BatidaDia,
   type CadastroPonto,
   type DiaPonto,
 } from './regras'
@@ -672,8 +675,8 @@ function DetalheFuncionario({
       {ajustar && (
         <AjustarDia
           perfilId={cadastro.perfil_id}
+          cadastro={cadastro}
           dia={ajustar}
-          marcacoes={marcacoes.filter((m) => m.data === ajustar.data)}
           aoFechar={() => setAjustar(null)}
         />
       )}
@@ -733,130 +736,247 @@ function FotoBatida({ marcacao, aoFechar }: { marcacao: Marcacao | null; aoFecha
   )
 }
 
+type Escolha =
+  { tipo: 'batida'; batida: BatidaDia; nome: string } | { tipo: 'incluir' } | { tipo: 'antecipada' }
+
+/**
+ * Ajuste do dia em dois passos: primeiro aparecem os horários batidos e a gestão clica
+ * no que quer mudar (trocar o horário ou tirar); "Incluir" fica só para a batida que
+ * faltou, e avisa se já existe uma batida perto (evita lançar duas entradas).
+ */
 function AjustarDia({
   perfilId,
+  cadastro,
   dia,
-  marcacoes,
   aoFechar,
 }: {
   perfilId: string
+  cadastro: CadastroPonto
   dia: DiaPonto
-  marcacoes: Marcacao[]
   aoFechar: () => void
 }) {
-  const ajustar = usePedirAjuste()
+  const pedir = usePedirAjuste()
+  const ajustarBatida = useAjustarBatida()
+  const [escolha, setEscolha] = useState<Escolha | null>(null)
   const [hora, setHora] = useState('')
+  const [tirar, setTirar] = useState(false)
   const [motivo, setMotivo] = useState('')
-  const [desconsiderar, setDesconsiderar] = useState<string | null>(null)
-  const [antecipada, setAntecipada] = useState(false)
   const podeAprovarAntecipada = dia.antecipada > 0 && !dia.antecipadaAprovada
-  const jaDesconsideradas = new Set(dia.batidas.filter((b) => b.desconsiderada).map((b) => b.id))
+  const validas = dia.batidas.filter((b) => !b.desconsiderada)
+  const posicoes = posicoesDoDia(
+    validas.map((b) => b.minutos),
+    horarioDoDia(cadastro, dia.escala, dia.data),
+  )
+  const salvando = pedir.isPending || ajustarBatida.isPending
+  const erro = pedir.error ?? ajustarBatida.error
+
+  function escolher(e: Escolha) {
+    setEscolha(e)
+    setTirar(false)
+    setHora(e.tipo === 'batida' ? hhmm(e.batida.minutos % 1440) : '')
+    pedir.reset()
+    ajustarBatida.reset()
+  }
+
+  // Incluir: batida já existente a menos de 1 hora do horário digitado.
+  const perto =
+    escolha?.tipo === 'incluir' && /^\d{2}:\d{2}$/.test(hora)
+      ? validas.find((b) => Math.abs((b.minutos % 1440) - minutosDe(hora)) < 60)
+      : undefined
+
+  function salvar() {
+    if (!escolha) return
+    if (escolha.tipo === 'batida') {
+      ajustarBatida.mutate(
+        {
+          perfilId,
+          data: dia.data,
+          batida: { id: escolha.batida.id, original: escolha.batida.original },
+          novaHora: tirar ? null : hora,
+          motivo,
+        },
+        { onSuccess: aoFechar },
+      )
+      return
+    }
+    pedir.mutate(
+      escolha.tipo === 'antecipada'
+        ? { perfil_id: perfilId, data: dia.data, tipo: 'antecipada', motivo, status: 'aprovado' }
+        : {
+            perfil_id: perfilId,
+            data: dia.data,
+            tipo: 'incluir',
+            hora,
+            motivo,
+            status: 'aprovado',
+          },
+      { onSuccess: aoFechar },
+    )
+  }
 
   return (
     <Modal aberto aoFechar={aoFechar} titulo={`Ajustar ${formatarData(dia.data)}`}>
-      <form
-        className="flex flex-col gap-4"
-        onSubmit={(e) => {
-          e.preventDefault()
-          ajustar.mutate(
-            antecipada
-              ? {
-                  perfil_id: perfilId,
-                  data: dia.data,
-                  tipo: 'antecipada',
-                  motivo,
-                  status: 'aprovado',
-                }
-              : desconsiderar
-                ? {
-                    perfil_id: perfilId,
-                    data: dia.data,
-                    tipo: 'desconsiderar',
-                    marcacao_id: desconsiderar,
-                    motivo,
-                    status: 'aprovado',
-                  }
-                : {
-                    perfil_id: perfilId,
-                    data: dia.data,
-                    tipo: 'incluir',
-                    hora,
-                    motivo,
-                    status: 'aprovado',
-                  },
-            { onSuccess: aoFechar },
-          )
-        }}
-      >
-        <Aviso tipo="info">
-          A batida original continua guardada. O ajuste fica registrado com o motivo e quem fez, e o
-          horário ajustado sai marcado no espelho.
-        </Aviso>
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1 text-sm font-semibold">O que fazer</legend>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="radio"
-              className="accent-verde"
-              checked={!desconsiderar && !antecipada}
-              onChange={() => {
-                setDesconsiderar(null)
-                setAntecipada(false)
-              }}
-            />
-            Incluir uma batida que faltou
-          </label>
-          {marcacoes
-            .filter((m) => !jaDesconsideradas.has(m.id))
-            .map((m) => (
-              <label key={m.id} className="flex items-center gap-2 text-sm">
-                <input
-                  type="radio"
-                  className="accent-verde"
-                  checked={desconsiderar === m.id}
-                  onChange={() => {
-                    setDesconsiderar(m.id)
-                    setAntecipada(false)
-                  }}
-                />
-                Desconsiderar a batida das {hhmm(minutosLocais(m.momento))} (ex.: bateu duas vezes)
-              </label>
-            ))}
-          {podeAprovarAntecipada && (
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="radio"
-                className="accent-verde"
-                checked={antecipada}
-                onChange={() => {
-                  setAntecipada(true)
-                  setDesconsiderar(null)
-                }}
-              />
-              Contar como extra os {hhmm(dia.antecipada)} antes do horário (trabalhou de verdade)
-            </label>
+      {!escolha ? (
+        <div className="flex flex-col gap-4">
+          <p className="text-sm">
+            <strong>Clique no horário que quer ajustar.</strong>
+          </p>
+          {dia.batidas.length === 0 ? (
+            <p className="text-sm text-texto-suave">Nenhuma batida neste dia.</p>
+          ) : (
+            <div className="flex flex-col gap-2">
+              {dia.batidas.map((b) => {
+                if (b.desconsiderada)
+                  return (
+                    <p key={b.id} className="px-3 text-sm text-texto-suave line-through">
+                      {horaDaBatida(b.minutos)} (desconsiderada)
+                    </p>
+                  )
+                const nome = nomeDaBatida(posicoes[validas.indexOf(b)] ?? 0)
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() => escolher({ tipo: 'batida', batida: b, nome })}
+                    className={cn(
+                      'flex min-h-12 items-center justify-between rounded-xl border bg-white px-4 text-left hover:border-verde hover:bg-fundo-suave',
+                      b.original ? 'border-borda' : 'border-dashed border-borda',
+                    )}
+                  >
+                    <span className="text-lg font-bold tabular-nums">
+                      {horaDaBatida(b.minutos)}
+                      {!b.original && '*'}
+                    </span>
+                    <span className="text-sm text-texto-suave">
+                      {nome}
+                      {!b.original && ' · incluída por ajuste'}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
           )}
-        </fieldset>
-        {!desconsiderar && !antecipada && (
-          <Campo rotulo="Hora" obrigatorio>
-            <Input type="time" value={hora} onChange={(e) => setHora(e.target.value)} required />
+          <div className="flex flex-col gap-2 border-t border-borda pt-3">
+            <Button variante="secundario" onClick={() => escolher({ tipo: 'incluir' })}>
+              <Plus className="size-4" aria-hidden /> Incluir uma batida que faltou
+            </Button>
+            {podeAprovarAntecipada && (
+              <Button variante="fantasma" onClick={() => escolher({ tipo: 'antecipada' })}>
+                Contar como extra os {hhmm(dia.antecipada)} antes do horário
+              </Button>
+            )}
+          </div>
+        </div>
+      ) : (
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={(e) => {
+            e.preventDefault()
+            salvar()
+          }}
+        >
+          <button
+            type="button"
+            className="self-start text-sm font-semibold text-verde-escuro underline"
+            onClick={() => setEscolha(null)}
+          >
+            ← Voltar aos horários
+          </button>
+
+          {escolha.tipo === 'batida' && (
+            <>
+              <p>
+                {escolha.nome} das{' '}
+                <strong className="tabular-nums">{horaDaBatida(escolha.batida.minutos)}</strong>
+                {!escolha.batida.original && ' (incluída por ajuste)'}
+              </p>
+              <fieldset className="flex flex-col gap-2">
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="radio"
+                    className="accent-verde"
+                    checked={!tirar}
+                    onChange={() => setTirar(false)}
+                  />
+                  Trocar o horário
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="radio"
+                    className="accent-verde"
+                    checked={tirar}
+                    onChange={() => setTirar(true)}
+                  />
+                  Tirar esta batida (bateu ou foi lançada duas vezes)
+                </label>
+              </fieldset>
+              {!tirar && (
+                <Campo rotulo="Horário certo" obrigatorio>
+                  <Input
+                    type="time"
+                    value={hora}
+                    onChange={(e) => setHora(e.target.value)}
+                    required
+                  />
+                </Campo>
+              )}
+            </>
+          )}
+
+          {escolha.tipo === 'incluir' && (
+            <>
+              <Campo rotulo="Hora da batida que faltou" obrigatorio>
+                <Input
+                  type="time"
+                  value={hora}
+                  onChange={(e) => setHora(e.target.value)}
+                  required
+                />
+              </Campo>
+              {perto && (
+                <Aviso tipo="erro">
+                  Já tem batida às {horaDaBatida(perto.minutos)}. Se é ela que está errada, volte e
+                  clique nela para trocar o horário — incluir outra deixa duas batidas.
+                </Aviso>
+              )}
+            </>
+          )}
+
+          {escolha.tipo === 'antecipada' && (
+            <p className="text-sm">
+              Contar como extra os <strong>{hhmm(dia.antecipada)}</strong> antes do horário
+              (trabalhou de verdade).
+            </p>
+          )}
+
+          <Campo rotulo="Motivo" obrigatorio>
+            <Textarea
+              rows={2}
+              value={motivo}
+              onChange={(e) => setMotivo(e.target.value)}
+              required
+              minLength={3}
+            />
           </Campo>
-        )}
-        <Campo rotulo="Motivo" obrigatorio>
-          <Textarea
-            rows={2}
-            value={motivo}
-            onChange={(e) => setMotivo(e.target.value)}
-            required
-            minLength={3}
-          />
-        </Campo>
-        {ajustar.isError && <Aviso tipo="erro">{mensagemDeErro(ajustar.error)}</Aviso>}
-        <Button type="submit" disabled={ajustar.isPending}>
-          <Plus className="size-4" aria-hidden />{' '}
-          {ajustar.isPending ? 'Salvando…' : 'Salvar ajuste'}
-        </Button>
-      </form>
+          <p className="text-xs text-texto-suave">
+            A batida original continua guardada. O ajuste fica registrado com o motivo e quem fez, e
+            o horário ajustado sai marcado no espelho.
+          </p>
+          {erro && <Aviso tipo="erro">{mensagemDeErro(erro)}</Aviso>}
+          <Button type="submit" disabled={salvando}>
+            <Check className="size-4" aria-hidden />{' '}
+            {salvando
+              ? 'Salvando…'
+              : escolha.tipo === 'batida'
+                ? tirar
+                  ? 'Tirar a batida'
+                  : 'Trocar o horário'
+                : perto
+                  ? 'Incluir mesmo assim'
+                  : 'Salvar ajuste'}
+          </Button>
+        </form>
+      )}
     </Modal>
   )
 }

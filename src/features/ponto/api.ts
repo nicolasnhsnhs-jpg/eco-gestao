@@ -429,6 +429,67 @@ export function usePedirAjuste() {
   })
 }
 
+/**
+ * Ajuste de uma batida que já aparece no dia (a gestão clica no horário):
+ *   - batida original: desconsidera e, se for trocar, inclui o horário novo (um insert só);
+ *   - batida incluída por ajuste: o ajuste antigo é desfeito (fica "recusado", com o
+ *     registro) e, se for trocar, entra um novo com o horário certo.
+ * `novaHora` null = só tirar a batida (ex.: bateu ou lançou duas vezes).
+ */
+export function useAjustarBatida() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: {
+      perfilId: string
+      data: string
+      batida: { id: string; original: boolean }
+      novaHora: string | null
+      motivo: string
+    }) => {
+      const incluir: TablesInsert<'ponto_ajustes'> | null = v.novaHora
+        ? {
+            perfil_id: v.perfilId,
+            data: v.data,
+            tipo: 'incluir',
+            hora: v.novaHora,
+            motivo: v.motivo,
+            status: 'aprovado',
+          }
+        : null
+      if (v.batida.original) {
+        const linhas: TablesInsert<'ponto_ajustes'>[] = [
+          {
+            perfil_id: v.perfilId,
+            data: v.data,
+            tipo: 'desconsiderar',
+            marcacao_id: v.batida.id,
+            motivo: v.motivo,
+            status: 'aprovado',
+          },
+        ]
+        if (incluir) linhas.push(incluir)
+        const { error } = await supabase.from('ponto_ajustes').insert(linhas)
+        if (error) throw error
+        return
+      }
+      // Incluída por ajuste: primeiro entra a nova (se houver), depois sai a antiga.
+      if (incluir) {
+        const { error } = await supabase.from('ponto_ajustes').insert(incluir)
+        if (error) throw error
+      }
+      const { error } = await supabase
+        .from('ponto_ajustes')
+        .update({
+          status: 'recusado',
+          resposta: (v.novaHora ? `Trocada por ${v.novaHora}: ` : 'Tirada: ') + v.motivo,
+        })
+        .eq('id', v.batida.id)
+      if (error) throw error
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: CHAVE }),
+  })
+}
+
 export function useDecidirAjuste() {
   const qc = useQueryClient()
   return useMutation({
