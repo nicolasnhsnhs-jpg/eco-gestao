@@ -4,12 +4,15 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { cn } from '@/lib/utils'
 
-import type { PontoOs } from '../pragasApi'
-import { ordenarPontos, situacaoPadrao } from '../tipos/pragas'
+import { mensagemDeErro } from '@/lib/erros'
+
+import { useAnotarPontos, type PontoOs } from '../pragasApi'
+import { ordenarPontos, SITUACOES_ISCA, SITUACOES_PLACA, situacaoPadrao } from '../tipos/pragas'
 
 /*
  * Lista de conferência dos porta-iscas: o técnico abre, vê todos por setor, com
- * a situação anotada, e dá um visto em cada um que já olhou, para não esquecer
+ * a situação anotada (e pode trocá-la ali, sem voltar às exceções por número —
+ * bom para quem não conhece o cliente), e dá um visto em cada um que já olhou, para não esquecer
  * nenhum. Os vistos são só um apoio: ficam no celular (sem internet também) e
  * não vão para o sistema.
  */
@@ -52,6 +55,7 @@ export function ConferenciaPortaIscas({
 }) {
   const [visivel, setVisivel] = useState(false)
   const [conferidos, setConferidos] = useState(() => lerConferidos(osId))
+  const anotar = useAnotarPontos(osId)
   const total = pontos.length
   const feitos = pontos.filter((p) => conferidos.has(p.id)).length
   const tudo = feitos === total && total > 0
@@ -65,6 +69,21 @@ export function ConferenciaPortaIscas({
     }
     setConferidos(novo)
     gravarConferidos(osId, novo)
+  }
+
+  // Situação escolhida aqui grava no mesmo lugar que a tabelinha das exceções
+  // (MC, CT, …): as duas se atualizam juntas. Quem escolheu a situação já olhou
+  // o porta-isca, então ele ganha o visto também.
+  async function mudarSituacao(p: PontoOs, situacao: string) {
+    if (!aberta || !situacao || situacao === p.situacao) return
+    try {
+      await anotar.mutateAsync({ ids: [p.id], campos: { situacao } })
+      if (!conferidos.has(p.id)) marcar([p.id], true)
+    } catch (e) {
+      window.alert(
+        navigator.onLine ? mensagemDeErro(e) : 'Sem sinal: tente de novo quando a internet voltar.',
+      )
+    }
   }
 
   return (
@@ -91,6 +110,12 @@ export function ConferenciaPortaIscas({
 
       {visivel && (
         <div className="flex flex-col gap-3">
+          {aberta && (
+            <p className="text-sm text-texto-suave">
+              Pode escolher a situação de cada porta-isca aqui mesmo: ela já aparece nas exceções
+              abaixo (e o que for aplicado lá aparece aqui).
+            </p>
+          )}
           {agruparPorSetor(pontos).map(([setor, lista]) => {
             const doSetor = lista.filter((p) => conferidos.has(p.id)).length
             const setorFeito = doSetor === lista.length
@@ -123,9 +148,10 @@ export function ConferenciaPortaIscas({
                   {lista.map((p) => {
                     const feito = conferidos.has(p.id)
                     const excecao = p.situacao && p.situacao !== situacaoPadrao(p.tipo_isca)
+                    const opcoes = p.tipo_isca === 'CO' ? SITUACOES_PLACA : SITUACOES_ISCA
                     return (
-                      <li key={p.id}>
-                        <label className="flex min-h-11 items-center gap-3">
+                      <li key={p.id} className="flex min-h-11 items-center gap-2">
+                        <label className="flex min-h-11 flex-1 items-center gap-3">
                           <input
                             type="checkbox"
                             className="size-5 accent-verde"
@@ -141,6 +167,28 @@ export function ConferenciaPortaIscas({
                           <span className="flex-1 text-sm text-texto-suave">
                             {p.forma_iscagem} · {p.tipo_isca}
                           </span>
+                        </label>
+                        {aberta ? (
+                          <select
+                            aria-label={`Situação do porta-isca ${p.numero} (${p.area})`}
+                            className={cn(
+                              'min-h-11 w-24 rounded-lg border px-1 text-sm font-bold',
+                              excecao
+                                ? 'border-verde bg-verde text-white'
+                                : 'border-borda bg-fundo-suave text-texto',
+                            )}
+                            value={p.situacao ?? ''}
+                            disabled={anotar.isPending && anotar.variables?.ids.includes(p.id)}
+                            onChange={(e) => void mudarSituacao(p, e.target.value)}
+                          >
+                            {!p.situacao && <option value="">—</option>}
+                            {Object.entries(opcoes).map(([codigo, nome]) => (
+                              <option key={codigo} value={codigo}>
+                                {codigo} · {nome}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
                           <span
                             className={cn(
                               'grid min-w-11 place-items-center rounded-lg px-2 py-0.5 text-sm font-bold',
@@ -149,7 +197,7 @@ export function ConferenciaPortaIscas({
                           >
                             {p.situacao ?? '—'}
                           </span>
-                        </label>
+                        )}
                       </li>
                     )
                   })}
