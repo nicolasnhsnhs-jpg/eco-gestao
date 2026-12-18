@@ -278,7 +278,12 @@ function FormularioCliente({ cliente }: { cliente?: ClienteCompleto }) {
             erro={errors.nome?.message}
             className="sm:col-span-2"
           >
-            <Input id="nome" aria-invalid={!!errors.nome} {...form.register('nome')} />
+            <Input
+              id="nome"
+              className="uppercase"
+              aria-invalid={!!errors.nome}
+              {...form.register('nome')}
+            />
           </Campo>
 
           <Campo
@@ -293,6 +298,7 @@ function FormularioCliente({ cliente }: { cliente?: ClienteCompleto }) {
           >
             <Input
               id="nome_fantasia"
+              className="uppercase"
               placeholder={tipo === 'PF' ? 'Residência do Fulano' : undefined}
               {...form.register('nome_fantasia')}
             />
