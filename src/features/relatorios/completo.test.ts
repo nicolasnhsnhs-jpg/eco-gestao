@@ -84,7 +84,12 @@ describe('modelo completo', () => {
 
   it('continua o histórico do mês anterior e soma o mês atual', () => {
     const lista = [
-      os({ pontos, checklist: { ocorrencias: { baratas: { mortos: 10 }, ratos: { mortos: 4 } } } }),
+      os({
+        pontos,
+        checklist: {
+          ocorrencias: { baratas: { mortos: 10 }, ratos: { mortos: 4 }, formigas: { vivos: 10 } },
+        },
+      }),
     ]
     const r = montarCompleto(
       montarRelatorio(lista, { dataEmissao: '2026-12-18' }),
@@ -100,7 +105,6 @@ describe('modelo completo', () => {
           { data: '2026-11-02', consumidos: 9, capturados: 9 },
         ],
         pragasMes: [],
-        registroCliente: [],
         historicoMensal: [{ mes: '2026-10', praga: 'Ratos', n: 3 }],
       },
     )
@@ -109,9 +113,11 @@ describe('modelo completo', () => {
       { data: '2026-10-26', consumidos: 4, capturados: 0 },
       { data: '2026-11-30', consumidos: 1, capturados: 1 },
     ])
+    // Formigas contam no volume do mês, mas ficam fora do histórico (como a Neovia).
     expect(c.pragasMes).toEqual([
       { praga: 'Baratas', n: 10 },
       { praga: 'Ratos', n: 4 },
+      { praga: 'Formigas', n: 10 },
     ])
     expect(c.historicoMensal).toEqual([
       { mes: '2026-10', praga: 'Ratos', n: 3 },

@@ -10,13 +10,12 @@ import {
   type LinhaDispositivos,
   type MesHistorico,
   type OcorrenciaVisita,
-  type RegistroCliente,
   type RelatorioCompleto,
 } from './completo'
 
 /*
  * Tabelas do modelo completo, na tela de conferência: o sistema preenche pelas O.S
- * e o ADM corrige ou digita (O.S de papel, registro do cliente, histórico antigo).
+ * e o ADM corrige ou digita (O.S de papel, histórico antigo).
  */
 
 const numero = (t: string) => {
@@ -212,72 +211,6 @@ export function TabelaAnual({
           onClick={() => aoMudar([{ data: '', consumidos: 0, capturados: 0 }, ...completo.anual])}
         >
           <Plus className="size-4" aria-hidden /> Visita antiga
-        </Button>
-      </div>
-    </div>
-  )
-}
-
-/** Registro do cliente (MIP-Setores): setor, praga e quantidade. */
-export function TabelaCliente({
-  linhas,
-  aoMudar,
-}: {
-  linhas: RegistroCliente[]
-  aoMudar: (linhas: RegistroCliente[]) => void
-}) {
-  const mudar = (i: number, campo: keyof RegistroCliente, valor: string) =>
-    aoMudar(
-      linhas.map((l, k) =>
-        k === i ? { ...l, [campo]: campo === 'n' ? numero(valor) : valor } : l,
-      ),
-    )
-  return (
-    <div className="flex flex-col gap-2">
-      <h4 className="font-semibold">Registro informado pelo cliente (MIP-Setores)</h4>
-      <p className="text-sm text-texto-suave">
-        O que o cliente registrou no mês. Sem linhas, o gráfico não sai no PDF.
-      </p>
-      {linhas.length > 0 && (
-        <Tabela cabecalho={['Setor', 'Praga', 'Quantidade']}>
-          {linhas.map((l, i) => (
-            <tr key={i}>
-              <td className={celula}>
-                <Input
-                  aria-label="Cliente: setor"
-                  value={l.setor}
-                  onChange={(e) => mudar(i, 'setor', e.target.value)}
-                />
-              </td>
-              <td className={celula}>
-                <Input
-                  aria-label="Cliente: praga"
-                  value={l.praga}
-                  onChange={(e) => mudar(i, 'praga', e.target.value)}
-                />
-              </td>
-              <td className={celula}>
-                <Input
-                  inputMode="numeric"
-                  aria-label="Cliente: quantidade"
-                  value={String(l.n)}
-                  onChange={(e) => mudar(i, 'n', e.target.value)}
-                />
-              </td>
-              <Apagar
-                rotulo="Tirar a linha do registro do cliente"
-                aoApagar={() => aoMudar(linhas.filter((_, k) => k !== i))}
-              />
-            </tr>
-          ))}
-        </Tabela>
-      )}
-      <div>
-        <Button
-          variante="fantasma"
-          onClick={() => aoMudar([...linhas, { setor: '', praga: '', n: 0 }])}
-        >
-          <Plus className="size-4" aria-hidden /> Registro do cliente
         </Button>
       </div>
     </div>

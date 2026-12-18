@@ -660,11 +660,7 @@ export function graficosCompletos(c: RelatorioCompleto): GraficoAgrupado[] {
 
   // Uma cor por praga, a mesma nos três gráficos de pragas.
   const ordem = [
-    ...new Set([
-      ...c.pragasMes.map((x) => x.praga),
-      ...c.historicoMensal.map((x) => x.praga),
-      ...c.registroCliente.map((x) => x.praga),
-    ]),
+    ...new Set([...c.pragasMes.map((x) => x.praga), ...c.historicoMensal.map((x) => x.praga)]),
   ]
   const corDa = (praga: string) =>
     PALETA_PRAGAS[Math.max(0, ordem.indexOf(praga)) % PALETA_PRAGAS.length]
@@ -676,26 +672,6 @@ export function graficosCompletos(c: RelatorioCompleto): GraficoAgrupado[] {
     categorias: [doMes.length ? '' : 'Nenhuma praga registrada'],
     series: doMes.map((x) => ({ nome: x.praga, cor: corDa(x.praga), valores: [x.n] })),
   })
-
-  const cliente = c.registroCliente.filter((x) => x.praga.trim() && x.n > 0)
-  if (cliente.length) {
-    const pragas = [...new Set(cliente.map((x) => x.praga.trim()))]
-    const setores = [...new Set(cliente.map((x) => x.setor.trim() || 'Geral'))]
-    lista.push({
-      titulo: `Registro informado pelo cliente (MIP-Setores) - ${nomeMes}`,
-      eixo: 'Quantidades total - Vivas e mortas',
-      categorias: pragas,
-      series: setores.map((s, i) => ({
-        nome: s,
-        cor: PALETA_PRAGAS[i % PALETA_PRAGAS.length],
-        valores: pragas.map((pr) =>
-          cliente
-            .filter((x) => x.praga.trim() === pr && (x.setor.trim() || 'Geral') === s)
-            .reduce((soma, x) => soma + x.n, 0),
-        ),
-      })),
-    })
-  }
 
   const meses = [...new Set(c.historicoMensal.map((h) => h.mes))].sort()
   if (!meses.includes(c.mes)) meses.push(c.mes)

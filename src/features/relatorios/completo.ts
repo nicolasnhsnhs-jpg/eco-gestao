@@ -5,17 +5,17 @@ import type { OsParaRelatorio, RelatorioMensal, VisitaRelatorio } from './montar
 
 /*
  * Relatório "modelo completo" (o da Neovia): além do texto de cada visita, a
- * planilha de ocorrências de cada visita e seis gráficos:
+ * planilha de ocorrências de cada visita e cinco gráficos:
  *
  *   1. Pontos externos por visita: instalados, consumidos, degradados, substituídos.
  *   2. Pontos internos por visita: o mesmo, mais os capturados.
  *   3. Anual: consumos e capturas de cada visita, desde o início do histórico.
  *   4. Volume total de pragas do mês (soma das planilhas de ocorrências).
- *   5. Registro informado pelo cliente (MIP-Setores), digitado à mão.
- *   6. Histórico mensal: o volume de pragas de cada mês.
+ *   5. Histórico mensal: o volume de pragas de cada mês (sem formigas, como o
+ *      relatório da Neovia: a aplicação contra formigas é rotina na área externa).
  *
  * Tudo vem pré-preenchido das O.S e pode ser corrigido na tela (as O.S de papel
- * entram digitadas). O histórico (3 e 6) vem do último relatório completo emitido
+ * entram digitadas). O histórico (3 e 5) vem do último relatório completo emitido
  * para o cliente, então cada mês continua o anterior.
  */
 
@@ -31,7 +31,6 @@ export type LinhaDispositivos = {
 
 export type BarraAnual = { data: string; consumidos: number; capturados: number }
 export type ContagemPraga = { praga: string; n: number }
-export type RegistroCliente = { setor: string; praga: string; n: number }
 /** Um mês do histórico: "2026-11", a praga e o total (vivos + mortos). */
 export type MesHistorico = { mes: string; praga: string; n: number }
 
@@ -50,9 +49,11 @@ export type RelatorioCompleto = {
   internos: LinhaDispositivos[]
   anual: BarraAnual[]
   pragasMes: ContagemPraga[]
-  registroCliente: RegistroCliente[]
   historicoMensal: MesHistorico[]
 }
+
+/** Fora do histórico mensal (como no relatório da Neovia); continuam no volume do mês. */
+const FORA_DO_HISTORICO = new Set(['Formigas'])
 
 /** As pragas da planilha, na ordem da O.S. */
 export const PRAGAS_PLANILHA = Object.values(OCORRENCIAS) as string[]
@@ -141,7 +142,9 @@ export function recalcularCompleto(r: RelatorioMensal): RelatorioMensal {
   )
   const historicoMensal = [
     ...c.historicoMensal.filter((h) => h.mes !== c.mes),
-    ...pragasMes.map((p) => ({ mes: c.mes, praga: p.praga, n: p.n })),
+    ...pragasMes
+      .filter((p) => !FORA_DO_HISTORICO.has(p.praga))
+      .map((p) => ({ mes: c.mes, praga: p.praga, n: p.n })),
   ].sort((a, b) => a.mes.localeCompare(b.mes))
   return { ...r, completo: { ...c, pragasMes, anual, historicoMensal } }
 }
@@ -174,7 +177,6 @@ export function montarCompleto(
       internos: linhas('internos'),
       anual: (anterior?.anual ?? []).filter((b) => antes(b.data)),
       pragasMes: [],
-      registroCliente: [],
       historicoMensal: (anterior?.historicoMensal ?? []).filter((h) => h.mes < mes),
     },
   })

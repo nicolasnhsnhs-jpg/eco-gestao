@@ -28,13 +28,7 @@ import {
   recalcularCompleto,
   type RelatorioCompleto,
 } from './completo'
-import {
-  PlanilhaVisita,
-  TabelaAnual,
-  TabelaCliente,
-  TabelaDispositivos,
-  TabelaHistorico,
-} from './EditorCompleto'
+import { PlanilhaVisita, TabelaAnual, TabelaDispositivos, TabelaHistorico } from './EditorCompleto'
 import { montarRelatorio, type RelatorioMensal, type VisitaRelatorio } from './montarRelatorio'
 
 /** O cliente usa o modelo completo? Fica lembrado no navegador, por cliente. */
@@ -240,7 +234,6 @@ export function RelatoriosPage() {
             internos: [...montado.completo.internos, ...manuaisLinhas('internos')].sort((a, b) =>
               a.data.localeCompare(b.data),
             ),
-            registroCliente: relatorio?.completo?.registroCliente ?? [],
           },
         }),
       )
@@ -496,9 +489,9 @@ export function RelatoriosPage() {
                 <span>
                   <span className="block font-semibold text-verde-escuro">Modelo completo</span>
                   <span className="block text-sm text-texto-suave">
-                    Gráficos por visita (pontos externos e internos), anual, volume de pragas do
-                    mês, registro do cliente e histórico mensal, e a planilha de ocorrências em cada
-                    visita. O sistema lembra a escolha para este cliente.
+                    Gráficos por visita (pontos externos e internos), anual, volume de pragas do mês
+                    e histórico mensal, e a planilha de ocorrências em cada visita. O sistema lembra
+                    a escolha para este cliente.
                   </span>
                 </span>
               </label>
@@ -674,10 +667,6 @@ export function RelatoriosPage() {
               <TabelaAnual
                 completo={relatorio.completo}
                 aoMudar={(l) => mudarCompleto('anual', l)}
-              />
-              <TabelaCliente
-                linhas={relatorio.completo.registroCliente}
-                aoMudar={(l) => mudarCompleto('registroCliente', l)}
               />
               <TabelaHistorico
                 completo={relatorio.completo}
