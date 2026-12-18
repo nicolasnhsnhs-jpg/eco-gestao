@@ -40,6 +40,7 @@ import { ClienteSeletor, type ClienteEscolhido } from '../clientes/ClienteSeleto
 import { useTiposServico } from '../servicos/api'
 import { useRotas } from '../os/api'
 import {
+  acertarRotasDoMes,
   copiarRotasDoMesAnterior,
   emailDoAviso,
   emailDoCadastro,
@@ -155,9 +156,12 @@ function useCopiaDoMesAnterior(mes: string) {
     if (mes < primeiroDoMes(hojeISO()) || feitos.current.has(mes)) return
     feitos.current.add(mes)
     copiarRotasDoMesAnterior(mes, primeiroDoMes(somarMeses(mes, -1)))
-      .then((montadas) => {
+      .then(async (montadas) => {
+        // Depois de copiar, cada rota fica igual às O.S salvas dela (as rotas do ADM).
+        const acerto = await acertarRotasDoMes(mes)
         setEstado({ mes, montadas, erro: null })
-        if (montadas) void queryClient.invalidateQueries({ queryKey: ['cronograma'] })
+        if (montadas || acerto.entraram || acerto.sairam)
+          void queryClient.invalidateQueries({ queryKey: ['cronograma'] })
       })
       .catch((e: unknown) => {
         feitos.current.delete(mes)
@@ -484,17 +488,24 @@ function DetalheCronograma({ id }: { id: string }) {
                 disabled={trazer.isPending}
                 onClick={() =>
                   trazer.mutate(c, {
-                    onSuccess: (n) =>
+                    onSuccess: ({ entraram, sairam }) =>
                       setAviso(
-                        n
-                          ? `${n} unidade${n > 1 ? 's' : ''} nova${n > 1 ? 's' : ''} da rota entrou no mês.`
-                          : 'Nenhuma unidade nova na rota.',
+                        entraram || sairam
+                          ? [
+                              entraram &&
+                                `${entraram} unidade${entraram > 1 ? 's' : ''} da rota entr${entraram > 1 ? 'aram' : 'ou'} no mês`,
+                              sairam &&
+                                `${sairam} que não ${sairam > 1 ? 'estão' : 'está'} mais na rota sa${sairam > 1 ? 'íram' : 'iu'}`,
+                            ]
+                              .filter(Boolean)
+                              .join('; ') + '.'
+                          : 'O mês já está igual à rota.',
                       ),
                   })
                 }
               >
                 <RefreshCw className="size-4" aria-hidden />
-                Trazer novos da rota
+                Atualizar com a rota
               </Button>
             )}
             {!algumEnviado && (
@@ -603,7 +614,7 @@ function DetalheCronograma({ id }: { id: string }) {
         {c.itens.length === 0 && !foraDeRota && (
           <p className="p-4 text-sm text-texto-suave">
             A rota não tem O.S salvas ativas. Inclua os clientes na rota (Ordens de serviço › Rotas)
-            e toque em “Trazer novos da rota”.
+            e toque em “Atualizar com a rota”.
           </p>
         )}
         {c.itens.map((i, n) => (

@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { TablesUpdate } from '@/lib/database.types'
 import { supabase } from '@/lib/supabase'
 
-import { unidadesDaRota, type ModeloDaRota } from './regras'
+import { diferencaDaRota, unidadesDaRota, type ModeloDaRota } from './regras'
 
 /*
  * Cronograma: as datas do mês de cada rota (cronograma_rotas) e de cada unidade dela
@@ -256,23 +256,83 @@ export async function copiarRotasDoMesAnterior(mes: string, mesAnterior: string)
   return montadas
 }
 
-/** Traz as unidades que entraram na rota depois de montar o mês. */
+/** Linhas de uma rota no mês, para conferir com as O.S salvas da rota. */
+type LinhaDoMes = {
+  id: string
+  cliente_id: string
+  endereco_id: string | null
+  ordem: number
+  enviado_em: string | null
+  aviso_manual_em: string | null
+}
+
+/** Deixa a rota do mês igual às O.S salvas da rota: tira o que saiu, põe o que entrou. */
+async function acertarComARota(cronogramaId: string, rotaId: string, itens: LinhaDoMes[]) {
+  const unidades = await unidadesAtuaisDaRota(rotaId)
+  const { novas, sair } = diferencaDaRota(itens, unidades)
+  if (sair.length) {
+    const { error } = await supabase.from('cronograma_itens').delete().in('id', sair)
+    if (error) throw error
+  }
+  if (novas.length) {
+    const ultimaOrdem = itens.reduce((m, i) => Math.max(m, i.ordem), -1)
+    const { error } = await supabase.from('cronograma_itens').insert(
+      novas.map((u, n) => ({
+        cronograma_id: cronogramaId,
+        ...u,
+        ordem: ultimaOrdem + 1 + n,
+        pede_confirmacao: false,
+      })),
+    )
+    if (error) throw error
+  }
+  return { entraram: novas.length, sairam: sair.length }
+}
+
+/**
+ * As rotas do ADM (O.S salvas de cada rota) são as certas: ao abrir um mês (do atual em
+ * diante), cada rota montada nele fica igual a elas. Quem saiu da rota sai do mês (se
+ * ainda não foi avisado); quem entrou, entra. Dez/2026 tinha vindo da planilha da
+ * logística, com clientes a mais, e janeiro copiou dezembro.
+ */
+export async function acertarRotasDoMes(mes: string) {
+  const { data, error } = await supabase
+    .from('cronograma_rotas')
+    .select(
+      'id, rota_id, itens:cronograma_itens(id, cliente_id, endereco_id, ordem, enviado_em, aviso_manual_em)',
+    )
+    .eq('mes', mes)
+    .not('rota_id', 'is', null)
+  if (error) throw error
+  let entraram = 0
+  let sairam = 0
+  for (const c of data ?? []) {
+    if (!c.rota_id) continue
+    const r = await acertarComARota(c.id, c.rota_id, c.itens)
+    entraram += r.entraram
+    sairam += r.sairam
+  }
+  return { entraram, sairam }
+}
+
+/** Acerta a rota do mês com as O.S salvas da rota (botão "Atualizar com a rota"). */
 export function useTrazerNovosDaRota() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (c: Cronograma) => {
-      if (!c.rota_id) return 0
-      const unidades = await unidadesAtuaisDaRota(c.rota_id)
-      const ja = new Set(c.itens.map((i) => `${i.cliente_id}|${i.endereco_id ?? ''}`))
-      const ultimaOrdem = c.itens.reduce((m, i) => Math.max(m, i.ordem), -1)
-      const novas = unidades.filter((u) => !ja.has(`${u.cliente_id}|${u.endereco_id ?? ''}`))
-      if (novas.length) {
-        const { error } = await supabase
-          .from('cronograma_itens')
-          .insert(novas.map((u, n) => ({ cronograma_id: c.id, ...u, ordem: ultimaOrdem + 1 + n })))
-        if (error) throw error
-      }
-      return novas.length
+      if (!c.rota_id) return { entraram: 0, sairam: 0 }
+      return acertarComARota(
+        c.id,
+        c.rota_id,
+        c.itens.map((i) => ({
+          id: i.id,
+          cliente_id: i.cliente_id,
+          endereco_id: i.endereco_id,
+          ordem: i.ordem,
+          enviado_em: i.enviado_em,
+          aviso_manual_em: i.aviso_manual_em,
+        })),
+      )
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['cronograma'] }),
   })

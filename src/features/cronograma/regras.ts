@@ -218,3 +218,30 @@ export function unidadesDaRota(itens: readonly ModeloDaRota[]): UnidadeDaRota[] 
   }
   return [...porLocal.values()]
 }
+
+/**
+ * O que muda no mês para a rota ficar igual às O.S salvas dela (as rotas do ADM são
+ * as certas): unidades que entram e linhas que saem. Linha já avisada ao cliente
+ * (enviada ou avisada por WhatsApp) não sai sozinha.
+ */
+export function diferencaDaRota(
+  itens: readonly {
+    id: string
+    cliente_id: string
+    endereco_id: string | null
+    enviado_em?: string | null
+    aviso_manual_em?: string | null
+  }[],
+  unidades: readonly UnidadeDaRota[],
+) {
+  const chave = (u: { cliente_id: string; endereco_id: string | null }) =>
+    `${u.cliente_id}|${u.endereco_id ?? ''}`
+  const naRota = new Set(unidades.map(chave))
+  const noMes = new Set(itens.map(chave))
+  return {
+    novas: unidades.filter((u) => !noMes.has(chave(u))),
+    sair: itens
+      .filter((i) => !naRota.has(chave(i)) && !i.enviado_em && !i.aviso_manual_em)
+      .map((i) => i.id),
+  }
+}

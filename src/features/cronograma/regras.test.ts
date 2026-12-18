@@ -9,6 +9,7 @@ import {
 
 import {
   datasDaUnidade,
+  diferencaDaRota,
   diaCurto,
   diasDoTexto,
   precisaEnviar,
@@ -186,5 +187,26 @@ describe('e-mails do cronograma', () => {
     expect(assuntoCronograma({ ...base, unidades: pergunta.unidades, confirmar: true })).toContain(
       'Agendamento de limpeza de coifa',
     )
+  })
+})
+
+describe('diferencaDaRota', () => {
+  const u = (cliente_id: string, endereco_id: string | null = null) => ({
+    cliente_id,
+    endereco_id,
+    servicos: [],
+    ordem: 0,
+  })
+  it('tira quem saiu da rota (sem aviso) e põe quem entrou', () => {
+    const itens = [
+      { id: '1', cliente_id: 'a', endereco_id: 'e1' },
+      { id: '2', cliente_id: 'a', endereco_id: 'e2' },
+      { id: '3', cliente_id: 'b', endereco_id: null, enviado_em: '2026-12-01' },
+      { id: '4', cliente_id: 'c', endereco_id: null, aviso_manual_em: '2026-12-01' },
+      { id: '5', cliente_id: 'd', endereco_id: null },
+    ]
+    const r = diferencaDaRota(itens, [u('a', 'e1'), u('x')])
+    expect(r.sair).toEqual(['2', '5'])
+    expect(r.novas.map((n) => n.cliente_id)).toEqual(['x'])
   })
 })
