@@ -67,17 +67,20 @@ function Pergunta({ conferir: c, linhas }: { conferir: OsConferir; linhas: reado
     .filter(Boolean)
     .join(' · ')
   const daCategoria = linhas.filter((l) => l.ativo && l.categoria === c.categoria)
-  const doCliente = daCategoria.filter(
-    (l) =>
-      l.cliente_id === os?.cliente_id &&
-      (!l.endereco_id || !os?.endereco_id || l.endereco_id === os.endereco_id),
-  )
-  // Sem linha do cliente, oferece as que ainda não têm cliente, da mais parecida para a menos.
-  const opcoes = doCliente.length
-    ? doCliente
+  // Primeiro as do local, depois as do cliente em outro endereço e as sem cliente (da mais
+  // parecida para a menos).
+  const ordem = (l: Linha) => {
+    if (l.cliente_id !== os?.cliente_id) return l.cliente_id ? 3 : 2
+    return !l.endereco_id || !os?.endereco_id || l.endereco_id === os.endereco_id ? 0 : 1
+  }
+  const doLocal = daCategoria.filter((l) => ordem(l) === 0)
+  const opcoes = doLocal.length
+    ? doLocal
     : daCategoria
-        .filter((l) => !l.cliente_id)
-        .sort((a, b) => semelhanca(b.nome, local) - semelhanca(a.nome, local))
+        .filter((l) => ordem(l) < 3)
+        .sort(
+          (a, b) => ordem(a) - ordem(b) || semelhanca(b.nome, local) - semelhanca(a.nome, local),
+        )
 
   const temItens = c.pontos.length > 0
   const linhaDo = (ponto: string) => (separar ? (porPonto[ponto] ?? padrao) : padrao)
