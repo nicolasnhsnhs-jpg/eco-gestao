@@ -19,6 +19,7 @@ import { cn } from '@/lib/utils'
 import { BotaoCompartilhar } from '@/features/compartilhar/BotaoCompartilhar'
 
 import { useArquivos } from '../../arquivos/api'
+import { BotaoLayout } from '../../layouts/BotaoLayout'
 import { usePerfil } from '../../auth/useAuth'
 import { pendenteDaOs, useFila } from '../offline/fila'
 import { FotosOs } from '../offline/FotosOs'
@@ -455,6 +456,13 @@ function Execucao({ os }: { os: OsCompleta }) {
             gps={linkGps(ficha.unidade)}
           />
         )}
+        <div>
+          <BotaoLayout
+            clienteId={os.cliente_id}
+            enderecoId={os.endereco_id}
+            titulo={ficha.nome_fantasia || ficha.nome || ''}
+          />
+        </div>
         {ficha.contatos?.map((c) => (
           <p key={`${c.nome}-${c.telefone}`} className="flex flex-wrap items-center gap-2">
             <span className="font-semibold">{c.nome}</span>

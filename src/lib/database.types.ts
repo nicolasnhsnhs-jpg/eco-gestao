@@ -3894,6 +3894,71 @@ export type Database = {
           },
         ]
       }
+      layouts: {
+        Row: {
+          caminho_storage: string
+          cliente_id: string
+          criado_em: string
+          descricao: string | null
+          endereco_id: string | null
+          enviado_por: string | null
+          id: string
+          nome_original: string
+          referencia: string | null
+          tamanho_bytes: number | null
+          tipo_mime: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          caminho_storage: string
+          cliente_id: string
+          criado_em?: string
+          descricao?: string | null
+          endereco_id?: string | null
+          enviado_por?: string | null
+          id?: string
+          nome_original: string
+          referencia?: string | null
+          tamanho_bytes?: number | null
+          tipo_mime?: string | null
+        }
+        Update: {
+          caminho_storage?: string
+          cliente_id?: string
+          criado_em?: string
+          descricao?: string | null
+          endereco_id?: string | null
+          enviado_por?: string | null
+          id?: string
+          nome_original?: string
+          referencia?: string | null
+          tamanho_bytes?: number | null
+          tipo_mime?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'layouts_cliente_id_fkey'
+            columns: ['cliente_id']
+            isOneToOne: false
+            referencedRelation: 'clientes'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'layouts_endereco_id_fkey'
+            columns: ['endereco_id']
+            isOneToOne: false
+            referencedRelation: 'enderecos'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'layouts_enviado_por_fkey'
+            columns: ['enviado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       licitacoes: {
         Row: {
           abertura_proposta: string | null

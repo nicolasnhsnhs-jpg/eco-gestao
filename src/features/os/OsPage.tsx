@@ -23,6 +23,7 @@ import {
 import { ListaArquivos } from '../arquivos/ListaArquivos'
 import { EnviarOsAoCliente } from '../certificados/EnviarOsAoCliente'
 import { usePerfil } from '../auth/useAuth'
+import { BotaoLayout } from '../layouts/BotaoLayout'
 import { textoEtapa } from '../propostas/etapas'
 import {
   COR_STATUS_OS,
@@ -167,6 +168,11 @@ export function OsPage() {
                 titulo={`${o.numero} · ${o.tipo?.nome ?? 'O.S'}`}
               />
             )}
+            <BotaoLayout
+              clienteId={o.cliente_id}
+              enderecoId={o.endereco_id}
+              titulo={ficha.nome_fantasia || ficha.nome || ''}
+            />
             {/* Financeiro: a nota já sai preenchida pela proposta e, ao registrar, a OS é faturada. */}
             {podeEmitirNota && (
               <Link to={`/financeiro/notas/nova?tipo=avulsa&os=${o.id}`}>
