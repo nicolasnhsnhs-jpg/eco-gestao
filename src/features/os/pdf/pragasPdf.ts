@@ -239,6 +239,8 @@ const CORES_PIZZA: Record<string, ReturnType<typeof rgb>> = {
   CT: rgb(0.122, 0.302, 0.102),
   DT: rgb(0.8, 0.55, 0.15),
   IN: rgb(0.45, 0.65, 0.85),
+  CAP: rgb(0.55, 0.2, 0.45),
+  Q: rgb(0.55, 0.35, 0.2),
   SA: rgb(0.6, 0.6, 0.6),
   NE: rgb(0.8, 0.3, 0.3),
 }
@@ -448,6 +450,26 @@ function pizzaColas(w: EscritorPdf, fonte: PDFFont, pontos: PontoOs[]) {
   )
 }
 
+/** Pizza das ratoeiras T-Rex (MS / CAP / Q…), igual à da isca parafinada e à das colas. */
+function pizzaTrex(w: EscritorPdf, fonte: PDFFont, pontos: PontoOs[]) {
+  const trex = pontos.filter((p) => p.tipo_isca === 'TR')
+  if (trex.length === 0) return
+  const contagem = contarSituacoes(trex, SITUACOES_ISCA)
+  const nome = trex.length === 1 ? 'armadilha T-Rex' : 'armadilhas T-Rex'
+  desenharPizza(
+    w,
+    fonte,
+    'Armadilhas T-Rex',
+    contagem.map((s) => ({
+      rotulo: `${s.codigo} · ${s.nome}`,
+      n: s.n,
+      cor: CORES_PIZZA[s.codigo] ?? rgb(0.75, 0.75, 0.75),
+    })),
+    `${trex.length} ${nome}`,
+  )
+  w.campo('Resumo das T-Rex', resumoSituacoes(contagem, trex.length, nome))
+}
+
 const CORES_INSETOS: Record<keyof typeof ESPECIES, ReturnType<typeof rgb>> = {
   M: rgb(0.243, 0.482, 0.122),
   MQ: rgb(0.45, 0.65, 0.85),
@@ -541,6 +563,7 @@ export function escreverPragas(
   )
   pizzaIscas(w, fonte, portaIscas)
   pizzaColas(w, fonte, portaIscas)
+  pizzaTrex(w, fonte, portaIscas)
   w.campo('Sem acesso', checklist.sem_acesso)
   w.campo('Quebrados', checklist.quebrados)
   w.campo('Comentários', checklist.comentarios_roedores)
