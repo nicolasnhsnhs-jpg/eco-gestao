@@ -1,10 +1,11 @@
 // Edge Function "cronograma": avisa os clientes de uma rota das datas do controle de
 // pragas do mês (Serviços > Cronograma), por e-mail, pelo Resend.
 //
-// - Um e-mail para cada cliente (CNPJ), com as datas de cada unidade dele na rota.
+// - Um e-mail para cada cliente (CNPJ), com as datas de cada unidade dele na rota; endereços
+//   com e-mails diferentes recebem e-mails separados.
 // - Sai do SAC da unidade, com o SAC em cópia oculta; a resposta do cliente vai para o SAC.
-// - Vai para o e-mail principal do cliente (o do cadastro; sem ele, o do contato
-//   principal). O e-mail do financeiro nunca é usado. Sem nenhum, a unidade fica
+// - Vai para o e-mail do cronograma do endereço; sem ele, o do cliente; sem ele, o
+//   principal do cadastro (ou o do contato principal). O e-mail do financeiro nunca é usado. Sem nenhum, a unidade fica
 //   "pendente de envio" para o SAC avisar por outro meio.
 // - Cada envio entra em "E-mails enviados" (Administrativo) e fica marcado na unidade
 //   (quando, para quem e quais datas), para a tela mostrar o que mudou depois.
@@ -48,11 +49,6 @@ type Pedido = {
   cronogramaId: string
   /** Unidades a avisar (as escolhidas na prévia). */
   itemIds: string[]
-}
-
-type Item = ItemParaEmail & {
-  cliente:
-    (ItemParaEmail['cliente'] & { email: string | null; email_cronograma: string | null }) | null
 }
 
 function segredo(nome: string): string | undefined {
@@ -139,7 +135,7 @@ Deno.serve(async (req) => {
   const { data: lidos, error: erroItens } = await admin
     .from('cronograma_itens')
     .select(
-      'id, cliente_id, ordem, datas, so_visita, incluido, horario, observacoes, servicos, pede_confirmacao, cliente:clientes(nome, nome_fantasia, cpf_cnpj, email, email_cronograma), endereco:enderecos(apelido, logradouro, numero, bairro, cidade, uf)',
+      'id, cliente_id, ordem, datas, so_visita, incluido, horario, observacoes, servicos, pede_confirmacao, cliente:clientes(nome, nome_fantasia, cpf_cnpj, email, email_cronograma, contatos:contatos_cliente(email, principal, criado_em)), endereco:enderecos(email_cronograma, apelido, logradouro, numero, bairro, cidade, uf)',
     )
     .eq('cronograma_id', cronograma.id)
     .in('id', pedido.itemIds)
@@ -148,8 +144,8 @@ Deno.serve(async (req) => {
     // Inativado temporariamente (ex.: não está pagando): não recebe o aviso.
     .is('inativo_em', null)
   if (erroItens) return resposta(500, { erro: 'Não foi possível ler as unidades da rota.' })
-  // Um e-mail por cliente (CNPJ), na ordem da rota (aviso e pergunta separados).
-  const grupos = gruposDeEmail((lidos ?? []) as unknown as Item[], cronograma)
+  // Um e-mail por cliente (CNPJ) e destinatário, na ordem da rota (aviso e pergunta separados).
+  const grupos = gruposDeEmail((lidos ?? []) as unknown as ItemParaEmail[], cronograma)
 
   const empresa = nomeDaEmpresa()
   const site = (segredo('SITE_URL') || req.headers.get('origin') || '').replace(/\/+$/, '')
@@ -161,24 +157,11 @@ Deno.serve(async (req) => {
   const falhas: { cliente: string; erro: string }[] = []
   let primeiro = true
 
-  for (const { clienteId, nomeCliente, confirmar, itens: comDatas, unidades } of grupos) {
-    const c = comDatas[0].cliente
+  for (const grupo of grupos) {
+    const { clienteId, nomeCliente, confirmar, itens: comDatas, unidades } = grupo
 
-    // Os e-mails do cronograma (o SAC troca/acrescenta na tela); sem eles, o principal do
-    // cadastro; sem ele, o do contato principal. Nunca o do financeiro.
-    let para = enderecosEmail(c?.email_cronograma)
-    if (para.length === 0) para = enderecosEmail(c?.email)
-    if (para.length === 0) {
-      const { data: contatos } = await admin
-        .from('contatos_cliente')
-        .select('email')
-        .eq('cliente_id', clienteId)
-        .not('email', 'is', null)
-        .order('principal', { ascending: false })
-        .order('criado_em')
-        .limit(1)
-      para = enderecosEmail(contatos?.[0]?.email)
-    }
+    // O mesmo destinatário que a prévia da tela mostra (emailDoAviso). Nunca o do financeiro.
+    const para = [...new Set(enderecosEmail(grupo.para))]
     if (para.length === 0) {
       semEmail.push(nomeCliente)
       await admin

@@ -3001,6 +3001,7 @@ export type Database = {
           complemento: string | null
           criado_em: string
           criado_por: string | null
+          email_cronograma: string | null
           id: string
           inscricao_estadual: string | null
           logradouro: string
@@ -3024,6 +3025,7 @@ export type Database = {
           complemento?: string | null
           criado_em?: string
           criado_por?: string | null
+          email_cronograma?: string | null
           id?: string
           inscricao_estadual?: string | null
           logradouro: string
@@ -3046,6 +3048,7 @@ export type Database = {
           complemento?: string | null
           criado_em?: string
           criado_por?: string | null
+          email_cronograma?: string | null
           id?: string
           inscricao_estadual?: string | null
           logradouro?: string

@@ -30,6 +30,9 @@ import { cn } from '@/lib/utils'
 
 import {
   assuntoCronograma,
+  emailDoAviso,
+  emailDoCadastro,
+  emailPadraoDoCliente,
   gruposDeEmail,
   htmlCronograma,
   nomeDoMes as nomeDoMesEmail,
@@ -42,8 +45,6 @@ import { useRotas } from '../os/api'
 import {
   acertarRotasDoMes,
   copiarRotasDoMesAnterior,
-  emailDoAviso,
-  emailDoCadastro,
   useApagarCronograma,
   useCronograma,
   useCronogramasDoMes,
@@ -115,7 +116,7 @@ function localCurto(e: ItemCronograma['endereco']) {
 }
 
 function situacao(i: ItemCronograma, c: Pick<Cronograma, 'datas' | 'horario'>): Situacao {
-  return situacaoDoItem(i, c, !!emailDoAviso(i.cliente))
+  return situacaoDoItem(i, c, !!emailDoAviso(i))
 }
 
 /** Os dias como etiquetas (sábado e domingo em destaque). */
@@ -195,11 +196,7 @@ export function CronogramaPage() {
       semDias: rota !== FORA && c.datas.length === 0,
     }
     for (const i of c.itens) {
-      const s = situacaoDoItem(
-        i,
-        c,
-        !!emailDoAviso({ ...i.cliente!, contatos: i.cliente?.contatos ?? [] }),
-      )
+      const s = situacaoDoItem(i, c, !!emailDoAviso(i))
       if (s === 'fora' || s === 'inativo') continue
       contagem.total++
       if (pendente(s)) contagem.pendentes++
@@ -630,7 +627,7 @@ function DetalheCronograma({ id }: { id: string }) {
               podeEnviar && precisaEnviar(situacoes[n])
                 ? () => {
                     setResultado(null)
-                    // O e-mail é por cliente: vão juntas as unidades dele que faltam avisar.
+                    // Vão juntas as unidades dele que faltam avisar.
                     setEnviarItens(
                       c.itens.filter(
                         (x, k) => x.cliente_id === i.cliente_id && precisaEnviar(situacoes[k]),
@@ -730,7 +727,7 @@ function LinhaUnidade({
       resposta_em: resposta ? new Date().toISOString() : null,
     })
   }
-  const email = emailDoAviso(i.cliente)
+  const email = emailDoAviso(i)
   const datas = datasDaUnidade(i, c.datas)
   const horario = horarioDaUnidade(i, c.horario)
 
@@ -971,8 +968,10 @@ function EditarUnidade({
 }) {
   const salvar = useSalvarItem()
   const salvarEmail = useSalvarEmailCronograma()
-  const doCadastro = emailDoCadastro(i.cliente)
-  const [emails, setEmails] = useState(() => separarEmails(emailDoAviso(i.cliente)))
+  // Cada endereço tem o seu e-mail; sem um próprio, vale o do cliente. Unidade sem
+  // endereço grava no cliente (e aí o padrão é o do cadastro).
+  const padrao = i.endereco ? emailPadraoDoCliente(i.cliente) : emailDoCadastro(i.cliente)
+  const [emails, setEmails] = useState(() => separarEmails(emailDoAviso(i)))
   const [novoEmail, setNovoEmail] = useState('')
   const novoValido = EMAIL_VALIDO.test(novoEmail.trim())
   const [servico, setServico] = useState(i.servicos.join(', '))
@@ -1004,7 +1003,9 @@ function EditarUnidade({
           <p className="text-sm font-semibold">E-mail do aviso</p>
           {emails.length === 0 ? (
             <p className="text-sm font-semibold text-perigo">
-              Nenhum e-mail: fica “Pendente de envio” para avisar por WhatsApp/telefone.
+              {padrao
+                ? `Sem e-mail próprio: o aviso vai para ${padrao}.`
+                : 'Nenhum e-mail: fica “Pendente de envio” para avisar por WhatsApp/telefone.'}
             </p>
           ) : (
             <ul className="flex flex-wrap gap-2">
@@ -1050,18 +1051,20 @@ function EditarUnidade({
             </Button>
           </form>
           <p className="text-xs text-texto-suave">
-            Fica salvo no cliente e vale para os próximos meses (e outras rotas). Para trocar, tire
-            o atual no × e adicione o novo. O e-mail principal do cadastro
-            {doCadastro ? ` (${doCadastro})` : ''} não muda.
-            {juntarEmails(emails) !== juntarEmails(separarEmails(doCadastro)) && doCadastro && (
+            {i.endereco
+              ? 'Vale só para este endereço, nos próximos meses e nas outras rotas; os outros endereços do cliente não mudam.'
+              : 'Esta unidade não tem endereço cadastrado: o e-mail fica no cliente e vale para os endereços dele sem e-mail próprio.'}{' '}
+            Para trocar, tire o atual no × e adicione o novo. O e-mail principal do cadastro não
+            muda.
+            {juntarEmails(emails) !== juntarEmails(separarEmails(padrao)) && padrao && (
               <>
                 {' '}
                 <button
                   type="button"
                   className="font-semibold text-verde underline"
-                  onClick={() => setEmails(separarEmails(doCadastro))}
+                  onClick={() => setEmails(separarEmails(padrao))}
                 >
-                  Voltar ao do cadastro
+                  Voltar ao do cliente ({padrao})
                 </button>
               </>
             )}
@@ -1183,10 +1186,16 @@ function EditarUnidade({
             }
             onClick={async () => {
               const juntos = juntarEmails(emails)
-              const valor = juntos === juntarEmails(separarEmails(doCadastro)) ? null : juntos
-              if (valor !== (i.cliente?.email_cronograma?.trim() || null) && i.cliente) {
+              const valor =
+                !juntos || juntos === juntarEmails(separarEmails(padrao)) ? null : juntos
+              const atual = (i.endereco ?? i.cliente)?.email_cronograma?.trim() || null
+              if (valor !== atual) {
                 try {
-                  await salvarEmail.mutateAsync({ clienteId: i.cliente.id, emails: valor })
+                  await salvarEmail.mutateAsync({
+                    clienteId: i.cliente_id,
+                    enderecoId: i.endereco?.id ?? null,
+                    emails: valor,
+                  })
                 } catch {
                   return
                 }
@@ -1235,13 +1244,12 @@ function PreviaEnvio({
   aoEnviar: (r: ResultadoEnvio) => void
 }) {
   const enviar = useEnviarCronograma()
-  // Os mesmos e-mails que a função vai mandar: um por cliente (CNPJ).
+  // Os mesmos e-mails que a função vai mandar: um por cliente (CNPJ) e destinatário.
   const grupos = useMemo(() => gruposDeEmail(itens, c), [itens, c])
-  const chave = (g: (typeof grupos)[number]) => `${g.clienteId}|${g.confirmar}`
-  const [marcados, setMarcados] = useState(() => new Set(grupos.map(chave)))
+  const [marcados, setMarcados] = useState(() => new Set(grupos.map((g) => g.chave)))
   const [vendo, setVendo] = useState<string | null>(null)
 
-  const escolhidos = grupos.filter((g) => marcados.has(chave(g))).flatMap((g) => g.itens)
+  const escolhidos = grupos.filter((g) => marcados.has(g.chave)).flatMap((g) => g.itens)
   const emailSac = UNIDADE.cronograma?.emailSac ?? ''
   const dadosDe = (g: (typeof grupos)[number]) => ({
     site: window.location.origin,
@@ -1257,14 +1265,13 @@ function PreviaEnvio({
     <Modal aberto aoFechar={aoFechar} titulo="Enviar os e-mails">
       <div className="flex flex-col gap-4">
         <p className="text-sm text-texto-suave">
-          Um e-mail para cada cliente, saindo de <strong>{emailSac}</strong> (com cópia oculta para
-          o SAC). A resposta do cliente vai para o SAC. Toque em “Ver e-mail” para ver exatamente o
-          que o cliente recebe.
+          Um e-mail para cada cliente (endereços com e-mails diferentes vão separados), saindo de{' '}
+          <strong>{emailSac}</strong> (com cópia oculta para o SAC). A resposta do cliente vai para
+          o SAC. Toque em “Ver e-mail” para ver exatamente o que o cliente recebe.
         </p>
         <ul className="flex max-h-[55vh] flex-col gap-2 overflow-y-auto">
           {grupos.map((g) => {
-            const k = chave(g)
-            const cli = g.itens[0].cliente
+            const k = g.chave
             return (
               <li key={k} className="rounded-xl border border-borda p-3">
                 <div className="flex items-start gap-2">
@@ -1297,7 +1304,7 @@ function PreviaEnvio({
                         </Button>
                       </span>
                     </div>
-                    <span className="text-xs text-texto-suave">Para: {emailDoAviso(cli)}</span>
+                    <span className="text-xs text-texto-suave">Para: {g.para}</span>
                     <span className="text-xs text-texto-suave">
                       Assunto: {assuntoCronograma(dadosDe(g))}
                     </span>

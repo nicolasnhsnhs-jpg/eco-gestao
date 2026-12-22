@@ -23,7 +23,8 @@ export function useCronogramasDoMes(mes: string) {
         .from('cronograma_rotas')
         .select(
           `id, rota_id, mes, datas, horario,
-           itens:cronograma_itens(${CAMPOS_ITEM_RESUMO}, cliente:clientes(email, email_cronograma, contatos:contatos_cliente(email)))`,
+           itens:cronograma_itens(${CAMPOS_ITEM_RESUMO}, cliente:clientes(email, email_cronograma, contatos:contatos_cliente(email, principal, criado_em)),
+             endereco:enderecos(email_cronograma))`,
         )
         .eq('mes', mes)
       if (error) throw error
@@ -46,8 +47,8 @@ export function useCronograma(id: string | null) {
              observacoes, enviado_para, sem_email_em, aviso_manual_obs, resposta_obs, resposta_em,
              inativo_obs,
              cliente:clientes(id, nome, nome_fantasia, cpf_cnpj, email, email_cronograma,
-               contatos:contatos_cliente(email, principal)),
-             endereco:enderecos(id, apelido, logradouro, numero, bairro, cidade, uf))`,
+               contatos:contatos_cliente(email, principal, criado_em)),
+             endereco:enderecos(id, email_cronograma, apelido, logradouro, numero, bairro, cidade, uf))`,
         )
         .eq('id', id!)
         .maybeSingle()
@@ -60,34 +61,6 @@ export function useCronograma(id: string | null) {
 
 export type Cronograma = NonNullable<ReturnType<typeof useCronograma>['data']>
 export type ItemCronograma = Cronograma['itens'][number]
-
-/** O e-mail para onde o aviso vai: o principal do cadastro; sem ele, o de um contato. */
-export function emailDoAviso(
-  cliente: {
-    email: string | null
-    email_cronograma?: string | null
-    contatos: { email: string | null; principal?: boolean }[]
-  } | null,
-): string | null {
-  if (!cliente) return null
-  if (cliente.email_cronograma?.trim()) return cliente.email_cronograma.trim()
-  return emailDoCadastro(cliente)
-}
-
-/** O e-mail do cadastro (principal; sem ele, o do contato principal), sem o do cronograma. */
-export function emailDoCadastro(
-  cliente: {
-    email: string | null
-    contatos: { email: string | null; principal?: boolean }[]
-  } | null,
-): string | null {
-  if (!cliente) return null
-  if (cliente.email?.trim()) return cliente.email.trim()
-  const contatos = [...cliente.contatos].sort(
-    (a, b) => Number(b.principal ?? false) - Number(a.principal ?? false),
-  )
-  return contatos.find((c) => c.email?.trim())?.email?.trim() ?? null
-}
 
 /** As O.S salvas da rota, para virar as unidades do cronograma. */
 async function unidadesAtuaisDaRota(rotaId: string) {
@@ -503,17 +476,22 @@ export type ResultadoEnvio = {
 }
 
 /**
- * Os e-mails do aviso do cronograma deste cliente (ficam no cadastro dele e valem para
- * os próximos meses e as outras rotas). `null` volta a usar o e-mail principal.
+ * Os e-mails do aviso do cronograma deste endereço (valem para os próximos meses e as
+ * outras rotas; os outros endereços do cliente não mudam). Unidade sem endereço grava no
+ * cliente. `null` volta a usar o e-mail do cliente.
  */
 export function useSalvarEmailCronograma() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async ({ clienteId, emails }: { clienteId: string; emails: string | null }) => {
-      const { error } = await supabase
-        .from('clientes')
-        .update({ email_cronograma: emails })
-        .eq('id', clienteId)
+    mutationFn: async (v: {
+      clienteId: string
+      enderecoId: string | null
+      emails: string | null
+    }) => {
+      const mudanca = { email_cronograma: v.emails }
+      const { error } = v.enderecoId
+        ? await supabase.from('enderecos').update(mudanca).eq('id', v.enderecoId)
+        : await supabase.from('clientes').update(mudanca).eq('id', v.clienteId)
       if (error) throw error
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['cronograma'] }),

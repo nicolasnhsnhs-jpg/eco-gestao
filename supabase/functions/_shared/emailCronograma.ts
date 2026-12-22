@@ -5,8 +5,8 @@
 // Os serviços de espaçamento maior (coifa, reservatório, sucção…) usam o mesmo
 // e-mail, mas perguntando se a data serve (`confirmar`): o cliente responde ao SAC.
 //
-// Um e-mail por cliente (CNPJ), com um quadro para cada unidade (endereço) dele na
-// rota — quando a mesma razão social tem CNPJs diferentes, cada um recebe o seu e o
+// Um e-mail por cliente (CNPJ) e destinatário, com um quadro para cada unidade (endereço)
+// dele na rota: endereços com e-mails diferentes saem em e-mails separados — quando a mesma razão social tem CNPJs diferentes, cada um recebe o seu e o
 // quadro diz a que unidade as datas se referem.
 
 export type UnidadeCronograma = {
@@ -287,6 +287,39 @@ export function textoCronograma(d: DadosEmailCronograma): string {
 // da tela, para as duas mostrarem a mesma coisa).
 // -----------------------------------------------------------------------------
 
+export type EmailsDoCliente = {
+  email: string | null
+  email_cronograma: string | null
+  contatos: { email: string | null; principal?: boolean; criado_em?: string }[]
+}
+
+/** O e-mail do cadastro: o principal; sem ele, o do contato principal (nunca o do financeiro). */
+export function emailDoCadastro(
+  cliente: Pick<EmailsDoCliente, 'email' | 'contatos'> | null,
+): string | null {
+  if (!cliente) return null
+  if (cliente.email?.trim()) return cliente.email.trim()
+  const contatos = [...cliente.contatos].sort(
+    (a, b) =>
+      Number(b.principal ?? false) - Number(a.principal ?? false) ||
+      (a.criado_em ?? '').localeCompare(b.criado_em ?? ''),
+  )
+  return contatos.find((c) => c.email?.trim())?.email?.trim() ?? null
+}
+
+/** O e-mail dos endereços sem e-mail próprio: o do cronograma no cliente; sem ele, o do cadastro. */
+export function emailPadraoDoCliente(cliente: EmailsDoCliente | null): string | null {
+  return cliente?.email_cronograma?.trim() || emailDoCadastro(cliente)
+}
+
+/** Para onde vai o aviso da unidade: o e-mail do endereço; sem ele, o do cliente. */
+export function emailDoAviso(i: {
+  cliente: EmailsDoCliente | null
+  endereco: { email_cronograma: string | null } | null
+}): string | null {
+  return i.endereco?.email_cronograma?.trim() || emailPadraoDoCliente(i.cliente)
+}
+
 export type ItemParaEmail = {
   id: string
   cliente_id: string
@@ -298,8 +331,11 @@ export type ItemParaEmail = {
   observacoes: string | null
   servicos: string[]
   pede_confirmacao: boolean
-  cliente: { nome: string; nome_fantasia: string | null; cpf_cnpj: string | null } | null
+  cliente:
+    | ({ nome: string; nome_fantasia: string | null; cpf_cnpj: string | null } & EmailsDoCliente)
+    | null
   endereco: {
+    email_cronograma: string | null
     apelido: string | null
     logradouro: string
     numero: string | null
@@ -337,6 +373,10 @@ export function localDaUnidade(e: ItemParaEmail['endereco']): string {
 }
 
 export type GrupoEmail<T extends ItemParaEmail> = {
+  /** Identifica o e-mail na prévia (cliente + aviso/pergunta + destinatários). */
+  chave: string
+  /** Para quem vai ("a@x.com; b@y.com"); vazio (null) = sem e-mail. */
+  para: string | null
   clienteId: string
   nomeCliente: string
   confirmar: boolean
@@ -346,7 +386,8 @@ export type GrupoEmail<T extends ItemParaEmail> = {
 }
 
 /**
- * Um e-mail por cliente (CNPJ): as unidades dele, com datas. Aviso e pedido de
+ * Um e-mail por cliente (CNPJ) e destinatário: as unidades dele, com datas. Endereços com
+ * e-mails diferentes saem separados (cada contato só vê o seu). Aviso e pedido de
  * confirmação do mesmo cliente saem em e-mails separados. Unidades sem datas ou fora
  * do mês ficam de fora.
  */
@@ -359,10 +400,20 @@ export function gruposDeEmail<T extends ItemParaEmail>(
     if (!i.incluido) continue
     const datas = datasDaUnidade(i, crono.datas)
     if (datas.length === 0) continue
-    const chave = `${i.cliente_id}|${i.pede_confirmacao}`
+    const para = emailDoAviso(i)
+    // Os mesmos destinatários em outra ordem ou caixa são o mesmo e-mail.
+    const destino = (para ?? '')
+      .toLowerCase()
+      .split(/[;,\s]+/)
+      .filter(Boolean)
+      .sort()
+      .join(';')
+    const chave = `${i.cliente_id}|${i.pede_confirmacao}|${destino}`
     let g = grupos.get(chave)
     if (!g) {
       g = {
+        chave,
+        para,
         clienteId: i.cliente_id,
         nomeCliente: i.cliente?.nome_fantasia || i.cliente?.nome || 'Cliente',
         confirmar: i.pede_confirmacao,

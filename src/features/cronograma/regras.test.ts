@@ -111,6 +111,7 @@ describe('unidadesDaRota', () => {
 
 describe('e-mails do cronograma', () => {
   const end = {
+    email_cronograma: null as string | null,
     apelido: null,
     logradouro: 'Av. A',
     numero: '1',
@@ -133,7 +134,14 @@ describe('e-mails do cronograma', () => {
     observacoes: null,
     servicos: ['Controle de pragas'],
     pede_confirmacao: false,
-    cliente: { nome: `Cliente ${cliente}`, nome_fantasia: null, cpf_cnpj: '11222333000181' },
+    cliente: {
+      nome: `Cliente ${cliente}`,
+      nome_fantasia: null,
+      cpf_cnpj: '11222333000181',
+      email: 'geral@x.com',
+      email_cronograma: null,
+      contatos: [],
+    },
     endereco: end,
     ...extra,
   })
@@ -159,6 +167,25 @@ describe('e-mails do cronograma', () => {
     ])
     expect(g[0].unidades[0].cnpj).toBe('11.222.333/0001-81')
     expect(g[1].unidades[0].servico).toBe('Limpeza de coifa')
+  })
+
+  it('cada endereço com o seu e-mail: separados; sem e-mail próprio usa o do cliente', () => {
+    const g = gruposDeEmail(
+      [
+        item('1', 'a', { endereco: { ...end, email_cronograma: 'loja1@x.com; b@x.com' } }),
+        item('2', 'a', { endereco: { ...end, email_cronograma: 'loja2@x.com' } }),
+        item('3', 'a'),
+        item('4', 'a', { endereco: { ...end, email_cronograma: 'B@x.com; loja1@x.com' } }),
+        item('5', 'a', { endereco: null }),
+      ],
+      crono,
+    )
+    expect(g.map((x) => [x.para, x.itens.map((i) => i.id)])).toEqual([
+      ['loja1@x.com; b@x.com', ['1', '4']],
+      ['loja2@x.com', ['2']],
+      ['geral@x.com', ['3', '5']],
+    ])
+    expect(new Set(g.map((x) => x.chave)).size).toBe(3)
   })
 
   it('o texto avisa (pragas) ou pergunta (contrato)', () => {
