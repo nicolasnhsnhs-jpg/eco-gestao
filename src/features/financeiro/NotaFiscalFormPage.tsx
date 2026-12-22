@@ -692,7 +692,14 @@ function Formulario({ nota }: { nota?: NotaFiscalCompleta }) {
                 className="sm:mr-auto"
                 disabled={descartar.isPending}
                 onClick={() => {
-                  if (!window.confirm('Descartar este rascunho? Ele não vai ser emitido.')) return
+                  if (
+                    !window.confirm(
+                      nota.contrato_id
+                        ? 'Descartar este rascunho? O sistema não monta outro para este contrato neste mês; se precisar, lance a nota à mão.'
+                        : 'Descartar este rascunho? Ele não vai ser emitido.',
+                    )
+                  )
+                    return
                   descartar
                     .mutateAsync(nota.id)
                     .then(() => navegar('/financeiro/notas?status=rascunho', { replace: true }))

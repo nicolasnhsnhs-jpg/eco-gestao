@@ -270,6 +270,23 @@ end $$;
 -- Rascunho pode ser descartado; nota emitida não.
 delete from public.notas_fiscais where status = 'rascunho' and contrato_id = '00000000-0000-0000-0000-0000000c0a01';
 
+-- Descartado não volta no mesmo mês (o gerador roda todo dia).
+select privado.gerar_rascunhos_notas(pg_temp.mes(1));
+do $$ begin
+  assert not exists (select 1 from public.notas_fiscais
+                      where contrato_id = '00000000-0000-0000-0000-0000000c0a01' and status = 'rascunho'),
+    'O rascunho descartado não deveria voltar';
+end $$;
+-- No mês seguinte o contrato volta a ter rascunho.
+select privado.gerar_cobrancas_contratos(pg_temp.mes(2));
+select privado.gerar_rascunhos_notas(pg_temp.mes(2));
+do $$ begin
+  assert exists (select 1 from public.notas_fiscais
+                  where contrato_id = '00000000-0000-0000-0000-0000000c0a01' and status = 'rascunho'
+                    and competencia = pg_temp.mes(2)),
+    'O descarte de um mês não vale para o seguinte';
+end $$;
+
 -- Vendedor não enxerga notas (são do financeiro).
 select pg_temp.como('00000000-0000-0000-0000-0000000000b1');
 set local role authenticated;
