@@ -13,6 +13,7 @@ import {
 import { PreencherAvaliacaoPage } from '@/features/avaliacoes/PreencherAvaliacaoPage'
 import { PresencaPage } from '@/features/agenda/PresencaPage'
 import { CronogramaPage } from '@/features/cronograma/CronogramaPage'
+import { CronogramaServicosPage } from '@/features/cronogramaServicos/CronogramaServicosPage'
 import { AprFormPage, AprPage, AprsPage, DocumentosLayout } from '@/features/documentos/AprPages'
 import { ComunicacaoFormPage, ComunicacoesPage } from '@/features/documentos/ComunicacaoPages'
 import {
@@ -469,6 +470,14 @@ export const router = createBrowserRouter([
                 element: (
                   <ExigePapel papeis={PAPEIS_ESCRITORIO_OS}>
                     <CronogramaPage />
+                  </ExigePapel>
+                ),
+              },
+              {
+                path: 'contratos',
+                element: (
+                  <ExigePapel papeis={PAPEIS_ESCRITORIO_OS}>
+                    <CronogramaServicosPage />
                   </ExigePapel>
                 ),
               },

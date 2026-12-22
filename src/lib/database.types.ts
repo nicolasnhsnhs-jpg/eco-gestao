@@ -2600,6 +2600,251 @@ export type Database = {
           },
         ]
       }
+      cronograma_servicos: {
+        Row: {
+          ativo: boolean
+          atualizado_em: string
+          atualizado_por: string | null
+          capacidades: number[] | null
+          categoria: string
+          cliente_id: string | null
+          criado_em: string
+          criado_por: string | null
+          endereco_id: string | null
+          filtro: string | null
+          id: string
+          itens: string | null
+          nome: string
+          observacoes: string | null
+          origem: string | null
+          periodicidade_meses: number
+          quantidade: number | null
+          tipo: Database['public']['Enums']['categoria_os']
+        }
+        ComputedFields: never
+        Insert: {
+          ativo?: boolean
+          atualizado_em?: string
+          atualizado_por?: string | null
+          capacidades?: number[] | null
+          categoria: string
+          cliente_id?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          endereco_id?: string | null
+          filtro?: string | null
+          id?: string
+          itens?: string | null
+          nome: string
+          observacoes?: string | null
+          origem?: string | null
+          periodicidade_meses?: number
+          quantidade?: number | null
+          tipo?: Database['public']['Enums']['categoria_os']
+        }
+        Update: {
+          ativo?: boolean
+          atualizado_em?: string
+          atualizado_por?: string | null
+          capacidades?: number[] | null
+          categoria?: string
+          cliente_id?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          endereco_id?: string | null
+          filtro?: string | null
+          id?: string
+          itens?: string | null
+          nome?: string
+          observacoes?: string | null
+          origem?: string | null
+          periodicidade_meses?: number
+          quantidade?: number | null
+          tipo?: Database['public']['Enums']['categoria_os']
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'cronograma_servicos_atualizado_por_fkey'
+            columns: ['atualizado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'cronograma_servicos_cliente_id_fkey'
+            columns: ['cliente_id']
+            isOneToOne: false
+            referencedRelation: 'clientes'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'cronograma_servicos_criado_por_fkey'
+            columns: ['criado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'cronograma_servicos_endereco_id_fkey'
+            columns: ['endereco_id']
+            isOneToOne: false
+            referencedRelation: 'enderecos'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      cronograma_servicos_conferir: {
+        Row: {
+          categoria: string
+          criado_em: string
+          os_id: string
+          pontos: string[]
+          resolvido_em: string | null
+          resolvido_por: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          categoria: string
+          criado_em?: string
+          os_id: string
+          pontos?: string[]
+          resolvido_em?: string | null
+          resolvido_por?: string | null
+        }
+        Update: {
+          categoria?: string
+          criado_em?: string
+          os_id?: string
+          pontos?: string[]
+          resolvido_em?: string | null
+          resolvido_por?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'cronograma_servicos_conferir_os_id_fkey'
+            columns: ['os_id']
+            isOneToOne: true
+            referencedRelation: 'ordens_servico'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'cronograma_servicos_conferir_resolvido_por_fkey'
+            columns: ['resolvido_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      cronograma_servicos_feitos: {
+        Row: {
+          atualizado_em: string
+          atualizado_por: string | null
+          criado_em: string
+          criado_por: string | null
+          data: string
+          hora_inicio: string | null
+          hora_termino: string | null
+          id: string
+          linha_id: string
+          observacao: string | null
+          operadores: string | null
+          os_id: string | null
+          pontos: string[] | null
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          atualizado_por?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          data: string
+          hora_inicio?: string | null
+          hora_termino?: string | null
+          id?: string
+          linha_id: string
+          observacao?: string | null
+          operadores?: string | null
+          os_id?: string | null
+          pontos?: string[] | null
+        }
+        Update: {
+          atualizado_em?: string
+          atualizado_por?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          data?: string
+          hora_inicio?: string | null
+          hora_termino?: string | null
+          id?: string
+          linha_id?: string
+          observacao?: string | null
+          operadores?: string | null
+          os_id?: string | null
+          pontos?: string[] | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'cronograma_servicos_feitos_atualizado_por_fkey'
+            columns: ['atualizado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'cronograma_servicos_feitos_criado_por_fkey'
+            columns: ['criado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'cronograma_servicos_feitos_linha_id_fkey'
+            columns: ['linha_id']
+            isOneToOne: false
+            referencedRelation: 'cronograma_servicos'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'cronograma_servicos_feitos_os_id_fkey'
+            columns: ['os_id']
+            isOneToOne: false
+            referencedRelation: 'ordens_servico'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      cronograma_servicos_pontos: {
+        Row: {
+          linha_id: string
+          ponto_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          linha_id: string
+          ponto_id: string
+        }
+        Update: {
+          linha_id?: string
+          ponto_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'cronograma_servicos_pontos_linha_id_fkey'
+            columns: ['linha_id']
+            isOneToOne: false
+            referencedRelation: 'cronograma_servicos'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'cronograma_servicos_pontos_ponto_id_fkey'
+            columns: ['ponto_id']
+            isOneToOne: true
+            referencedRelation: 'pontos_controle'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       custos_orcamento: {
         Row: {
           atualizado_em: string
@@ -10102,6 +10347,14 @@ export type Database = {
           os_numero: string
           ponto_id: string
         }[]
+      }
+      cronograma_servicos_lista: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      cronograma_servicos_resolver: {
+        Args: { escolhas: Json; nova?: boolean; p_os: string }
+        Returns: undefined
       }
       ultimo_envio_documentos: {
         Args: { p_cliente_id: string; p_endereco_id?: string }

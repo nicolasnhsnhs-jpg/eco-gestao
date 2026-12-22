@@ -37,7 +37,10 @@ export function ServicosLayout() {
     { rotulo: 'Agenda do dia', caminho: '/servicos/dia', fim: false },
     { rotulo: 'Presença', caminho: '/servicos/presenca', fim: false },
     ...(PAPEIS_ESCRITORIO_OS.includes(perfil.papel)
-      ? [{ rotulo: 'Cronograma', caminho: '/servicos/cronograma', fim: false }]
+      ? [
+          { rotulo: 'Cronograma', caminho: '/servicos/cronograma', fim: false },
+          { rotulo: 'Serviços de contrato', caminho: '/servicos/contratos', fim: false },
+        ]
       : []),
     { rotulo: 'Vencimentos', caminho: '/servicos/vencimentos', fim: false },
     ...(PAPEIS_GESTAO.includes(perfil.papel)
