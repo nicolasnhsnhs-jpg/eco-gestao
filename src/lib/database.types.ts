@@ -10103,6 +10103,10 @@ export type Database = {
           ponto_id: string
         }[]
       }
+      ultimo_envio_documentos: {
+        Args: { p_cliente_id: string; p_endereco_id?: string }
+        Returns: string
+      }
       valores_a_antecipar: {
         Args: { p_lancamentos: string[] }
         Returns: {

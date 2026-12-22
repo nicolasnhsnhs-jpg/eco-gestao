@@ -18,6 +18,7 @@ import { useCliente } from '../clientes/api'
 import { horaCurta, useProposta } from '../propostas/api'
 import { etapasDaProposta, textoEtapa } from '../propostas/etapas'
 import { ClienteSeletor, type ClienteEscolhido } from '../clientes/ClienteSeletor'
+import { EnderecoSeletor } from '../clientes/EnderecoSeletor'
 import { useTiposServico } from '../servicos/api'
 import {
   useAgendarOs,
@@ -180,20 +181,13 @@ export function OsFormPage() {
                 htmlFor="os-unidade"
                 dica={enderecos.length === 0 ? 'O cliente não tem endereço cadastrado.' : undefined}
               >
-                <Select
+                <EnderecoSeletor
                   id="os-unidade"
-                  value={unidade}
-                  onChange={(e) => setEnderecoId(e.target.value)}
-                >
-                  {enderecos.length !== 1 && <option value="">Escolha…</option>}
-                  {enderecos.map((e) => (
-                    <option key={e.id} value={e.id}>
-                      {[e.apelido, `${e.logradouro}, ${e.numero ?? 's/n'}`, e.cidade]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </option>
-                  ))}
-                </Select>
+                  valor={unidade}
+                  enderecos={enderecos}
+                  aoMudar={setEnderecoId}
+                  textoVazio={enderecos.length === 1 ? null : 'Escolha…'}
+                />
               </Campo>
             )}
 

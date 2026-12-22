@@ -27,7 +27,7 @@ import {
 export function EnviarOsAoCliente({
   os,
 }: {
-  os: { id: string; numero: string; cliente_id: string }
+  os: { id: string; numero: string; cliente_id: string; endereco_id: string | null }
 }) {
   const [aberto, setAberto] = useState(false)
   return (
@@ -46,14 +46,14 @@ function Formulario({
   os,
   aoTerminar,
 }: {
-  os: { id: string; numero: string; cliente_id: string }
+  os: { id: string; numero: string; cliente_id: string; endereco_id: string | null }
   aoTerminar: () => void
 }) {
   const queryClient = useQueryClient()
   const emails = useEmailsDocumentos(os.cliente_id)
   const ordens = useOsDoCliente(os.cliente_id)
   const proposta = usePropostaDaOs(os.id)
-  const ultimo = useUltimoEnvioDocumentos(os.cliente_id)
+  const ultimo = useUltimoEnvioDocumentos(os.cliente_id, os.endereco_id)
   const [para, setPara] = useState<string | null>(null)
   const [oculta, setOculta] = useState<string | null>(null)
   const [marcadas, setMarcadas] = useState<Set<string>>(() => new Set([os.id]))
@@ -170,7 +170,9 @@ function Formulario({
         dica={
           emails.data.financeiroSeparado
             ? 'Este cliente separou o e-mail do financeiro: ele não recebe a OS. Separe vários com ;'
-            : 'Vem o último e-mail usado para este cliente (ou o do cadastro) e o da proposta. Vazio usa o do cadastro. Separe vários com ;'
+            : ultimo.data
+              ? 'Vem o último e-mail usado neste endereço e o da proposta. Vazio usa o do cadastro. Separe vários com ;'
+              : 'Primeiro envio deste endereço: veio o e-mail do cadastro e o da proposta. Confira; o que você usar fica para a próxima. Separe vários com ;'
         }
       >
         <Input

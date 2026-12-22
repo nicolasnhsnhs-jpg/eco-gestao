@@ -617,25 +617,21 @@ export function usePropostaDaOs(osId: string | null | undefined) {
 }
 
 /**
- * Para quem foi o último certificado ou OS enviado a este cliente: na próxima vez o
- * "Para" já vem com o mesmo (o ADM costuma corrigir à mão o do cadastro).
+ * Para quem foi o último certificado ou OS enviado deste endereço do cliente: na próxima
+ * vez o "Para" já vem com o mesmo (o ADM costuma corrigir à mão o do cadastro). Cada
+ * endereço tem o seu; null = ainda não houve envio dele.
  */
-export function useUltimoEnvioDocumentos(clienteId: string | undefined) {
+export function useUltimoEnvioDocumentos(clienteId: string | undefined, enderecoId: string | null) {
   return useQuery({
-    queryKey: ['clientes', clienteId, 'ultimo-envio-documentos'],
+    queryKey: ['clientes', clienteId, 'ultimo-envio-documentos', enderecoId],
     enabled: !!clienteId,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('emails_enviados')
-        .select('para')
-        .eq('cliente_id', clienteId!)
-        .eq('setor', 'administrativo')
-        .in('tipo', ['os', 'certificado'])
-        .order('enviado_em', { ascending: false })
-        .limit(1)
-        .maybeSingle()
+      const { data, error } = await supabase.rpc('ultimo_envio_documentos', {
+        p_cliente_id: clienteId!,
+        p_endereco_id: enderecoId ?? undefined,
+      })
       if (error) throw error
-      return data?.para?.trim() || null
+      return (data as string | null) || null
     },
   })
 }

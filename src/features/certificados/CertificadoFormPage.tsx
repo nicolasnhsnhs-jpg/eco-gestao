@@ -19,6 +19,7 @@ import { cn } from '@/lib/utils'
 
 import { useCliente } from '../clientes/api'
 import { ClienteSeletor, type ClienteEscolhido } from '../clientes/ClienteSeletor'
+import { EnderecoSeletor } from '../clientes/EnderecoSeletor'
 import { useTiposServico } from '../servicos/api'
 import {
   buscarCertificado,
@@ -592,22 +593,19 @@ function Formulario({
                 )}
               </Campo>
               <Campo rotulo="Unidade / endereço" htmlFor="endereco">
-                <SelectForm id="endereco" control={form.control} name="endereco_id">
-                  <option value="">
-                    {enderecos.length === 1
+                <EnderecoSeletor
+                  id="endereco"
+                  valor={enderecoId}
+                  enderecos={enderecos}
+                  aoMudar={(v) => form.setValue('endereco_id', v, { shouldDirty: true })}
+                  textoVazio={
+                    enderecos.length === 1
                       ? 'O endereço cadastrado'
                       : enderecos.length
                         ? 'Escolha…'
-                        : 'Sem endereço'}
-                  </option>
-                  {enderecos.map((e) => (
-                    <option key={e.id} value={e.id}>
-                      {[e.apelido, `${e.logradouro}, ${e.numero ?? 's/n'}`]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </option>
-                  ))}
-                </SelectForm>
+                        : 'Sem endereço'
+                  }
+                />
               </Campo>
               <Campo
                 rotulo="Serviço"

@@ -68,8 +68,9 @@ export function DicaOrtografia({ texto }: { texto: unknown }) {
 const TIPOS_TEXTO = [undefined, 'text', 'search']
 
 export function Input({ className, ...props }: ComponentProps<'input'>) {
-  // Campo de e-mail não passa pelo corretor ("manutencao@..." não é erro).
-  const texto = TIPOS_TEXTO.includes(props.type) && props.inputMode !== 'email'
+  // E-mail ("manutencao@...") e busca com lista ("sao joao") não passam pelo corretor.
+  const texto =
+    TIPOS_TEXTO.includes(props.type) && props.inputMode !== 'email' && props.role !== 'combobox'
   const campo = (
     <input className={cn(ESTILO_CAMPO, className)} {...(texto ? TEXTO_LIVRE : {})} {...props} />
   )
