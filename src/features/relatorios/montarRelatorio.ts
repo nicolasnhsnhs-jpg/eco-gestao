@@ -1,5 +1,6 @@
 import { formatarData, formatarMes } from '@/lib/datas'
 
+import { acharNoCatalogo, type ProdutoCitado } from '../certificados/produtosDaOs'
 import type { FichaCliente } from '../os/api'
 import type { InsetoOs, PontoOs, ProdutoOs } from '../os/pragasApi'
 import {
@@ -415,34 +416,69 @@ export function capturasDoPeriodo(lista: OsParaRelatorio[]) {
 /** "MS 3.2699.0001.002-5"; "Isento" fica como está. */
 const registroMs = (r: string) => (/^\d/.test(r.trim()) ? `MS ${r.trim()}` : r.trim())
 
-/** Relação dos produtos do período, com registro e lote (do catálogo dos certificados). */
-export function relacaoProdutos(lista: OsParaRelatorio[]) {
+/** Os produtos do controle de insetos e das doses dos programas, como texto. */
+function citadosForaDosProdutos(os: OsParaRelatorio): ProdutoCitado[] {
+  const escopo = (os.escopo ?? {}) as EscopoProgramas
+  const marcacoes = ((os.checklist ?? {}) as ChecklistProgramas).programas ?? {}
+  return [
+    ...os.insetos
+      .filter((i) => i.principio_ativo?.trim())
+      .map((i) => ({ principio_ativo: i.principio_ativo })),
+    ...(escopo.programas ?? []).flatMap((g) =>
+      dosesMarcadas(g, marcacoes[g.id]).map(({ produto }) => ({
+        nome_comercial: produto.nome_comercial,
+        principio_ativo: produto.principio_ativo,
+      })),
+    ),
+  ]
+}
+
+/**
+ * Relação dos produtos do período, com registro e lote (do catálogo dos certificados):
+ * os de "Produtos utilizados" e também os do controle de insetos e dos programas,
+ * achados no catálogo pelo nome (como no certificado).
+ */
+export function relacaoProdutos(
+  lista: OsParaRelatorio[],
+  catalogo: ProdutoCatalogoRelatorio[] = [],
+) {
   const linhas = new Map<string, string>()
+  const doCatalogo = (c: ProdutoCatalogoRelatorio) => {
+    if (linhas.has(c.id)) return
+    const nome = c.nome_comercial?.trim()
+      ? `${c.principio_ativo.trim()} (${c.nome_comercial.trim()})`
+      : c.principio_ativo.trim()
+    linhas.set(
+      c.id,
+      [
+        nome,
+        c.registro?.trim() && registroMs(c.registro),
+        c.lote?.trim() && `Lote ${c.lote.trim()}`,
+        c.fabricacao && `Fab. ${formatarMes(c.fabricacao)}`,
+        c.validade && `Val. ${formatarMes(c.validade)}`,
+      ]
+        .filter(Boolean)
+        .join(' - '),
+    )
+  }
+  const livre = (nome: string) => {
+    const chave = `livre:${nome.toLowerCase()}`
+    if (!linhas.has(chave)) linhas.set(chave, nome)
+  }
   for (const os of lista) {
     for (const p of os.produtos) {
-      const c = p.produto
-      if (!c) {
-        const nome = p.principio_ativo.trim()
-        if (!linhas.has(`livre:${nome.toLowerCase()}`))
-          linhas.set(`livre:${nome.toLowerCase()}`, nome)
-        continue
-      }
-      if (linhas.has(c.id)) continue
-      const nome = c.nome_comercial?.trim()
-        ? `${c.principio_ativo.trim()} (${c.nome_comercial.trim()})`
-        : c.principio_ativo.trim()
-      linhas.set(
-        c.id,
-        [
-          nome,
-          c.registro?.trim() && registroMs(c.registro),
-          c.lote?.trim() && `Lote ${c.lote.trim()}`,
-          c.fabricacao && `Fab. ${formatarMes(c.fabricacao)}`,
-          c.validade && `Val. ${formatarMes(c.validade)}`,
-        ]
-          .filter(Boolean)
-          .join(' - '),
-      )
+      if (p.produto) doCatalogo(p.produto)
+      else livre(p.principio_ativo.trim())
+    }
+    for (const citado of citadosForaDosProdutos(os)) {
+      const achado = acharNoCatalogo(citado, catalogo)
+      if (achado) doCatalogo(achado)
+      else
+        livre(
+          [citado.nome_comercial?.trim(), citado.principio_ativo?.trim()]
+            .filter(Boolean)
+            .join(' - '),
+        )
     }
   }
   return [...linhas.values()]
@@ -472,7 +508,7 @@ export function enderecoDoCliente(ficha: FichaCliente) {
 /** Rascunho do relatório: as OS em ordem de data, com os textos já escritos. */
 export function montarRelatorio(
   lista: OsParaRelatorio[],
-  opcoes: { dataEmissao: string; servico?: string },
+  opcoes: { dataEmissao: string; servico?: string; catalogo?: ProdutoCatalogoRelatorio[] },
 ): RelatorioMensal {
   const ordenadas = [...lista].sort(
     (a, b) => a.data.localeCompare(b.data) || a.numero.localeCompare(b.numero),
@@ -494,7 +530,7 @@ export function montarRelatorio(
     })),
     grafico: graficoRoedores(ordenadas),
     capturasInsetos: capturasDoPeriodo(ordenadas),
-    produtos: relacaoProdutos(ordenadas).join('\n'),
+    produtos: relacaoProdutos(ordenadas, opcoes.catalogo).join('\n'),
     parecer: TEXTO_PARECER,
     consideracoes: TEXTO_CONSIDERACOES,
   }

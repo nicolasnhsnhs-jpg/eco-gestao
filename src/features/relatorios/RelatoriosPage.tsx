@@ -15,6 +15,7 @@ import { ClienteSeletor, type ClienteEscolhido } from '../clientes/ClienteSeleto
 
 import {
   buscarCompletoAnterior,
+  buscarCatalogoRelatorio,
   buscarOsParaRelatorio,
   useOsDoPeriodo,
   useRelatoriosEmitidos,
@@ -206,8 +207,11 @@ export function RelatoriosPage() {
     setErro(null)
     setMontando(true)
     try {
-      const dados = await buscarOsParaRelatorio(escolhidas.map((os) => os.id))
-      const simples = montarRelatorio(dados, { dataEmissao: hojeISO() })
+      const [dados, catalogo] = await Promise.all([
+        buscarOsParaRelatorio(escolhidas.map((os) => os.id)),
+        buscarCatalogoRelatorio(),
+      ])
+      const simples = montarRelatorio(dados, { dataEmissao: hojeISO(), catalogo })
       if (!completo || !cliente) {
         setRelatorio(simples)
         return

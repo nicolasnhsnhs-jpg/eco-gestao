@@ -6,7 +6,7 @@ import { supabase } from '@/lib/supabase'
 import { fichaDaOs } from '../os/api'
 
 import type { RelatorioCompleto } from './completo'
-import type { OsParaRelatorio, RelatorioMensal } from './montarRelatorio'
+import type { OsParaRelatorio, ProdutoCatalogoRelatorio, RelatorioMensal } from './montarRelatorio'
 
 // -----------------------------------------------------------------------------
 // Relatórios já emitidos (gravados ao ver ou baixar o PDF)
@@ -131,6 +131,19 @@ export function useOsDoPeriodo(clienteId: string | null, de: string, ate: string
 }
 
 export type OsDoPeriodo = NonNullable<ReturnType<typeof useOsDoPeriodo>['data']>[number]
+
+/**
+ * O catálogo dos certificados (registro e lote), para achar os produtos citados só
+ * pelo nome (controle de insetos e programas). O ativo vem antes de um antigo.
+ */
+export async function buscarCatalogoRelatorio(): Promise<ProdutoCatalogoRelatorio[]> {
+  const { data, error } = await supabase
+    .from('produtos_certificado')
+    .select('id, nome_comercial, principio_ativo, registro, lote, fabricacao, validade')
+    .order('ativo', { ascending: false })
+  if (error) throw error
+  return data
+}
 
 /** Tudo das OS escolhidas, no formato que o relatório usa. */
 export async function buscarOsParaRelatorio(ids: string[]): Promise<OsParaRelatorio[]> {

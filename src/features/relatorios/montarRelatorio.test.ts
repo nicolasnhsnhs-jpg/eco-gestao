@@ -222,6 +222,29 @@ describe('relatório do mês', () => {
       /^Brodifacoum - MS 3\.2699\.0001\.002-5 - Lote 863\/11 - Fab\. /,
     )
   })
+
+  it('a relação de produtos inclui os do controle de insetos, achados no catálogo', () => {
+    const catalogo = [
+      {
+        id: 'triafol',
+        nome_comercial: 'TRIAFOL 250 WG',
+        principio_ativo: 'Tiametoxan',
+        registro: 'MS 356850013',
+        lote: '524',
+        fabricacao: '2025-02-01',
+        validade: '2027-02-01',
+      },
+    ]
+    const inseto = (principio_ativo: string) =>
+      ({ praga: 'M', area: 'ETE', principio_ativo, quantidade: '40 g' }) as never
+    const lista = [
+      os({ insetos: [inseto('TRIAFOL 250 WG (Tiametoxan)'), inseto('Produto sem cadastro')] }),
+    ]
+    expect(relacaoProdutos(lista, catalogo)).toEqual([
+      'Tiametoxan (TRIAFOL 250 WG) - MS 356850013 - Lote 524 - Fab. fev/2025 - Val. fev/2027',
+      'Produto sem cadastro',
+    ])
+  })
 })
 
 describe('lerTextoVisita', () => {
