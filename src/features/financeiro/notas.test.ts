@@ -8,6 +8,7 @@ import {
   contaParaAntecipar,
   retencaoDaNotaDoAdn,
   notaDoContrato,
+  numeroDeOs,
   proximaNota,
   retencoes,
   somaRetencoes,
@@ -340,5 +341,17 @@ describe('contaParaAntecipar', () => {
     expect(
       contaParaAntecipar({ ...nota, lancamento: { ...conta, status: 'cancelado' } }),
     ).toBeNull()
+  })
+})
+
+describe('numeroDeOs', () => {
+  it('reconhece a busca por O.S', () => {
+    for (const b of ['OS-2026-0777', 'os 2026-777', '2026-0777'])
+      expect(numeroDeOs(b)).toBe('-2026-0777')
+    for (const b of ['O.S 777', 'os nº 0777', '0777']) expect(numeroDeOs(b)).toBe('-0777')
+  })
+  it('número solto é o da nota', () => {
+    expect(numeroDeOs('4838')).toBeNull()
+    expect(numeroDeOs('Ibis')).toBeNull()
   })
 })

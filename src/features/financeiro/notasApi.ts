@@ -7,7 +7,7 @@ import { hojeISO } from '@/lib/datas'
 import { supabase } from '@/lib/supabase'
 import { UNIDADE } from '@/lib/unidade'
 
-import { FILTRO_EMITIDAS_E_SUBSTITUIDAS } from './notas'
+import { FILTRO_EMITIDAS_E_SUBSTITUIDAS, numeroDeOs } from './notas'
 
 /*
  * Notas fiscais de serviço, de contrato (a mensalidade) ou avulsas (serviço pontual).
@@ -34,7 +34,8 @@ const RELACOES = `
   pdf:arquivos!arquivo_pdf_id(*),
   boleto:arquivos!arquivo_boleto_id(*),
   contrato:contratos(id, descricao, valor_mensal),
-  lancamento:lancamentos(id, status, valor, vencimento)
+  lancamento:lancamentos(id, status, valor, vencimento),
+  ordens:notas_fiscais_os(os:ordens_servico(id, numero, data_agendada, status, tipo:tipos_servico(nome)))
 `
 
 export type FiltroNotas = {
@@ -87,10 +88,23 @@ export function useNotasFiscais(filtro: FiltroNotas) {
           .limit(200)
         if (erroClientes) throw erroClientes
         const ids = (clientes ?? []).map((c) => c.id)
+        // "OS-2026-0777", "os 777" ou "0777": as notas desta O.S.
+        const numeroOs = numeroDeOs(filtro.busca)
+        let notasDaOs: string[] = []
+        if (numeroOs) {
+          const { data: ligadas, error: erroOs } = await supabase
+            .from('notas_fiscais_os')
+            .select('nota_id, os:ordens_servico!inner(numero)')
+            .ilike('os.numero', `%${numeroOs}`)
+            .limit(200)
+          if (erroOs) throw erroOs
+          notasDaOs = ligadas.map((l) => l.nota_id)
+        }
         consulta = consulta.or(
           [
             ...termos.flatMap((t) => [`numero.ilike.%${t}%`, `descricao.ilike.%${t}%`]),
             ...(ids.length ? [`cliente_id.in.(${ids.join(',')})`] : []),
+            ...(notasDaOs.length ? [`id.in.(${notasDaOs.join(',')})`] : []),
           ].join(','),
         )
       }
@@ -236,6 +250,21 @@ function useAtualizarNotas() {
     void queryClient.invalidateQueries({ queryKey: ['contratos'] })
     void queryClient.invalidateQueries({ queryKey: ['avisos'] })
   }
+}
+
+/** Liga (ou tira) uma O.S da nota; as faturadas pela O.S o banco liga sozinho. */
+export function useLigarOsNota() {
+  const atualizar = useAtualizarNotas()
+  return useMutation({
+    mutationFn: async (v: { notaId: string; osId: string; tirar?: boolean }) => {
+      const tabela = supabase.from('notas_fiscais_os')
+      const { error } = v.tirar
+        ? await tabela.delete().eq('nota_id', v.notaId).eq('os_id', v.osId)
+        : await tabela.insert({ nota_id: v.notaId, os_id: v.osId })
+      if (error) throw error
+    },
+    onSuccess: atualizar,
+  })
 }
 
 /** O rascunho que não vai ser emitido (nota emitida não se apaga: cancela-se). */

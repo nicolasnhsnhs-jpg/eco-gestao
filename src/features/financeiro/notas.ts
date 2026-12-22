@@ -317,3 +317,22 @@ export const SUBSTITUIDA_PELO_SISTEMA =
 
 /** Filtro do Supabase (.or) para as emitidas mais as substituídas pelo sistema. */
 export const FILTRO_EMITIDAS_E_SUBSTITUIDAS = `status.eq.emitida,${SUBSTITUIDA_PELO_SISTEMA}`
+
+/** As O.S da nota (sem as canceladas), pelo número. */
+export function osDaNota<T extends { numero: string; status: string }>(n: {
+  ordens: { os: T | null }[]
+}): T[] {
+  return n.ordens
+    .flatMap((l) => (l.os && l.os.status !== 'cancelada' ? [l.os] : []))
+    .sort((a, b) => a.numero.localeCompare(b.numero))
+}
+
+/**
+ * Busca por O.S: "OS-2026-0777", "o.s 777", "2026-0777" ou "0777" → o fim do número da O.S.
+ * Número solto sem zero na frente ("4838") é o da nota: nulo.
+ */
+export function numeroDeOs(busca: string): string | null {
+  const m = busca.trim().match(/^(o\.?\s?s\.?[\s-]*(?:n?[º°]\s*)?)?((?:\d{4}-)?)(\d{1,6})$/i)
+  if (!m || !(m[1] || m[2] || m[3].startsWith('0'))) return null
+  return `-${m[2]}${m[3].padStart(4, '0')}`
+}

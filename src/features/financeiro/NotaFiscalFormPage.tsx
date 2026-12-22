@@ -33,6 +33,7 @@ import { CampoCodigoNfse } from './CampoCodigoNfse'
 import { AvisoSubstituicao, CancelamentoNota } from './CancelamentoNota'
 import { EmissaoNota } from './EmissaoNota'
 import { EnvioNota } from './EnvioNota'
+import { OsDaNota } from './OsDaNota'
 import {
   calcularPisCofins,
   notaDoContrato,
@@ -499,6 +500,7 @@ function Formulario({ nota }: { nota?: NotaFiscalCompleta }) {
           <strong>Emitida</strong> e anexe o PDF: o sistema manda ao cliente.
         </Aviso>
       )}
+      {nota && <OsDaNota nota={nota} />}
       {nota?.importada_de && (
         <Aviso>
           Importada do {nota.importada_de}

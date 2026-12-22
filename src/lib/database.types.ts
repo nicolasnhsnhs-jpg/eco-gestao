@@ -5228,6 +5228,40 @@ export type Database = {
           },
         ]
       }
+      notas_fiscais_os: {
+        Row: {
+          criado_em: string
+          nota_id: string
+          os_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          criado_em?: string
+          nota_id: string
+          os_id: string
+        }
+        Update: {
+          criado_em?: string
+          nota_id?: string
+          os_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notas_fiscais_os_nota_id_fkey"
+            columns: ["nota_id"]
+            isOneToOne: false
+            referencedRelation: "notas_fiscais"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notas_fiscais_os_os_id_fkey"
+            columns: ["os_id"]
+            isOneToOne: false
+            referencedRelation: "ordens_servico"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ocorrencias: {
         Row: {
           atualizado_em: string

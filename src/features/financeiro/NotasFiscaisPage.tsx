@@ -21,6 +21,7 @@ import {
   aceitaBoletoEmLote,
   contaParaAntecipar,
   oQueFoiEnviado,
+  osDaNota,
   substituidaPela,
   textoEmissao,
   textoSubstituida,
@@ -191,14 +192,16 @@ export function NotasFiscaisPage() {
 
       <Card className="mb-4 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-5">
         <label className="relative sm:col-span-2 lg:col-span-1">
-          <span className="sr-only">Buscar pelo cliente, CNPJ, número ou descrição</span>
+          <span className="sr-only">
+            Buscar pelo cliente, CNPJ, número da nota, da O.S ou descrição
+          </span>
           <Search
             className="pointer-events-none absolute top-3 left-3 size-5 text-texto-suave"
             aria-hidden
           />
           <Input
             type="search"
-            placeholder="Cliente, CNPJ ou nº da nota"
+            placeholder="Cliente, nº da nota ou da O.S"
             className="pl-10"
             value={filtro.busca}
             onChange={(e) => mudar('q', e.target.value)}
@@ -372,6 +375,7 @@ export function LinhaNota({
   const substituida = substituidaPela(n)
   const rascunho = n.status === 'rascunho'
   const envioPendente = n.status === 'emitida' && !!n.pdf && !n.enviada_em
+  const ordens = osDaNota(n)
   return (
     <li className="flex items-center">
       {marcada !== undefined && (
@@ -416,6 +420,11 @@ export function LinhaNota({
               .filter(Boolean)
               .join(' · ')}
           </p>
+          {ordens.length > 0 && (
+            <p className="text-sm font-semibold text-verde-escuro">
+              {ordens.map((o) => o.numero).join(', ')}
+            </p>
+          )}
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
           <strong className="text-sm">
