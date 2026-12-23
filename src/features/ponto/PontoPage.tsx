@@ -44,6 +44,7 @@ import { Camera, type CameraRef, type Foto } from './Camera'
 import {
   diaDaSemana,
   diaDoPontoAgora,
+  ehMadrugada,
   hhmm,
   minutosDe,
   minutosDoDia,
@@ -596,6 +597,13 @@ function EsqueciModal({ aberto, aoFechar }: { aberto: boolean; aoFechar: () => v
               required
             />
           </Campo>
+          {ehMadrugada(horaBatida) && (
+            <Aviso tipo="info">
+              Hora de madrugada conta como a saída do dia {formatarData(data)} (já no dia{' '}
+              {formatarData(somarDias(data, 1))}). Se você trabalhou até a noite de{' '}
+              {formatarData(somarDias(data, -1))}, escolha esse dia.
+            </Aviso>
+          )}
           <Campo rotulo="O que aconteceu" obrigatorio>
             <Textarea
               rows={3}

@@ -20,7 +20,7 @@ import { Card } from '@/components/ui/Card'
 import { Carregando } from '@/components/ui/Carregando'
 import { Etiqueta } from '@/components/ui/Etiqueta'
 import { Modal } from '@/components/ui/Modal'
-import { formatarData, formatarDataHora, hojeISO, mesDe } from '@/lib/datas'
+import { formatarData, formatarDataHora, hojeISO, mesDe, somarDias } from '@/lib/datas'
 import { mensagemDeErro } from '@/lib/erros'
 import { cn } from '@/lib/utils'
 
@@ -48,6 +48,7 @@ import { CadastroPontoAba } from './CadastroPontoAba'
 import { gerarEspelho } from './espelho'
 import {
   diasDoMes,
+  ehMadrugada,
   hhmm,
   horaDaBatida,
   horarioDoDia,
@@ -940,6 +941,13 @@ function AjustarDia({
                 </Aviso>
               )}
             </>
+          )}
+
+          {escolha.tipo !== 'antecipada' && !tirar && ehMadrugada(hora, dia.escala) && (
+            <p className="text-sm font-semibold">
+              Conta como a madrugada de {formatarData(somarDias(dia.data, 1))}: saída do dia{' '}
+              {formatarData(dia.data)}.
+            </p>
           )}
 
           {escolha.tipo === 'antecipada' && (

@@ -108,6 +108,25 @@ export function minutosDoDia(momento: string, data: string): number {
   return minutosLocais(momento) + 1440 * diasEntre(data, dataLocal(momento))
 }
 
+/** Antes disto (4h da manhã) ninguém entra: a batida é a saída do dia anterior. */
+export const MADRUGADA_ATE_MIN = 240
+
+/**
+ * Minutos de uma hora incluída por ajuste no dia do ponto: antes das 4h é a madrugada
+ * seguinte (00:32 → 1472), salvo dia com escala que começa antes das 4h. Mesma regra do
+ * banco (privado.ponto_batidas_dia).
+ */
+export function minutosDoAjuste(hora: string, escala: EscalaDia | null = null): number {
+  const m = minutosDe(hora)
+  if (m >= MADRUGADA_ATE_MIN || (escala && escala.inicio < MADRUGADA_ATE_MIN)) return m
+  return m + 1440
+}
+
+/** A hora digitada (HH:MM) cai na madrugada seguinte? */
+export function ehMadrugada(hora: string, escala: EscalaDia | null = null): boolean {
+  return /^\d{2}:\d{2}/.test(hora) && minutosDoAjuste(hora, escala) >= 1440
+}
+
 /** 1450 → "00:10 (+1)": batida depois da meia-noite, no turno da noite. */
 export function horaDaBatida(minutos: number): string {
   return minutos >= 1440 ? `${hhmm(minutos - 1440)} (+1)` : hhmm(minutos)
@@ -517,6 +536,8 @@ export function proximaBatida(
   }
   if (quantasHoje === 2) {
     if (ultimaMin !== null && saidaMin !== null && ultimaMin >= saidaMin - 60) return 'Entrada'
+    // Só saiu para o almoço e já passou da meia-noite: é a saída do dia.
+    if (agoraMin !== undefined && agoraMin >= 1440) return 'Saída'
     return 'Volta do almoço'
   }
   if (quantasHoje === 3) return 'Saída'
@@ -590,7 +611,7 @@ export function montarDias(
         .filter((a) => a.tipo === 'incluir' && a.data === data && a.hora)
         .map((a) => ({
           id: a.id,
-          minutos: minutosDe(a.hora!),
+          minutos: minutosDoAjuste(a.hora!, escalas.get(data) ?? null),
           original: false,
           desconsiderada: false,
         })),

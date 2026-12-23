@@ -5,11 +5,13 @@ import {
   textoHorario,
   avisoDeBatida,
   diaDoPontoAgora,
+  ehMadrugada,
   horaDaBatida,
   orientacaoDoRosto,
   calcularDia,
   hhmm,
   minutosDe,
+  montarDias,
   proximaBatida,
   totalizar,
   type CadastroPonto,
@@ -249,6 +251,50 @@ describe('ponto', () => {
     expect(hhmm(-30)).toBe('-00:30')
     expect(proximaBatida(0)).toBe('Entrada')
     expect(proximaBatida(3)).toBe('Saída')
+  })
+})
+
+describe('madrugada (antes das 4h) é a saída do dia anterior', () => {
+  const dia = '2026-12-22'
+  const marca = (id: string, momento: string, data = dia) => ({
+    id,
+    data,
+    momento,
+    face_confere: true,
+  })
+  const batidas = [
+    marca('1', '2026-12-22T11:00:00Z'),
+    marca('2', '2026-12-22T15:00:00Z'),
+    marca('3', '2026-12-22T16:00:00Z'),
+  ]
+  const ajuste = (hora: string) => ({
+    id: 'a',
+    data: dia,
+    tipo: 'incluir',
+    hora,
+    marcacao_id: null,
+    status: 'aprovado',
+  })
+  const montar = (hora: string, escalas?: Map<string, { inicio: number; fim: number }>) =>
+    montarDias([dia], batidas, [ajuste(hora)], cad, new Map(), new Map(), [], escalas)[0]
+
+  it('ajuste às 00:32 fecha o dia: 08–12 e 13–00:32', () => {
+    const d = montar('00:32:00')
+    expect(d.batidas.at(-1)?.minutos).toBe(1472)
+    expect(d.incompleto).toBe(false)
+    expect(d.trabalhado).toBe(240 + 692)
+  })
+  it('a partir das 4h é o próprio dia; escala que começa antes das 4h também', () => {
+    expect(montar('04:00').batidas[0].minutos).toBe(240)
+    expect(montar('03:00', new Map([[dia, { inicio: 180, fim: 900 }]])).batidas[0].minutos).toBe(
+      180,
+    )
+    expect(ehMadrugada('03:59')).toBe(true)
+    expect(ehMadrugada('')).toBe(false)
+  })
+  it('botão depois da meia-noite: Saída', () => {
+    expect(proximaBatida(3, 1472, '13:20', 800, 1050)).toBe('Saída')
+    expect(proximaBatida(2, 1472, '13:20', 720, 1050)).toBe('Saída')
   })
 })
 
