@@ -50,8 +50,9 @@ export function PresencaPage() {
 
   const linhas = dias.data && cadastro.data ? presencaDoMes(dias.data, cadastro.data.tecnicos) : []
   const totalDias = dias.data?.length ?? 0
-  const soma = (k: 'presencas' | 'faltas' | 'folgasSimples' | 'folgas' | 'folgasHoras') =>
-    linhas.reduce((t, l) => t + l[k], 0)
+  const soma = (
+    k: 'presencas' | 'faltas' | 'atestados' | 'folgasSimples' | 'folgas' | 'folgasHoras',
+  ) => linhas.reduce((t, l) => t + l[k], 0)
 
   return (
     <div className="flex flex-col gap-4">
@@ -59,7 +60,7 @@ export function PresencaPage() {
         <div>
           <h1 className="text-2xl font-bold">Presença da equipe</h1>
           <p className="text-sm text-texto-suave">
-            Presença, falta e folga de cada técnico, contadas pelas agendas do dia.
+            Presença, falta, atestado e folga de cada técnico, contadas pelas agendas do dia.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -93,10 +94,11 @@ export function PresencaPage() {
 
       {dias.data && cadastro.data && (
         <>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-7">
             <Resumo rotulo="Dias com agenda" valor={totalDias} />
             <Resumo rotulo="Presenças" valor={soma('presencas')} cor="verde" />
             <Resumo rotulo="Faltas" valor={soma('faltas')} cor="vermelho" />
+            <Resumo rotulo="Atestados" valor={soma('atestados')} />
             <Resumo rotulo="Folgas" valor={soma('folgasSimples')} />
             <Resumo rotulo="Folgas · trabalhará domingo" valor={soma('folgas')} />
             <Resumo rotulo="Folgas · horas em haver" valor={soma('folgasHoras')} />
@@ -120,6 +122,7 @@ export function PresencaPage() {
                     <th className="px-4 py-2">Técnico</th>
                     <th className="px-2 py-2 text-center">Presenças</th>
                     <th className="px-2 py-2 text-center">Faltas</th>
+                    <th className="px-2 py-2 text-center">Atestados</th>
                     <th className="px-2 py-2 text-center" title="Folga comum (ex.: domingo)">
                       Folgas
                     </th>
@@ -183,6 +186,7 @@ export function PresencaPage() {
                         </td>
                         <Numero valor={l.presencas} cor="verde" />
                         <Numero valor={l.faltas} cor="vermelho" />
+                        <Numero valor={l.atestados} />
                         <Numero valor={l.folgasSimples} />
                         <Numero valor={l.folgas} />
                         <Numero valor={l.folgasHoras} />

@@ -12,6 +12,7 @@ import {
 } from '@/features/avaliacoes/PedidosAvaliacao'
 import { PreencherAvaliacaoPage } from '@/features/avaliacoes/PreencherAvaliacaoPage'
 import { PresencaPage } from '@/features/agenda/PresencaPage'
+import { AtestadosPage } from '@/features/agenda/AtestadosPage'
 import { CronogramaPage } from '@/features/cronograma/CronogramaPage'
 import { CronogramaServicosPage } from '@/features/cronogramaServicos/CronogramaServicosPage'
 import { AprFormPage, AprPage, AprsPage, DocumentosLayout } from '@/features/documentos/AprPages'
@@ -465,6 +466,7 @@ export const router = createBrowserRouter([
               { index: true, element: <AgendaPage /> },
               { path: 'dia', element: <AgendaDiaPage /> },
               { path: 'presenca', element: <PresencaPage /> },
+              { path: 'atestados', element: <AtestadosPage /> },
               {
                 path: 'cronograma',
                 element: (

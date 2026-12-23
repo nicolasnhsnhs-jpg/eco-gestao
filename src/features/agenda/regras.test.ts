@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  atestadosDoDia,
   mapaDosClientes,
   novaDescricaoDaLinha,
   densidade,
@@ -469,5 +470,35 @@ describe('início da escala com :46', () => {
         { inicio: '', fim: '', tecnicos: [] },
       ]).map((e) => e.inicio),
     ).toEqual(['06:46', '07:46', '07:46'])
+  })
+})
+
+describe('atestados', () => {
+  const lista = [
+    { tecnico: 7, inicio: '2026-12-20', fim: null },
+    { tecnico: 3, inicio: '2026-12-10', fim: '2026-12-22' },
+    { tecnico: 9, inicio: '2026-12-28', fim: null },
+  ]
+  it('pega quem está de atestado na data (sem fim vale até remover)', () => {
+    expect(atestadosDoDia(lista, '2026-12-22')).toEqual([3, 7])
+    expect(atestadosDoDia(lista, '2026-12-23')).toEqual([7])
+    expect(atestadosDoDia(lista, '2027-03-01')).toEqual([7, 9])
+  })
+  it('sai da escala do quadro e conta na presença', () => {
+    const dia = {
+      data: '2026-12-23',
+      escalas: [{ inicio: '07:46', fim: '17h', tecnicos: [5, 7] }],
+      atestados: [7],
+    }
+    expect(escalasDoDia(lerEscalas(dia.escalas), dia)[0].tecnicos).toEqual([5])
+    const [p5, p7] = presencaDoMes(
+      [dia],
+      [
+        { numero: 5, nome: 'A', ativo: true },
+        { numero: 7, nome: 'B', ativo: true },
+      ],
+    )
+    expect(p5.presencas).toBe(1)
+    expect(p7).toMatchObject({ presencas: 0, atestados: 1, dias: { atestado: ['2026-12-23'] } })
   })
 })

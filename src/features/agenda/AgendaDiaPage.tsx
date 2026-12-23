@@ -83,7 +83,7 @@ import {
   comValorNaParte,
   ausentesDoDia,
   marcarAusencia,
-  AUSENCIAS,
+  AUSENCIAS_DO_DIA,
   NOME_AUSENCIA,
   TAXAS_COMUNS,
   escreverTecnicos,
@@ -1510,7 +1510,7 @@ function DadosDoDia({ dia, tecnicos }: { dia: AgendaDia; tecnicos: Tecnico[] }) 
 
         {/* Falta e folga do dia: saem da escala no quadro (o dia seguinte volta com todos). */}
         <div className="flex flex-col gap-2 rounded-xl border border-borda bg-fundo-suave p-3">
-          {AUSENCIAS.map((tipo) => {
+          {AUSENCIAS_DO_DIA.map((tipo) => {
             const lista = ausentes[tipo]
             return (
               <div key={tipo} className="flex flex-col gap-1">
@@ -1538,9 +1538,20 @@ function DadosDoDia({ dia, tecnicos }: { dia: AgendaDia; tecnicos: Tecnico[] }) 
               </div>
             )
           })}
+          <div className="flex flex-col gap-1">
+            <span className="text-sm font-bold text-alerta">Atestado</span>
+            <p className="text-sm text-texto-suave">
+              {ausentes.atestado.length > 0
+                ? ausentes.atestado.map((n) => `${n} ${nomeDe.get(n) ?? ''}`.trim()).join(', ')
+                : 'Ninguém de atestado neste dia.'}{' '}
+              <Link to="/servicos/atestados" className="text-verde underline">
+                Lançar ou remover na aba Atestados
+              </Link>
+            </p>
+          </div>
           <p className="text-xs text-texto-suave">
-            Quem está na falta ou na folga sai da escala no quadro e entra na contagem da aba
-            Presença.
+            Quem está na falta, de atestado ou na folga sai da escala no quadro e entra na contagem
+            da aba Presença.
           </p>
         </div>
         <p className="text-sm text-texto-suave">

@@ -4,8 +4,8 @@ import { useEffect, useState } from 'react'
 import type { TablesUpdate } from '@/lib/database.types'
 import { supabase } from '@/lib/supabase'
 
-import { compararVeiculos, escalasDoDiaNovo, lerEscalas } from './regras'
-import type { AgendaDia, AgendaItem, Escala, Tecnico, Veiculo } from './regras'
+import { atestadosDoDia, compararVeiculos, escalasDoDiaNovo, lerEscalas } from './regras'
+import type { AgendaDia, AgendaItem, Atestado, Escala, Tecnico, Veiculo } from './regras'
 
 /*
  * Agenda do dia: um registro por dia (agenda_dias) e as linhas (agenda_itens).
@@ -21,16 +21,85 @@ export function useAgenda(data: string) {
   return useQuery({
     queryKey: chave(data),
     queryFn: async (): Promise<Agenda> => {
-      const [dia, itens] = await Promise.all([
+      const [dia, itens, atestados] = await Promise.all([
         supabase.from('agenda_dias').select('*').eq('data', data).maybeSingle(),
         supabase.from('agenda_itens').select('*').eq('data', data),
+        buscarAtestados(data, data),
       ])
       if (dia.error) throw dia.error
       if (itens.error) throw itens.error
-      return { dia: dia.data, itens: itens.data }
+      return {
+        dia: dia.data && { ...dia.data, atestados: atestadosDoDia(atestados, data) },
+        itens: itens.data,
+      }
     },
   })
 }
+
+// -----------------------------------------------------------------------------
+// Atestados: lançados uma vez, aparecem em todas as agendas do período
+// -----------------------------------------------------------------------------
+
+const CHAVE_ATESTADOS = ['agenda-atestados'] as const
+
+/** Atestados que pegam algum dia entre "de" e "ate". */
+async function buscarAtestados(de: string, ate: string) {
+  const { data, error } = await supabase
+    .from('agenda_atestados')
+    .select('tecnico, inicio, fim')
+    .lte('inicio', ate)
+    .or(`fim.is.null,fim.gte.${de}`)
+  if (error) throw error
+  return data
+}
+
+export function useAtestados() {
+  return useQuery({
+    queryKey: CHAVE_ATESTADOS,
+    queryFn: async (): Promise<Atestado[]> => {
+      const { data, error } = await supabase
+        .from('agenda_atestados')
+        .select('*')
+        .order('inicio', { ascending: false })
+      if (error) throw error
+      return data
+    },
+  })
+}
+
+function useMudarAtestado<T>(fazer: (v: T) => PromiseLike<{ error: unknown }>) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: T) => {
+      const { error } = await fazer(v)
+      if (error) throw error
+    },
+    onSettled: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: CHAVE_ATESTADOS }),
+        qc.invalidateQueries({ queryKey: ['agenda'] }),
+        qc.invalidateQueries({ queryKey: ['agenda-mes'] }),
+      ]),
+  })
+}
+
+export const useSalvarAtestado = () =>
+  useMudarAtestado(
+    ({
+      id,
+      tecnico,
+      inicio,
+      fim,
+      observacao,
+    }: Pick<Atestado, 'tecnico' | 'inicio' | 'fim' | 'observacao'> & { id?: string }) => {
+      const dados = { tecnico, inicio, fim, observacao }
+      return id
+        ? supabase.from('agenda_atestados').update(dados).eq('id', id)
+        : supabase.from('agenda_atestados').insert(dados)
+    },
+  )
+export const useApagarAtestado = () =>
+  useMudarAtestado((id: string) => supabase.from('agenda_atestados').delete().eq('id', id))
 
 // -----------------------------------------------------------------------------
 // Cadastro de técnicos e veículos (o mesmo para todos os dias)
@@ -333,6 +402,9 @@ export function useAgendaTempoReal(data: string, meuId: string, meuNome: string)
     canal
       .on('postgres_changes', { event: '*', schema: 'public', table: 'agenda_itens' }, recarregar)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'agenda_dias' }, recarregar)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'agenda_atestados' }, () =>
+        Promise.all([recarregar(), qc.invalidateQueries({ queryKey: CHAVE_ATESTADOS })]),
+      )
       .on('postgres_changes', { event: '*', schema: 'public', table: 'agenda_tecnicos' }, () =>
         qc.invalidateQueries({ queryKey: CHAVE_CADASTRO }),
       )
@@ -401,14 +473,19 @@ export function useDiasDoMes(mes: string) {
     queryFn: async () => {
       const [ano, m] = mes.split('-').map(Number)
       const ultimo = new Date(ano, m, 0).getDate()
-      const { data, error } = await supabase
-        .from('agenda_dias')
-        .select('data, escalas, faltas, folgas_simples, folgas, folgas_horas, nota_escala')
-        .gte('data', `${mes}-01`)
-        .lte('data', `${mes}-${String(ultimo).padStart(2, '0')}`)
-        .order('data')
+      const de = `${mes}-01`
+      const ate = `${mes}-${String(ultimo).padStart(2, '0')}`
+      const [{ data, error }, atestados] = await Promise.all([
+        supabase
+          .from('agenda_dias')
+          .select('data, escalas, faltas, folgas_simples, folgas, folgas_horas, nota_escala')
+          .gte('data', de)
+          .lte('data', ate)
+          .order('data'),
+        buscarAtestados(de, ate),
+      ])
       if (error) throw error
-      return data
+      return data.map((d) => ({ ...d, atestados: atestadosDoDia(atestados, d.data) }))
     },
     // Mês aberto na tela: confere de novo de tempos em tempos.
     refetchInterval: 60_000,

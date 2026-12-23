@@ -795,6 +795,11 @@
   color: var(--escuro);
   border: 2px dashed var(--escuro);
 }
+.aq-escala .aq-tec.aq-atestado {
+  background: #f79009;
+  color: #fff;
+  border: 2px solid #b54708;
+}
 
 /* -----------------------------------------------------------------------------
    Coluna da direita apertada (data-aperto 1 a 4), quando a escala é grande e o

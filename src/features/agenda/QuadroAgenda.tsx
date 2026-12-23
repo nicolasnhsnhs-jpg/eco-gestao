@@ -203,7 +203,7 @@ function Relogio() {
 }
 
 export function QuadroAgenda({ dia, itens, veiculos, modo, onClicarItem, ref, style }: Props) {
-  // Quem faltou ou está de folga sai da escala no quadro.
+  // Quem faltou, está de atestado ou de folga sai da escala no quadro.
   const escalas = escalasDoDia(lerEscalas(dia.escalas), dia)
   const ausentes = ausentesDoDia(dia)
   const cores = coresDasEscalas(escalas)
@@ -224,6 +224,7 @@ export function QuadroAgenda({ dia, itens, veiculos, modo, onClicarItem, ref, st
     dia.folgas_simples,
     dia.folgas,
     dia.folgas_horas,
+    dia.atestados,
     dia.observacoes,
     dia.mensagem,
     listaSemParar,
@@ -486,7 +487,13 @@ export function QuadroAgenda({ dia, itens, veiculos, modo, onClicarItem, ref, st
                       {ausentes[t].map((n) => (
                         <span
                           key={n}
-                          className={t === 'falta' ? 'aq-tec aq-falta' : 'aq-tec aq-folga'}
+                          className={
+                            t === 'falta'
+                              ? 'aq-tec aq-falta'
+                              : t === 'atestado'
+                                ? 'aq-tec aq-atestado'
+                                : 'aq-tec aq-folga'
+                          }
                         >
                           {n}
                         </span>

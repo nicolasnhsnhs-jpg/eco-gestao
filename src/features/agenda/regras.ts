@@ -4,7 +4,12 @@ import type { Json, Tables } from '@/lib/database.types'
  * Regras da agenda do dia (sem tela nem banco), para dar para testar.
  */
 
-export type AgendaDia = Tables<'agenda_dias'>
+/**
+ * O dia da agenda. `atestados` não é coluna do dia: vem dos atestados lançados na aba
+ * Atestados que pegam essa data (nº dos técnicos).
+ */
+export type AgendaDia = Tables<'agenda_dias'> & { atestados?: number[] }
+export type Atestado = Tables<'agenda_atestados'>
 export type AgendaItem = Tables<'agenda_itens'>
 /** Volta para almoçar na empresa? (verde volta, vermelho não dá, traço não se aplica) */
 export type Almoco = 'volta' | 'fica' | 'nao_se_aplica'
@@ -309,10 +314,14 @@ export function compararVeiculos(a: string, b: string): number {
  *   falta         faltou
  *   folga         folga porque trabalhará no domingo
  *   folga_horas   folga descontada das horas em haver
+ *   atestado      de atestado (lançado uma vez na aba Atestados, vale até ser removido)
  */
-export type Ausencia = 'falta' | 'folga_simples' | 'folga' | 'folga_horas'
+export type Ausencia = 'falta' | 'folga_simples' | 'folga' | 'folga_horas' | 'atestado'
 
-export const AUSENCIAS: Ausencia[] = ['falta', 'folga_simples', 'folga', 'folga_horas']
+export const AUSENCIAS: Ausencia[] = ['falta', 'atestado', 'folga_simples', 'folga', 'folga_horas']
+/** As que se marcam no próprio dia (o atestado vem da aba Atestados). */
+export type AusenciaDoDia = Exclude<Ausencia, 'atestado'>
+export const AUSENCIAS_DO_DIA: AusenciaDoDia[] = ['falta', 'folga_simples', 'folga', 'folga_horas']
 
 /** Coluna do dia onde cada tipo fica. */
 const COLUNA = {
@@ -327,6 +336,7 @@ export const NOME_AUSENCIA: Record<Ausencia, string> = {
   folga_simples: 'Folga',
   folga: 'Folga · trabalhará domingo',
   folga_horas: 'Folga · descontar horas em haver',
+  atestado: 'Atestado',
 }
 
 /** Nome curto, no quadro. */
@@ -336,9 +346,12 @@ export const NOME_CURTO_AUSENCIA: Record<Ausencia, { nome: string; detalhe: stri
   // A folga é no dia da agenda (ex.: sábado), para trabalhar no domingo.
   folga: { nome: 'Folga', detalhe: 'trabalhará domingo' },
   folga_horas: { nome: 'Folga', detalhe: 'horas em haver' },
+  atestado: { nome: 'Atestado', detalhe: '' },
 }
 
-type DiaAusencias = Pick<AgendaDia, 'faltas' | 'folgas_simples' | 'folgas' | 'folgas_horas'>
+type DiaAusencias = Pick<AgendaDia, 'faltas' | 'folgas_simples' | 'folgas' | 'folgas_horas'> & {
+  atestados?: number[]
+}
 
 /** Quem faltou e quem está de folga (de cada tipo) no dia. */
 export function ausentesDoDia(dia: Partial<DiaAusencias>): Record<Ausencia, number[]> {
@@ -347,7 +360,19 @@ export function ausentesDoDia(dia: Partial<DiaAusencias>): Record<Ausencia, numb
     folga_simples: dia.folgas_simples ?? [],
     folga: dia.folgas ?? [],
     folga_horas: dia.folgas_horas ?? [],
+    atestado: dia.atestados ?? [],
   }
+}
+
+/** Nº dos técnicos com atestado que pega a data. */
+export function atestadosDoDia(
+  atestados: readonly Pick<Atestado, 'tecnico' | 'inicio' | 'fim'>[],
+  data: string,
+): number[] {
+  const nums = atestados
+    .filter((a) => a.inicio <= data && (!a.fim || a.fim >= data))
+    .map((a) => a.tecnico)
+  return [...new Set(nums)].sort((a, b) => a - b)
 }
 
 /**
@@ -365,18 +390,19 @@ export function escalasDoDia(escalas: readonly Escala[], dia: Partial<DiaAusenci
  */
 export function marcarAusencia(
   dia: Partial<DiaAusencias>,
-  tipo: Ausencia,
+  tipo: AusenciaDoDia,
   tecnicos: readonly number[],
-): DiaAusencias {
+): Omit<DiaAusencias, 'atestados'> {
   const atual = ausentesDoDia(dia)
   const novos = [...new Set(tecnicos)]
-  const lista = (t: Ausencia) => (t === tipo ? novos : atual[t].filter((n) => !novos.includes(n)))
+  const lista = (t: AusenciaDoDia) =>
+    t === tipo ? novos : atual[t].filter((n) => !novos.includes(n))
   return {
     [COLUNA.falta]: lista('falta'),
     [COLUNA.folga_simples]: lista('folga_simples'),
     [COLUNA.folga]: lista('folga'),
     [COLUNA.folga_horas]: lista('folga_horas'),
-  } as DiaAusencias
+  } as Omit<DiaAusencias, 'atestados'>
 }
 
 export type Presenca = {
@@ -390,6 +416,8 @@ export type Presenca = {
   folgas: number
   /** Folgas descontadas das horas em haver. */
   folgasHoras: number
+  /** Dias de atestado. */
+  atestados: number
   /** Dias da agenda em que o técnico não estava em escala, falta nem folga. */
   semRegistro: number
   /** Datas de cada falta e folga (e dos dias sem registro), para conferir. */
@@ -417,8 +445,16 @@ export function presencaDoMes(
         folgasSimples: 0,
         folgas: 0,
         folgasHoras: 0,
+        atestados: 0,
         semRegistro: 0,
-        dias: { falta: [], folga_simples: [], folga: [], folga_horas: [], sem_registro: [] },
+        dias: {
+          falta: [],
+          folga_simples: [],
+          folga: [],
+          folga_horas: [],
+          atestado: [],
+          sem_registro: [],
+        },
       }
       por.set(n, p)
     }
@@ -438,7 +474,8 @@ export function presencaDoMes(
         if (tipo === 'falta') p.faltas++
         else if (tipo === 'folga_simples') p.folgasSimples++
         else if (tipo === 'folga') p.folgas++
-        else p.folgasHoras++
+        else if (tipo === 'folga_horas') p.folgasHoras++
+        else p.atestados++
         p.dias[tipo].push(d.data)
         vistos.add(n)
       }

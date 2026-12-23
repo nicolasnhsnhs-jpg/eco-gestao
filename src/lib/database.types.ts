@@ -8,6 +8,65 @@ export type Database = {
   }
   public: {
     Tables: {
+      agenda_atestados: {
+        Row: {
+          atualizado_em: string
+          atualizado_por: string | null
+          criado_em: string
+          criado_por: string | null
+          fim: string | null
+          id: string
+          inicio: string
+          observacao: string
+          tecnico: number
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          atualizado_por?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          fim?: string | null
+          id?: string
+          inicio: string
+          observacao?: string
+          tecnico: number
+        }
+        Update: {
+          atualizado_em?: string
+          atualizado_por?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          fim?: string | null
+          id?: string
+          inicio?: string
+          observacao?: string
+          tecnico?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'agenda_atestados_atualizado_por_fkey'
+            columns: ['atualizado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'agenda_atestados_criado_por_fkey'
+            columns: ['criado_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'agenda_atestados_tecnico_fkey'
+            columns: ['tecnico']
+            isOneToOne: false
+            referencedRelation: 'agenda_tecnicos'
+            referencedColumns: ['numero']
+          },
+        ]
+      }
       agenda_dias: {
         Row: {
           atualizado_em: string
@@ -15,7 +74,7 @@ export type Database = {
           criado_em: string
           criado_por: string | null
           data: string
-          escalas: Json
+          escalas: NonNullable<Json>
           faltas: number[]
           folgas: number[]
           folgas_horas: number[]
@@ -31,7 +90,7 @@ export type Database = {
           criado_em?: string
           criado_por?: string | null
           data: string
-          escalas?: Json
+          escalas?: NonNullable<Json>
           faltas?: number[]
           folgas?: number[]
           folgas_horas?: number[]
@@ -46,7 +105,7 @@ export type Database = {
           criado_em?: string
           criado_por?: string | null
           data?: string
-          escalas?: Json
+          escalas?: NonNullable<Json>
           faltas?: number[]
           folgas?: number[]
           folgas_horas?: number[]
@@ -501,8 +560,8 @@ export type Database = {
           descricao_atividade: string | null
           endereco_id: string | null
           endereco_texto: string | null
-          epis: Json
-          etapas: Json
+          epis: NonNullable<Json>
+          etapas: NonNullable<Json>
           id: string
           local: string | null
           modelo: string
@@ -528,8 +587,8 @@ export type Database = {
           descricao_atividade?: string | null
           endereco_id?: string | null
           endereco_texto?: string | null
-          epis?: Json
-          etapas: Json
+          epis?: NonNullable<Json>
+          etapas: NonNullable<Json>
           id?: string
           local?: string | null
           modelo: string
@@ -554,8 +613,8 @@ export type Database = {
           descricao_atividade?: string | null
           endereco_id?: string | null
           endereco_texto?: string | null
-          epis?: Json
-          etapas?: Json
+          epis?: NonNullable<Json>
+          etapas?: NonNullable<Json>
           id?: string
           local?: string | null
           modelo?: string
@@ -872,8 +931,8 @@ export type Database = {
           numero: number
           observacoes: string | null
           proposta_id: string | null
-          respostas: Json
-          solicitacao: Json
+          respostas: NonNullable<Json>
+          solicitacao: NonNullable<Json>
           status: string
         }
         ComputedFields: never
@@ -900,8 +959,8 @@ export type Database = {
           numero: number
           observacoes?: string | null
           proposta_id?: string | null
-          respostas?: Json
-          solicitacao?: Json
+          respostas?: NonNullable<Json>
+          solicitacao?: NonNullable<Json>
           status?: string
         }
         Update: {
@@ -927,8 +986,8 @@ export type Database = {
           numero?: number
           observacoes?: string | null
           proposta_id?: string | null
-          respostas?: Json
-          solicitacao?: Json
+          respostas?: NonNullable<Json>
+          solicitacao?: NonNullable<Json>
           status?: string
         }
         Relationships: [
@@ -1255,7 +1314,7 @@ export type Database = {
           assinatura_digital: boolean
           atualizado_em: string
           atualizado_por: string | null
-          bebedouros: Json
+          bebedouros: NonNullable<Json>
           cancelado_em: string | null
           cancelado_por: string | null
           cliente_id: string
@@ -1270,19 +1329,19 @@ export type Database = {
           enviado_para: string | null
           enviado_por: string | null
           erro_envio: string | null
-          ficha_cliente: Json
+          ficha_cliente: NonNullable<Json>
           id: string
           modelo: string
           motivo_cancelamento: string | null
           mtr: string | null
-          mtrs: Json
+          mtrs: NonNullable<Json>
           numero: string
           observacao_final: string | null
           os_id: string | null
           outras_datas: string[]
           pragas_alvo: string | null
-          produtos: Json
-          reservatorios: Json
+          produtos: NonNullable<Json>
+          reservatorios: NonNullable<Json>
           responsavel_nome: string | null
           responsavel_registro: string | null
           servico_descrito: string
@@ -1300,7 +1359,7 @@ export type Database = {
           assinatura_digital?: boolean
           atualizado_em?: string
           atualizado_por?: string | null
-          bebedouros?: Json
+          bebedouros?: NonNullable<Json>
           cancelado_em?: string | null
           cancelado_por?: string | null
           cliente_id: string
@@ -1315,19 +1374,19 @@ export type Database = {
           enviado_para?: string | null
           enviado_por?: string | null
           erro_envio?: string | null
-          ficha_cliente?: Json
+          ficha_cliente?: NonNullable<Json>
           id?: string
           modelo?: string
           motivo_cancelamento?: string | null
           mtr?: string | null
-          mtrs?: Json
+          mtrs?: NonNullable<Json>
           numero: string
           observacao_final?: string | null
           os_id?: string | null
           outras_datas?: string[]
           pragas_alvo?: string | null
-          produtos?: Json
-          reservatorios?: Json
+          produtos?: NonNullable<Json>
+          reservatorios?: NonNullable<Json>
           responsavel_nome?: string | null
           responsavel_registro?: string | null
           servico_descrito: string
@@ -1344,7 +1403,7 @@ export type Database = {
           assinatura_digital?: boolean
           atualizado_em?: string
           atualizado_por?: string | null
-          bebedouros?: Json
+          bebedouros?: NonNullable<Json>
           cancelado_em?: string | null
           cancelado_por?: string | null
           cliente_id?: string
@@ -1359,19 +1418,19 @@ export type Database = {
           enviado_para?: string | null
           enviado_por?: string | null
           erro_envio?: string | null
-          ficha_cliente?: Json
+          ficha_cliente?: NonNullable<Json>
           id?: string
           modelo?: string
           motivo_cancelamento?: string | null
           mtr?: string | null
-          mtrs?: Json
+          mtrs?: NonNullable<Json>
           numero?: string
           observacao_final?: string | null
           os_id?: string | null
           outras_datas?: string[]
           pragas_alvo?: string | null
-          produtos?: Json
-          reservatorios?: Json
+          produtos?: NonNullable<Json>
+          reservatorios?: NonNullable<Json>
           responsavel_nome?: string | null
           responsavel_registro?: string | null
           servico_descrito?: string
@@ -1758,7 +1817,7 @@ export type Database = {
           atualizado_por: string | null
           cliente_id: string
           cliente_nome: string
-          conteudo: Json
+          conteudo: NonNullable<Json>
           criado_em: string
           criado_por: string | null
           data: string
@@ -1773,7 +1832,7 @@ export type Database = {
           atualizado_por?: string | null
           cliente_id: string
           cliente_nome: string
-          conteudo: Json
+          conteudo: NonNullable<Json>
           criado_em?: string
           criado_por?: string | null
           data: string
@@ -1787,7 +1846,7 @@ export type Database = {
           atualizado_por?: string | null
           cliente_id?: string
           cliente_nome?: string
-          conteudo?: Json
+          conteudo?: NonNullable<Json>
           criado_em?: string
           criado_por?: string | null
           data?: string
@@ -2888,7 +2947,7 @@ export type Database = {
           documentos: string[]
           horario_atendimento: string | null
           id: string
-          itens: Json
+          itens: NonNullable<Json>
           numero_contrato: string | null
           pendencias: string | null
           reajuste: string | null
@@ -2911,7 +2970,7 @@ export type Database = {
           documentos?: string[]
           horario_atendimento?: string | null
           id?: string
-          itens?: Json
+          itens?: NonNullable<Json>
           numero_contrato?: string | null
           pendencias?: string | null
           reajuste?: string | null
@@ -2933,7 +2992,7 @@ export type Database = {
           documentos?: string[]
           horario_atendimento?: string | null
           id?: string
-          itens?: Json
+          itens?: NonNullable<Json>
           numero_contrato?: string | null
           pendencias?: string | null
           reajuste?: string | null
@@ -4211,7 +4270,7 @@ export type Database = {
         Row: {
           abertura_proposta: string | null
           atualizada_em: string
-          dados: Json
+          dados: NonNullable<Json>
           encerramento_proposta: string | null
           encontrada_em: string
           id: string
@@ -4230,7 +4289,7 @@ export type Database = {
           processo: string
           publicada_em: string | null
           registro_precos: boolean
-          resumo: Json
+          resumo: NonNullable<Json>
           resumo_em: string | null
           situacao: string
           situacao_em: string | null
@@ -4244,7 +4303,7 @@ export type Database = {
         Insert: {
           abertura_proposta?: string | null
           atualizada_em?: string
-          dados?: Json
+          dados?: NonNullable<Json>
           encerramento_proposta?: string | null
           encontrada_em?: string
           id?: string
@@ -4263,7 +4322,7 @@ export type Database = {
           processo?: string
           publicada_em?: string | null
           registro_precos?: boolean
-          resumo?: Json
+          resumo?: NonNullable<Json>
           resumo_em?: string | null
           situacao?: string
           situacao_em?: string | null
@@ -4276,7 +4335,7 @@ export type Database = {
         Update: {
           abertura_proposta?: string | null
           atualizada_em?: string
-          dados?: Json
+          dados?: NonNullable<Json>
           encerramento_proposta?: string | null
           encontrada_em?: string
           id?: string
@@ -4295,7 +4354,7 @@ export type Database = {
           processo?: string
           publicada_em?: string | null
           registro_precos?: boolean
-          resumo?: Json
+          resumo?: NonNullable<Json>
           resumo_em?: string | null
           situacao?: string
           situacao_em?: string | null
@@ -4571,7 +4630,7 @@ export type Database = {
           codigo_infracao: string
           codigo_orgao: string
           condutor: string
-          dados: Json
+          dados: NonNullable<Json>
           data_infracao: string | null
           descricao: string
           encontrada_em: string
@@ -4605,7 +4664,7 @@ export type Database = {
           codigo_infracao?: string
           codigo_orgao?: string
           condutor?: string
-          dados?: Json
+          dados?: NonNullable<Json>
           data_infracao?: string | null
           descricao?: string
           encontrada_em?: string
@@ -4638,7 +4697,7 @@ export type Database = {
           codigo_infracao?: string
           codigo_orgao?: string
           condutor?: string
-          dados?: Json
+          dados?: NonNullable<Json>
           data_infracao?: string | null
           descricao?: string
           encontrada_em?: string
@@ -5247,18 +5306,18 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "notas_fiscais_os_nota_id_fkey"
-            columns: ["nota_id"]
+            foreignKeyName: 'notas_fiscais_os_nota_id_fkey'
+            columns: ['nota_id']
             isOneToOne: false
-            referencedRelation: "notas_fiscais"
-            referencedColumns: ["id"]
+            referencedRelation: 'notas_fiscais'
+            referencedColumns: ['id']
           },
           {
-            foreignKeyName: "notas_fiscais_os_os_id_fkey"
-            columns: ["os_id"]
+            foreignKeyName: 'notas_fiscais_os_os_id_fkey'
+            columns: ['os_id']
             isOneToOne: false
-            referencedRelation: "ordens_servico"
-            referencedColumns: ["id"]
+            referencedRelation: 'ordens_servico'
+            referencedColumns: ['id']
           },
         ]
       }
@@ -5378,10 +5437,10 @@ export type Database = {
           data_agendada: string
           descricao: string | null
           endereco_id: string | null
-          escopo: Json
+          escopo: NonNullable<Json>
           etapa: number | null
           etapas_total: number | null
-          ficha_cliente: Json
+          ficha_cliente: NonNullable<Json>
           hora_agendada: string | null
           id: string
           implantacao: boolean
@@ -5414,10 +5473,10 @@ export type Database = {
           data_agendada: string
           descricao?: string | null
           endereco_id?: string | null
-          escopo?: Json
+          escopo?: NonNullable<Json>
           etapa?: number | null
           etapas_total?: number | null
-          ficha_cliente?: Json
+          ficha_cliente?: NonNullable<Json>
           hora_agendada?: string | null
           id?: string
           implantacao?: boolean
@@ -5449,10 +5508,10 @@ export type Database = {
           data_agendada?: string
           descricao?: string | null
           endereco_id?: string | null
-          escopo?: Json
+          escopo?: NonNullable<Json>
           etapa?: number | null
           etapas_total?: number | null
-          ficha_cliente?: Json
+          ficha_cliente?: NonNullable<Json>
           hora_agendada?: string | null
           id?: string
           implantacao?: boolean
@@ -5714,7 +5773,7 @@ export type Database = {
           assinatura_operador_id: string | null
           atualizado_em: string
           atualizado_por: string | null
-          checklist: Json
+          checklist: NonNullable<Json>
           criado_em: string
           criado_por: string | null
           data: string | null
@@ -5728,7 +5787,7 @@ export type Database = {
           ninguem_para_assinar: boolean
           observacoes: string | null
           ocorrencia_resolvida: boolean
-          ocorrencias_resultado: Json
+          ocorrencias_resultado: NonNullable<Json>
           operador_nome: string | null
           os_id: string
           responsavel_nome: string | null
@@ -5743,7 +5802,7 @@ export type Database = {
           assinatura_operador_id?: string | null
           atualizado_em?: string
           atualizado_por?: string | null
-          checklist?: Json
+          checklist?: NonNullable<Json>
           criado_em?: string
           criado_por?: string | null
           data?: string | null
@@ -5757,7 +5816,7 @@ export type Database = {
           ninguem_para_assinar?: boolean
           observacoes?: string | null
           ocorrencia_resolvida?: boolean
-          ocorrencias_resultado?: Json
+          ocorrencias_resultado?: NonNullable<Json>
           operador_nome?: string | null
           os_id: string
           responsavel_nome?: string | null
@@ -5771,7 +5830,7 @@ export type Database = {
           assinatura_operador_id?: string | null
           atualizado_em?: string
           atualizado_por?: string | null
-          checklist?: Json
+          checklist?: NonNullable<Json>
           criado_em?: string
           criado_por?: string | null
           data?: string | null
@@ -5785,7 +5844,7 @@ export type Database = {
           ninguem_para_assinar?: boolean
           observacoes?: string | null
           ocorrencia_resolvida?: boolean
-          ocorrencias_resultado?: Json
+          ocorrencias_resultado?: NonNullable<Json>
           operador_nome?: string | null
           os_id?: string
           responsavel_nome?: string | null
@@ -5930,7 +5989,7 @@ export type Database = {
           criado_por: string | null
           descricao: string | null
           endereco_id: string | null
-          escopo: Json
+          escopo: NonNullable<Json>
           id: string
           observacoes_adm_padrao: string | null
           operadores_padrao: string[]
@@ -5949,7 +6008,7 @@ export type Database = {
           criado_por?: string | null
           descricao?: string | null
           endereco_id?: string | null
-          escopo?: Json
+          escopo?: NonNullable<Json>
           id?: string
           observacoes_adm_padrao?: string | null
           operadores_padrao?: string[]
@@ -5967,7 +6026,7 @@ export type Database = {
           criado_por?: string | null
           descricao?: string | null
           endereco_id?: string | null
-          escopo?: Json
+          escopo?: NonNullable<Json>
           id?: string
           observacoes_adm_padrao?: string | null
           operadores_padrao?: string[]
@@ -6119,7 +6178,7 @@ export type Database = {
           atualizado_por: string | null
           btu: number | null
           capacidade_litros: number | null
-          capturas: Json
+          capturas: NonNullable<Json>
           codigo_filtro: string | null
           coletado: boolean | null
           com_chuva: boolean | null
@@ -6169,7 +6228,7 @@ export type Database = {
           atualizado_por?: string | null
           btu?: number | null
           capacidade_litros?: number | null
-          capturas?: Json
+          capturas?: NonNullable<Json>
           codigo_filtro?: string | null
           coletado?: boolean | null
           com_chuva?: boolean | null
@@ -6218,7 +6277,7 @@ export type Database = {
           atualizado_por?: string | null
           btu?: number | null
           capacidade_litros?: number | null
-          capturas?: Json
+          capturas?: NonNullable<Json>
           codigo_filtro?: string | null
           coletado?: boolean | null
           com_chuva?: boolean | null
@@ -6739,7 +6798,7 @@ export type Database = {
           concluida_em: string | null
           criado_em: string
           criado_por: string | null
-          dados: Json
+          dados: NonNullable<Json>
           data: string
           data_termino: string | null
           descricao: string | null
@@ -6749,7 +6808,7 @@ export type Database = {
           hora_termino: string | null
           id: string
           local: string | null
-          medicoes: Json
+          medicoes: NonNullable<Json>
           motivo_cancelamento: string | null
           numero: number
           observacoes: string | null
@@ -6768,7 +6827,7 @@ export type Database = {
           concluida_em?: string | null
           criado_em?: string
           criado_por?: string | null
-          dados?: Json
+          dados?: NonNullable<Json>
           data: string
           data_termino?: string | null
           descricao?: string | null
@@ -6778,7 +6837,7 @@ export type Database = {
           hora_termino?: string | null
           id?: string
           local?: string | null
-          medicoes?: Json
+          medicoes?: NonNullable<Json>
           motivo_cancelamento?: string | null
           numero: number
           observacoes?: string | null
@@ -6796,7 +6855,7 @@ export type Database = {
           concluida_em?: string | null
           criado_em?: string
           criado_por?: string | null
-          dados?: Json
+          dados?: NonNullable<Json>
           data?: string
           data_termino?: string | null
           descricao?: string | null
@@ -6806,7 +6865,7 @@ export type Database = {
           hora_termino?: string | null
           id?: string
           local?: string | null
-          medicoes?: Json
+          medicoes?: NonNullable<Json>
           motivo_cancelamento?: string | null
           numero?: number
           observacoes?: string | null
@@ -7077,7 +7136,7 @@ export type Database = {
           empregador_nome: string
           entrada: string
           intervalo_min: number
-          jornada: Json
+          jornada: NonNullable<Json>
           limite_extra_min: number
           perfil_id: string
           saida: string
@@ -7098,7 +7157,7 @@ export type Database = {
           empregador_nome?: string
           entrada?: string
           intervalo_min?: number
-          jornada?: Json
+          jornada?: NonNullable<Json>
           limite_extra_min?: number
           perfil_id: string
           saida?: string
@@ -7118,7 +7177,7 @@ export type Database = {
           empregador_nome?: string
           entrada?: string
           intervalo_min?: number
-          jornada?: Json
+          jornada?: NonNullable<Json>
           limite_extra_min?: number
           perfil_id?: string
           saida?: string
@@ -7741,7 +7800,7 @@ export type Database = {
           proposta_id: string
           quantidade: number
           recursos: string | null
-          taxas_adicionais: Json
+          taxas_adicionais: NonNullable<Json>
           texto_contrato: string | null
           tipo_servico_id: string | null
           titulo: string | null
@@ -7761,7 +7820,7 @@ export type Database = {
           proposta_id: string
           quantidade?: number
           recursos?: string | null
-          taxas_adicionais?: Json
+          taxas_adicionais?: NonNullable<Json>
           texto_contrato?: string | null
           tipo_servico_id?: string | null
           titulo?: string | null
@@ -7780,7 +7839,7 @@ export type Database = {
           proposta_id?: string
           quantidade?: number
           recursos?: string | null
-          taxas_adicionais?: Json
+          taxas_adicionais?: NonNullable<Json>
           texto_contrato?: string | null
           tipo_servico_id?: string | null
           titulo?: string | null
@@ -8143,7 +8202,7 @@ export type Database = {
           cliente_nome: string
           criado_em: string
           criado_por: string | null
-          dados: Json
+          dados: NonNullable<Json>
           id: string
           mes: string
           os_ids: string[]
@@ -8159,7 +8218,7 @@ export type Database = {
           cliente_nome?: string
           criado_em?: string
           criado_por?: string | null
-          dados: Json
+          dados: NonNullable<Json>
           id?: string
           mes: string
           os_ids?: string[]
@@ -8174,7 +8233,7 @@ export type Database = {
           cliente_nome?: string
           criado_em?: string
           criado_por?: string | null
-          dados?: Json
+          dados?: NonNullable<Json>
           id?: string
           mes?: string
           os_ids?: string[]
@@ -8865,7 +8924,7 @@ export type Database = {
       }
       wa_eventos: {
         Row: {
-          corpo: Json
+          corpo: NonNullable<Json>
           erro: string | null
           hash: string
           id: string
@@ -8875,7 +8934,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
-          corpo: Json
+          corpo: NonNullable<Json>
           erro?: string | null
           hash: string
           id?: string
@@ -8884,7 +8943,7 @@ export type Database = {
           tentativas?: number
         }
         Update: {
-          corpo?: Json
+          corpo?: NonNullable<Json>
           erro?: string | null
           hash?: string
           id?: string
@@ -9882,6 +9941,14 @@ export type Database = {
         Args: { cliente: string; conversa: string }
         Returns: undefined
       }
+      cronograma_servicos_lista: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      cronograma_servicos_resolver: {
+        Args: { escolhas: Json; nova?: boolean; p_os: string }
+        Returns: undefined
+      }
       desativar_compartilhamento: {
         Args: { alvo: string; tipo: string }
         Returns: undefined
@@ -10381,14 +10448,6 @@ export type Database = {
           os_numero: string
           ponto_id: string
         }[]
-      }
-      cronograma_servicos_lista: {
-        Args: Record<PropertyKey, never>
-        Returns: Json
-      }
-      cronograma_servicos_resolver: {
-        Args: { escolhas: Json; nova?: boolean; p_os: string }
-        Returns: undefined
       }
       ultimo_envio_documentos: {
         Args: { p_cliente_id: string; p_endereco_id?: string }
