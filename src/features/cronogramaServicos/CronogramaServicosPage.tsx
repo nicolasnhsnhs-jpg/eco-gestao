@@ -1,5 +1,5 @@
-import { CalendarCheck, CalendarPlus, Pencil, Plus, Search } from 'lucide-react'
-import { useState } from 'react'
+import { CalendarCheck, CalendarPlus, Pencil, Plus, Search, Sheet } from 'lucide-react'
+import { useCallback, useState } from 'react'
 import { Link } from 'react-router'
 
 import { Aviso } from '@/components/ui/Aviso'
@@ -18,6 +18,7 @@ import { useLinhas } from './api'
 import { ConferirOs } from './ConferirOs'
 import { FormFeito } from './FormFeito'
 import { FormLinha } from './FormLinha'
+import { PlanilhaServicos } from './PlanilhaServicos'
 import {
   CATEGORIAS,
   contarItens,
@@ -60,6 +61,8 @@ export function CronogramaServicosPage() {
   const [limite, setLimite] = useState(POR_VEZ)
   const [editando, setEditando] = useState<Linha | 'nova' | null>(null)
   const [registrando, setRegistrando] = useState<Linha | null>(null)
+  const [planilha, setPlanilha] = useState(false)
+  const fecharPlanilha = useCallback(() => setPlanilha(false), [])
   const hoje = hojeISO()
 
   const todas = (linhas.data ?? []).map((l) => ({
@@ -85,10 +88,24 @@ export function CronogramaServicosPage() {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Serviços de contrato</h1>
-        <Button variante="secundario" onClick={() => setEditando('nova')}>
-          <Plus className="size-4" aria-hidden /> Nova linha
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variante="secundario" onClick={() => setPlanilha(true)} disabled={!linhas.data}>
+            <Sheet className="size-4" aria-hidden /> Abrir em modo planilha
+          </Button>
+          <Button variante="secundario" onClick={() => setEditando('nova')}>
+            <Plus className="size-4" aria-hidden /> Nova linha
+          </Button>
+        </div>
       </div>
+      {planilha && (
+        <PlanilhaServicos
+          linhas={todas}
+          categoriaInicial={categoria}
+          aoFechar={fecharPlanilha}
+          aoEditar={setEditando}
+          aoRegistrar={setRegistrando}
+        />
+      )}
       <p className="text-sm text-texto-suave">
         A última data e a próxima de cada serviço. Quando a O.S é concluída, a data muda sozinha, só
         nos itens que o técnico fez.
