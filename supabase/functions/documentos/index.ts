@@ -108,10 +108,10 @@ Deno.serve(async (req) => {
     return resposta(401, { erro: 'Sessão expirada. Faça login novamente.' })
   const { data: perfil } = await admin
     .from('perfis')
-    .select('papel, ativo')
+    .select('papel, ativo, atestado')
     .eq('id', quem.user.id)
     .single()
-  if (!perfil?.ativo || !['admin', 'administrativo'].includes(perfil.papel)) {
+  if (!perfil?.ativo || perfil.atestado || !['admin', 'administrativo'].includes(perfil.papel)) {
     return resposta(403, { erro: 'Somente quem emite certificados pode enviá-los.' })
   }
 

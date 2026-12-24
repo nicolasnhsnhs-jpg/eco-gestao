@@ -71,11 +71,12 @@ async function quemChama(req: Request, admin: SupabaseClient) {
   if (error || !quem.user) return resposta(401, { erro: 'Sessão expirada. Faça login novamente.' })
   const { data: perfil } = await admin
     .from('perfis')
-    .select('papel, ativo, adm_principal')
+    .select('papel, ativo, atestado, adm_principal')
     .eq('id', quem.user.id)
     .single()
   const pode =
     perfil?.ativo &&
+    !perfil.atestado &&
     (perfil.papel === 'admin' || (perfil.papel === 'administrativo' && perfil.adm_principal))
   if (!pode) return resposta(403, { erro: 'Só o Administrador ou o ADM principal vê as multas.' })
   return { usuarioId: quem.user.id }

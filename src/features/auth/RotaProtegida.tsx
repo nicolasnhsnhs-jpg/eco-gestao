@@ -1,4 +1,4 @@
-import { ShieldOff } from 'lucide-react'
+import { ShieldOff, Stethoscope } from 'lucide-react'
 import { useEffect, type ReactNode } from 'react'
 import { Navigate, useLocation } from 'react-router'
 
@@ -25,6 +25,24 @@ export function RotaProtegida({ children }: { children: ReactNode }) {
 
   if (carregando) return <Carregando />
   if (!sessao) return <Navigate to="/entrar" replace state={{ voltarPara: local.pathname }} />
+
+  // De atestado: só o aviso, até o administrador tirar em Usuários (o banco também nega tudo).
+  if (perfil?.ativo && perfil.atestado) {
+    return (
+      <div className="grid min-h-dvh place-items-center bg-fundo-suave p-4">
+        <Card className="max-w-sm text-center">
+          <Stethoscope className="mx-auto mb-3 size-10 text-alerta" aria-hidden />
+          <h1 className="text-lg font-bold">Você está de atestado</h1>
+          <p className="mt-2 text-texto-suave">
+            O acesso ao sistema volta quando o administrador tirar o atestado. Melhoras!
+          </p>
+          <Button className="mt-4 w-full" onClick={sair}>
+            Sair
+          </Button>
+        </Card>
+      </div>
+    )
+  }
 
   if (!perfil?.ativo) {
     return (

@@ -389,10 +389,10 @@ async function conferirPapel(req: Request, admin: SupabaseClient, papeis: string
   if (error || !quem.user) return resposta(401, { erro: 'Sessão expirada. Faça login novamente.' })
   const { data: perfil } = await admin
     .from('perfis')
-    .select('papel, ativo')
+    .select('papel, ativo, atestado')
     .eq('id', quem.user.id)
     .single()
-  if (!perfil?.ativo || !papeis.includes(perfil.papel)) {
+  if (!perfil?.ativo || perfil.atestado || !papeis.includes(perfil.papel)) {
     return resposta(403, { erro: 'Seu usuário não pode fazer isso.' })
   }
   return null

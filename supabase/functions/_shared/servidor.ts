@@ -45,10 +45,10 @@ export async function conferirFinanceiro(
   if (error || !quem.user) return resposta(401, { erro: 'Sessão expirada. Faça login novamente.' })
   const { data: perfil } = await admin
     .from('perfis')
-    .select('papel, ativo')
+    .select('papel, ativo, atestado')
     .eq('id', quem.user.id)
     .single()
-  if (!perfil?.ativo || !['admin', 'financeiro'].includes(perfil.papel)) {
+  if (!perfil?.ativo || perfil.atestado || !['admin', 'financeiro'].includes(perfil.papel)) {
     return resposta(403, { erro: 'Somente o financeiro mexe com notas fiscais.' })
   }
   return { usuarioId: quem.user.id }

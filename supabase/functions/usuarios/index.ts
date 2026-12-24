@@ -104,11 +104,11 @@ Deno.serve(async (req) => {
   // 2. Ele é um administrador ativo?
   const { data: perfil } = await admin
     .from('perfis')
-    .select('papel, ativo')
+    .select('papel, ativo, atestado')
     .eq('id', quem.user.id)
     .single()
 
-  if (!perfil?.ativo || perfil.papel !== 'admin') {
+  if (!perfil?.ativo || perfil.atestado || perfil.papel !== 'admin') {
     return resposta(403, { erro: 'Somente o administrador pode gerenciar usuários.' })
   }
 

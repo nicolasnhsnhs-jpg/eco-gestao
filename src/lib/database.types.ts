@@ -6672,6 +6672,7 @@ export type Database = {
           adm_principal: boolean
           aguardando_aprovacao: boolean
           atende_whatsapp: boolean
+          atestado: boolean
           ativo: boolean
           atualizado_em: string
           atualizado_por: string | null
@@ -6690,6 +6691,7 @@ export type Database = {
           adm_principal?: boolean
           aguardando_aprovacao?: boolean
           atende_whatsapp?: boolean
+          atestado?: boolean
           ativo?: boolean
           atualizado_em?: string
           atualizado_por?: string | null
@@ -6707,6 +6709,7 @@ export type Database = {
           adm_principal?: boolean
           aguardando_aprovacao?: boolean
           atende_whatsapp?: boolean
+          atestado?: boolean
           ativo?: boolean
           atualizado_em?: string
           atualizado_por?: string | null

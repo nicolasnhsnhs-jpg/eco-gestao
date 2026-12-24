@@ -103,10 +103,10 @@ Deno.serve(async (req) => {
 
   const { data: perfil } = await admin
     .from('perfis')
-    .select('id, nome, email, papel, ativo')
+    .select('id, nome, email, papel, ativo, atestado')
     .eq('id', quem.user.id)
     .maybeSingle()
-  if (!perfil?.ativo || !PAPEIS.includes(perfil.papel))
+  if (!perfil?.ativo || perfil.atestado || !PAPEIS.includes(perfil.papel))
     return resposta(403, { erro: 'Sem permissão para enviar documentação.' })
 
   let pedido: Pedido

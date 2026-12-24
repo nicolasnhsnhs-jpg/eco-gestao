@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { HardHat, KeyRound, Link2, Mail, Pencil, Repeat, UserPlus } from 'lucide-react'
+import { HardHat, KeyRound, Link2, Mail, Pencil, Repeat, Stethoscope, UserPlus } from 'lucide-react'
 import { useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { z } from 'zod'
@@ -34,6 +34,7 @@ import {
   useAlterarAtendeWhatsapp,
   useAlterarAdmPrincipal,
   useAlterarPapel,
+  useAlternarAtestado,
   useAlternarAtivo,
   useClientesPorVendedor,
   useConvidarUsuario,
@@ -67,6 +68,7 @@ export function UsuariosPage() {
   const alterarAtende = useAlterarAtendeWhatsapp()
   const alterarAdmPrincipal = useAlterarAdmPrincipal()
   const alternarAtivo = useAlternarAtivo()
+  const alternarAtestado = useAlternarAtestado()
   const definirSenha = useDefinirSenha()
   const alterarEmail = useAlterarEmail()
   const reenviarAcesso = useReenviarAcesso()
@@ -156,6 +158,7 @@ export function UsuariosPage() {
                     </BotaoIcone>
                     {souEu && <Etiqueta cor="verde">Você</Etiqueta>}
                     {!u.ativo && <Etiqueta cor="perigo">Desativado</Etiqueta>}
+                    {u.ativo && u.atestado && <Etiqueta cor="alerta">De atestado</Etiqueta>}
                   </p>
                   <p className="flex min-w-0 items-center gap-1 text-sm text-texto-suave">
                     <span className="truncate">
@@ -368,6 +371,32 @@ export function UsuariosPage() {
                   {clientes > 0 && (
                     <Button variante="secundario" onClick={() => setTransferindoDe(u)}>
                       <Repeat className="size-4" aria-hidden /> Transferir carteira
+                    </Button>
+                  )}
+
+                  {!souEu && u.ativo && (
+                    <Button
+                      variante="secundario"
+                      disabled={alternarAtestado.isPending}
+                      onClick={() => {
+                        const aviso = u.atestado
+                          ? `Tirar ${u.nome} do atestado? O acesso ao sistema volta como antes.`
+                          : `Colocar ${u.nome} de atestado?\n\nAo entrar no sistema, a pessoa vai ver só o aviso "Você está de atestado" e não vai acessar nada até você tirar aqui.`
+                        if (!window.confirm(aviso)) return
+                        void executar(
+                          () =>
+                            alternarAtestado.mutateAsync({
+                              usuarioId: u.id,
+                              atestado: !u.atestado,
+                            }),
+                          u.atestado
+                            ? `${u.nome} saiu do atestado.`
+                            : `${u.nome} está de atestado: só vê o aviso até você tirar.`,
+                        )
+                      }}
+                    >
+                      <Stethoscope className="size-4" aria-hidden />
+                      {u.atestado ? 'Tirar do atestado' : 'Atestado'}
                     </Button>
                   )}
 

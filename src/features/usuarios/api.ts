@@ -293,6 +293,18 @@ export function useAlterarAdmPrincipal() {
   })
 }
 
+/** De atestado: a pessoa entra, mas só vê o aviso até o administrador tirar. */
+export function useAlternarAtestado() {
+  const atualizar = useAtualizarListas()
+  return useMutation({
+    mutationFn: async ({ usuarioId, atestado }: { usuarioId: string; atestado: boolean }) => {
+      const { error } = await supabase.from('perfis').update({ atestado }).eq('id', usuarioId)
+      if (error) throw error
+    },
+    onSuccess: atualizar,
+  })
+}
+
 export function useTransferirCarteira() {
   const atualizar = useAtualizarListas()
   return useMutation({

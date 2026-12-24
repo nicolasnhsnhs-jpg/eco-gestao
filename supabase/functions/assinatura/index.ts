@@ -74,11 +74,11 @@ Deno.serve(async (req) => {
       return resposta(401, { erro: 'Sessão expirada. Faça login novamente.' })
     const { data: perfil } = await admin
       .from('perfis')
-      .select('papel, ativo')
+      .select('papel, ativo, atestado')
       .eq('id', quem.user.id)
       .single()
     const papeis = new Set([...PAPEIS_CERTIFICADO, ...PAPEIS_RECIBO])
-    if (!perfil?.ativo || !papeis.has(perfil.papel)) {
+    if (!perfil?.ativo || perfil.atestado || !papeis.has(perfil.papel)) {
       return resposta(403, { erro: 'Seu perfil não pode usar a assinatura digital.' })
     }
 

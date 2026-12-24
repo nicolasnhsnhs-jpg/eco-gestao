@@ -70,6 +70,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (error) throw error
       return data
     },
+    // Atestado ou desativação feitos com o sistema aberto chegam em poucos minutos.
+    refetchInterval: 3 * 60_000,
   })
 
   const sair = useCallback(async () => {
