@@ -47,9 +47,14 @@ for (const [i, item] of carga.entries()) {
     : basename(item.arquivo.replaceAll('\\', '/'))
   const tipo = MIME[ppt ? '.pdf' : ext] ?? 'application/octet-stream'
   const [ano, mes] = item.data
-  const referencia = ano >= 2000 && ano <= 2027 ? `${ano}-${String(mes || 1).padStart(2, '0')}-01` : null
+  const referencia =
+    ano >= 2000 && ano <= 2027 ? `${ano}-${String(mes || 1).padStart(2, '0')}-01` : null
 
-  let ja = db.from('layouts').select('id').eq('cliente_id', item.cliente_id).eq('nome_original', nome)
+  let ja = db
+    .from('layouts')
+    .select('id')
+    .eq('cliente_id', item.cliente_id)
+    .eq('nome_original', nome)
   ja = item.endereco_id ? ja.eq('endereco_id', item.endereco_id) : ja.is('endereco_id', null)
   const { data: existentes, error: e1 } = await ja
   if (e1) throw e1
@@ -62,7 +67,9 @@ for (const [i, item] of carga.entries()) {
     continue
   }
   const corpo = readFileSync(origem)
-  const seguro = semAcento(nome).replace(/[^A-Za-z0-9.]+/g, '-').slice(-90)
+  const seguro = semAcento(nome)
+    .replace(/[^A-Za-z0-9.]+/g, '-')
+    .slice(-90)
   const caminho = `${item.cliente_id}/${crypto.randomUUID()}-${seguro}`
   const envio = await db.storage.from('layouts').upload(caminho, corpo, { contentType: tipo })
   if (envio.error) throw new Error(`${item.arquivo}: ${envio.error.message}`)

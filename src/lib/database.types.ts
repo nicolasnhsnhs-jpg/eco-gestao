@@ -5306,18 +5306,18 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "notas_fiscais_os_nota_id_fkey"
-            columns: ["nota_id"]
+            foreignKeyName: 'notas_fiscais_os_nota_id_fkey'
+            columns: ['nota_id']
             isOneToOne: false
-            referencedRelation: "notas_fiscais"
-            referencedColumns: ["id"]
+            referencedRelation: 'notas_fiscais'
+            referencedColumns: ['id']
           },
           {
-            foreignKeyName: "notas_fiscais_os_os_id_fkey"
-            columns: ["os_id"]
+            foreignKeyName: 'notas_fiscais_os_os_id_fkey'
+            columns: ['os_id']
             isOneToOne: false
-            referencedRelation: "ordens_servico"
-            referencedColumns: ["id"]
+            referencedRelation: 'ordens_servico'
+            referencedColumns: ['id']
           },
         ]
       }

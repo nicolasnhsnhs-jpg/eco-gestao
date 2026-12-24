@@ -2,3 +2,6 @@ dist
 node_modules
 package-lock.json
 PLANO.md
+
+# Modelos prontos do reconhecimento de rosto (arquivos de terceiros)
+public/modelos-rosto

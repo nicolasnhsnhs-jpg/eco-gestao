@@ -140,8 +140,10 @@ describe('responsavelDoModelo', () => {
       responsavelDoModelo('geral', { nome: 'Qualquer', formulario_os: 'ar_condicionado' }).registro,
     ).toBe('AFT - CRQ 265107')
     expect(
-      responsavelDoModelo('geral', { nome: 'Higienização de Ar-Condicionado', formulario_os: 'generico' })
-        .registro,
+      responsavelDoModelo('geral', {
+        nome: 'Higienização de Ar-Condicionado',
+        formulario_os: 'generico',
+      }).registro,
     ).toBe('AFT - CRQ 265107')
     expect(
       responsavelDoModelo('geral', { nome: 'Limpeza de placas solares', formulario_os: 'generico' })

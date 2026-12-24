@@ -125,7 +125,10 @@ function VerLayout({ layout, podeApagar }: { layout: Layout; podeApagar: boolean
         <p className="text-sm font-semibold">
           {layout.nome_original}
           {layout.referencia && (
-            <span className="font-normal text-texto-suave"> · {formatarMes(layout.referencia)}</span>
+            <span className="font-normal text-texto-suave">
+              {' '}
+              · {formatarMes(layout.referencia)}
+            </span>
           )}
         </p>
         <div className="flex gap-2">

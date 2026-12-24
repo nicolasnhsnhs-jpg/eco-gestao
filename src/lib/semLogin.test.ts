@@ -6,7 +6,9 @@ import { ehSemLogin } from './semLogin'
 
 describe('ehSemLogin', () => {
   it('consulta que chegou ao banco sem o login', () => {
-    expect(ehSemLogin({ code: '42501', message: 'permission denied for table servicos' })).toBe(true)
+    expect(ehSemLogin({ code: '42501', message: 'permission denied for table servicos' })).toBe(
+      true,
+    )
   })
 
   it('bloqueio da RLS não é falta de login', () => {
