@@ -7,7 +7,13 @@ import { UNIDADE } from '@/lib/unidade'
 
 import { carregar, cartao, COR, rotulo, texto, type Fontes } from './aprPdf'
 import type { Comunicacao } from './comunicacaoApi'
-import { itensDaSecao, lerConteudo, preencher } from './comunicacaoModelos'
+import {
+  datasDaComunicacao,
+  itensDaSecao,
+  lerConteudo,
+  linhasDeDatas,
+  preencher,
+} from './comunicacaoModelos'
 
 /*
  * PDF da comunicação de serviço, no navegador, no visual do certificado e da APR,
@@ -32,7 +38,8 @@ const LH = 12.8
 
 export async function gerarPdfComunicacao(c: Comunicacao): Promise<Blob> {
   const conteudo = lerConteudo(c.conteudo)
-  const dados = { cliente: c.cliente_nome, data: c.data }
+  const datas = datasDaComunicacao(c.data, conteudo)
+  const dados = { cliente: c.cliente_nome, datas: datas.map((d) => d.data) }
   const p_ = (t: string) => preencher(t, dados)
 
   const pdf = await PDFDocument.create()
@@ -118,9 +125,9 @@ export async function gerarPdfComunicacao(c: Comunicacao): Promise<Blob> {
     height: alturaLogo,
   })
   texto(p, 'COMUNICAÇÃO DE SERVIÇO', A4.largura - M, y - 14, 7, f.negrito, COR.suave, 'direita', 1)
-  texto(p, formatarData(c.data), A4.largura - M, y - 31, 14, f.extra, COR.noite, 'direita')
-  if (conteudo.horario)
-    texto(p, conteudo.horario, A4.largura - M, y - 44, 9, f.medio, COR.suave, 'direita')
+  texto(p, formatarData(datas[0].data), A4.largura - M, y - 31, 14, f.extra, COR.noite, 'direita')
+  const abaixoDaData = datas.length > 1 ? maisDatas(datas.length) : conteudo.horario
+  if (abaixoDaData) texto(p, abaixoDaData, A4.largura - M, y - 44, 9, f.medio, COR.suave, 'direita')
   y -= alturaLogo + 14
 
   // ---- Faixa verde: título e subtítulo ----
@@ -141,16 +148,15 @@ export async function gerarPdfComunicacao(c: Comunicacao): Promise<Blob> {
   y -= alturaFaixa + 12
 
   // ---- Dados: cliente, data, local, contato ----
-  const dataTexto = [formatarData(c.data), conteudo.horario].filter(Boolean).join(' ')
   const linhasDados: [string, string][] = [
     ['Cliente', c.cliente_nome],
-    ['Data', dataTexto],
+    [datas.length > 1 ? 'Datas' : 'Data', linhasDeDatas(datas).join('\n')],
     ...(conteudo.local ? ([['Local', conteudo.local]] as [string, string][]) : []),
     ...(conteudo.contato ? ([['Contato', conteudo.contato]] as [string, string][]) : []),
   ]
   const medidos = linhasDados.map(([r, v]) => ({
     r,
-    ls: quebrarLinhas(v, f.medio, T, LARGURA - 110),
+    ls: v.split('\n').flatMap((l) => quebrarLinhas(l, f.medio, T, LARGURA - 110)),
   }))
   const alturaDados = medidos.reduce((s, d) => s + d.ls.length * LH + 4, 0) + 20
   cartao(p, M, y - alturaDados, LARGURA, alturaDados, 10, { cor: COR.fundoSuave, borda: COR.borda })
@@ -315,9 +321,13 @@ export async function gerarPdfComunicacao(c: Comunicacao): Promise<Blob> {
   return new Blob([bytes as BlobPart], { type: 'application/pdf' })
 }
 
-/** Nome do arquivo: "Comunicação - Cliente - 06-08-2026.pdf". */
-export function nomeArquivoComunicacao(c: Pick<Comunicacao, 'cliente_nome' | 'data'>) {
-  return `Comunicação - ${c.cliente_nome} - ${formatarData(c.data).replace(/\//g, '-')}`
+const maisDatas = (total: number) => (total === 2 ? 'e mais 1 data' : `e mais ${total - 1} datas`)
+
+/** Nome do arquivo: "Comunicação - Cliente - 06-08-2026.pdf" (com várias, "… e mais 2 datas"). */
+export function nomeArquivoComunicacao(c: Pick<Comunicacao, 'cliente_nome' | 'data' | 'conteudo'>) {
+  const datas = datasDaComunicacao(c.data, lerConteudo(c.conteudo))
+  const mais = datas.length > 1 ? ` ${maisDatas(datas.length)}` : ''
+  return `Comunicação - ${c.cliente_nome} - ${formatarData(datas[0].data).replace(/\//g, '-')}${mais}`
     .replace(/[\\/:*?"<>|]+/g, '-')
     .slice(0, 120)
 }

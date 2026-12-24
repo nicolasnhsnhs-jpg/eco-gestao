@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/Button'
 import { Campo, Input, Select, Textarea } from '@/components/ui/Campo'
 import { Card } from '@/components/ui/Card'
 import { Carregando } from '@/components/ui/Carregando'
-import { formatarData, hojeISO } from '@/lib/datas'
+import { hojeISO } from '@/lib/datas'
 import { mensagemDeErro } from '@/lib/erros'
 import { cn } from '@/lib/utils'
 
@@ -27,12 +27,15 @@ import {
 } from './comunicacaoApi'
 import {
   conteudoDoModelo,
+  datasDaComunicacao,
   lerConteudo,
   limparConteudo,
+  linhasDeDatas,
   MODELOS_COMUNICACAO,
   modeloComunicacao,
   NOMES_ESTILO,
   type ConteudoComunicacao,
+  type DataComunicacao,
   type EstiloSecao,
   type SecaoComunicacao,
 } from './comunicacaoModelos'
@@ -116,6 +119,7 @@ export function ComunicacoesPage() {
       <ul className="flex flex-col gap-2">
         {filtradas.map((c) => {
           const conteudo = lerConteudo(c.conteudo)
+          const datas = linhasDeDatas(datasDaComunicacao(c.data, conteudo)).join(' · ')
           return (
             <li
               key={c.id}
@@ -127,8 +131,7 @@ export function ComunicacoesPage() {
                   {conteudo.local && ` · ${conteudo.local}`}
                 </p>
                 <p className="text-sm text-texto-suave">
-                  {conteudo.subtitulo || c.titulo} · {formatarData(c.data)}
-                  {conteudo.horario && ` ${conteudo.horario}`} · {modeloComunicacao(c.modelo).nome}
+                  {conteudo.subtitulo || c.titulo} · {datas} · {modeloComunicacao(c.modelo).nome}
                 </p>
               </Link>
               <div className="flex items-center gap-2">
@@ -151,11 +154,7 @@ export function ComunicacoesPage() {
                   aria-label="Apagar"
                   disabled={apagar.isPending}
                   onClick={() => {
-                    if (
-                      window.confirm(
-                        `Apagar a comunicação de ${c.cliente_nome} (${formatarData(c.data)})?`,
-                      )
-                    )
+                    if (window.confirm(`Apagar a comunicação de ${c.cliente_nome} (${datas})?`))
                       apagar.mutate(c.id)
                   }}
                 >
@@ -236,6 +235,7 @@ function Formulario({ comunicacao }: { comunicacao: Comunicacao | null }) {
     // O que é do serviço marcado (local, contato, técnicos, veículo) continua.
     setC((x) => ({
       ...base,
+      outrasDatas: x.outrasDatas,
       local: x.local || base.local,
       contato: x.contato,
       tecnicos: x.tecnicos,
@@ -256,6 +256,9 @@ function Formulario({ comunicacao }: { comunicacao: Comunicacao | null }) {
     const base = dadosCliente.data?.nome_fantasia || dadosCliente.data?.nome || cliente?.nome || ''
     setClienteNome(e?.apelido ? `${base} - ${e.apelido}` : base)
   }
+
+  const mudarOutraData = (i: number, patch: Partial<DataComunicacao>) =>
+    mudar({ outrasDatas: c.outrasDatas.map((d, j) => (j === i ? { ...d, ...patch } : d)) })
 
   function mudarTecnico(i: number, patch: Partial<ConteudoComunicacao['tecnicos'][number]>) {
     mudar({
@@ -349,7 +352,7 @@ function Formulario({ comunicacao }: { comunicacao: Comunicacao | null }) {
       >
         <PageHeader
           titulo={comunicacao ? 'Editar comunicação' : 'Nova comunicação de serviço'}
-          descricao="O modelo já traz os textos; ajuste o que precisar. Nos textos, {cliente} vira o nome do cliente e {data} a data por extenso."
+          descricao="O modelo já traz os textos; ajuste o que precisar. Nos textos, {cliente} vira o nome do cliente e {data} a data por extenso (com mais de uma, todas elas)."
         />
 
         <Card className="flex flex-col gap-4">
@@ -440,6 +443,40 @@ function Formulario({ comunicacao }: { comunicacao: Comunicacao | null }) {
                 onChange={(e) => mudar({ local: e.target.value })}
               />
             </Campo>
+          </div>
+          <div className="flex flex-col gap-2">
+            {c.outrasDatas.map((d, i) => (
+              <div key={i} className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
+                <Input
+                  aria-label={`Data ${i + 2}`}
+                  type="date"
+                  value={d.data}
+                  onChange={(e) => mudarOutraData(i, { data: e.target.value })}
+                />
+                <Input
+                  aria-label={`Horário da data ${i + 2}`}
+                  placeholder={
+                    c.horario ? `Horário (em branco: ${c.horario})` : 'Horário (opcional)'
+                  }
+                  value={d.horario}
+                  onChange={(e) => mudarOutraData(i, { horario: e.target.value })}
+                />
+                <Button
+                  variante="fantasma"
+                  aria-label={`Tirar a data ${i + 2}`}
+                  onClick={() => mudar({ outrasDatas: c.outrasDatas.filter((_, j) => j !== i) })}
+                >
+                  <Trash2 className="size-5" aria-hidden />
+                </Button>
+              </div>
+            ))}
+            <Button
+              variante="secundario"
+              className="self-start"
+              onClick={() => mudar({ outrasDatas: [...c.outrasDatas, { data: '', horario: '' }] })}
+            >
+              <Plus className="size-5" aria-hidden /> Adicionar outra data
+            </Button>
           </div>
           <Campo
             rotulo="Contato no cliente"

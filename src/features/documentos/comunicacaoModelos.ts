@@ -1,4 +1,5 @@
 import type { Json } from '@/lib/database.types'
+import { formatarData } from '@/lib/datas'
 import { UNIDADE } from '@/lib/unidade'
 
 /*
@@ -8,7 +9,8 @@ import { UNIDADE } from '@/lib/unidade'
  * formulário: tudo continua editável.
  *
  * Nos textos, {cliente} vira o nome do cliente e {data} a data por extenso
- * ("06 de agosto de 2026 (quinta-feira)"), na hora de gerar o PDF.
+ * ("06 de agosto de 2026 (quinta-feira)"), na hora de gerar o PDF. Com mais de uma
+ * data no mesmo comunicado, "no dia {data}" vira "nos dias …, … e …".
  */
 
 /** Como a seção aparece no PDF. */
@@ -22,6 +24,8 @@ export const NOMES_ESTILO: Record<EstiloSecao, string> = {
 }
 
 export type SecaoComunicacao = { titulo: string; texto: string; estilo: EstiloSecao }
+/** Uma data do serviço com o horário dela. */
+export type DataComunicacao = { data: string; horario: string }
 export type TecnicoComunicacao = { nome: string; rg: string; cpf: string }
 
 export type ConteudoComunicacao = {
@@ -29,6 +33,8 @@ export type ConteudoComunicacao = {
   subtitulo: string
   /** "às 21h", "a partir das 6h". */
   horario: string
+  /** Outras datas no mesmo comunicado; horário em branco = o mesmo da primeira data. */
+  outrasDatas: DataComunicacao[]
   local: string
   /** Pessoa de contato no cliente ("Sr. Paulo (51) 98593-1175"). */
   contato: string
@@ -46,7 +52,10 @@ export type ConteudoComunicacao = {
 export type ModeloComunicacao = {
   nome: string
   titulo: string
-  conteudo: Omit<ConteudoComunicacao, 'contatos' | 'tecnicos' | 'veiculo' | 'local' | 'contato'> &
+  conteudo: Omit<
+    ConteudoComunicacao,
+    'contatos' | 'tecnicos' | 'veiculo' | 'local' | 'contato' | 'outrasDatas'
+  > &
     Partial<Pick<ConteudoComunicacao, 'local'>>
   /** O modelo pede técnicos autorizados (com RG e CPF) e o veículo. */
   pedeTecnicos?: boolean
@@ -295,6 +304,7 @@ export const modeloComunicacao = (chave: string): ModeloComunicacao =>
 export function conteudoDoModelo(chave: string): ConteudoComunicacao {
   const m = modeloComunicacao(chave)
   return {
+    outrasDatas: [],
     local: '',
     contato: '',
     tecnicos: [],
@@ -318,6 +328,9 @@ export function lerConteudo(valor: Json | null | undefined): ConteudoComunicacao
   return {
     subtitulo: texto(o.subtitulo),
     horario: texto(o.horario),
+    outrasDatas: lista(o.outrasDatas)
+      .map((d) => ({ data: texto(d?.data), horario: texto(d?.horario) }))
+      .filter((d) => d.data),
     local: texto(o.local),
     contato: texto(o.contato),
     abertura: texto(o.abertura),
@@ -343,6 +356,9 @@ export function limparConteudo(c: ConteudoComunicacao): ConteudoComunicacao {
   return {
     subtitulo: t(c.subtitulo),
     horario: t(c.horario),
+    outrasDatas: c.outrasDatas
+      .map((d) => ({ data: d.data, horario: t(d.horario) }))
+      .filter((d) => d.data),
     local: t(c.local),
     contato: t(c.contato),
     abertura: t(c.abertura),
@@ -390,11 +406,59 @@ export function dataPorExtenso(iso: string): string {
   return `${String(d).padStart(2, '0')} de ${MESES[m - 1]} de ${a} (${semana})`
 }
 
-/** Troca {cliente} e {data} pelo nome do cliente e a data por extenso. */
-export function preencher(texto: string, dados: { cliente: string; data: string }): string {
-  return texto
-    .replace(/\{cliente\}/gi, dados.cliente)
-    .replace(/\{data\}/gi, dataPorExtenso(dados.data))
+/** Todas as datas do comunicado, em ordem e sem repetir, cada uma com o seu horário. */
+export function datasDaComunicacao(
+  data: string,
+  c: Pick<ConteudoComunicacao, 'horario' | 'outrasDatas'>,
+): DataComunicacao[] {
+  const todas = [
+    { data, horario: c.horario },
+    ...c.outrasDatas
+      .filter((d) => d.data)
+      .map((d) => ({ data: d.data, horario: d.horario || c.horario })),
+  ]
+  return todas
+    .filter((d, i) => todas.findIndex((x) => x.data === d.data && x.horario === d.horario) === i)
+    .sort((a, b) => a.data.localeCompare(b.data))
+}
+
+/** ["a", "b", "c"] → "a, b e c" */
+const juntarComE = (itens: string[]) =>
+  itens.length < 2 ? (itens[0] ?? '') : `${itens.slice(0, -1).join(', ')} e ${itens.at(-1)}`
+
+/**
+ * Datas e horários para mostrar: uma linha só quando o horário é o mesmo
+ * ("05/01/2027, 12/01/2027 e 19/01/2027 às 8h"); senão, uma linha por data.
+ */
+export function linhasDeDatas(datas: readonly DataComunicacao[]): string[] {
+  const linha = (dias: string, horario: string) => [dias, horario].filter(Boolean).join(' ')
+  if (datas.every((d) => d.horario === datas[0].horario))
+    return datas.length
+      ? [linha(juntarComE(datas.map((d) => formatarData(d.data))), datas[0].horario)]
+      : []
+  return datas.map((d) => linha(formatarData(d.data), d.horario))
+}
+
+/**
+ * Troca {cliente} e {data} pelo nome do cliente e a data por extenso. Com várias datas,
+ * "no dia {data}" passa para o plural.
+ */
+export function preencher(
+  texto: string,
+  dados: { cliente: string; datas: readonly string[] },
+): string {
+  const dias = [...new Set(dados.datas)]
+  const porExtenso = juntarComE(dias.map(dataPorExtenso))
+  const plural =
+    dias.length > 1
+      ? texto.replace(
+          /(?<!\p{L})(?:(n|d|a)?(o) )?(dia) (?=\{data\})/giu,
+          (_, prep = '', o = '', dia) => `${o ? `${prep}${o}s ` : ''}${dia}s `,
+        )
+      : texto
+  return plural
+    .replace(/\{cliente\}/gi, () => dados.cliente)
+    .replace(/\{data\}/gi, () => porExtenso)
 }
 
 /** Itens de uma seção em lista: uma linha = um item (sem o marcador que vier colado). */
