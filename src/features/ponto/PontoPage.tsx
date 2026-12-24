@@ -874,6 +874,7 @@ function ModoAparelho({ desativado }: { desativado: boolean }) {
           {bater.isPending ? 'Registrando…' : 'Bater ponto'}
         </Button>
       )}
+      {!desativado && <RelogioAoVivo />}
       {erro && <Aviso tipo="erro">{erro}</Aviso>}
 
       {/* Discreto, no canto: cadastrar o rosto de quem ainda não tem (sem senha). */}
@@ -947,6 +948,50 @@ function ModoAparelho({ desativado }: { desativado: boolean }) {
           ))}
         </div>
       </Modal>
+    </div>
+  )
+}
+
+const HORA_BRASILIA = new Intl.DateTimeFormat('pt-BR', {
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  timeZone: 'America/Sao_Paulo',
+})
+const DATA_BRASILIA = new Intl.DateTimeFormat('pt-BR', {
+  weekday: 'long',
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  timeZone: 'America/Sao_Paulo',
+})
+
+/** Celular fixo: hora, minuto e segundo ao vivo embaixo do botão (horário de Brasília). */
+function RelogioAoVivo() {
+  const [agora, setAgora] = useState(() => new Date())
+  useEffect(() => {
+    // Acerta no começo de cada segundo, para não pular nem repetir número.
+    let t: ReturnType<typeof setTimeout>
+    const proximo = () => {
+      t = setTimeout(
+        () => {
+          setAgora(new Date())
+          proximo()
+        },
+        1000 - (Date.now() % 1000),
+      )
+    }
+    proximo()
+    return () => clearTimeout(t)
+  }, [])
+  return (
+    <div className="text-center" aria-live="off">
+      <p className="text-5xl font-bold text-verde-escuro tabular-nums">
+        {HORA_BRASILIA.format(agora)}
+      </p>
+      <p className="text-sm text-texto-suave first-letter:uppercase">
+        {DATA_BRASILIA.format(agora)}
+      </p>
     </div>
   )
 }
