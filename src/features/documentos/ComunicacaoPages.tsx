@@ -39,6 +39,7 @@ import {
   type EstiloSecao,
   type SecaoComunicacao,
 } from './comunicacaoModelos'
+import { EnviarComunicacao } from './EnviarComunicacao'
 import { camposNovos } from './previa'
 
 function useBaixarPdf() {
@@ -86,7 +87,7 @@ export function ComunicacoesPage() {
     <>
       <PageHeader
         titulo="Comunicação de serviço"
-        descricao="O aviso que vai ao cliente antes do serviço: data, horário, técnicos autorizados, como preparar o local e os cuidados depois. Emita, baixe o PDF e envie ao cliente."
+        descricao="O aviso que vai ao cliente antes do serviço: data, horário, técnicos autorizados, como preparar o local e os cuidados depois. Emita e envie ao cliente por WhatsApp ou e-mail (ou baixe o PDF)."
         acoes={
           <Link to="/documentos/comunicacoes/nova">
             <Button>
@@ -134,7 +135,8 @@ export function ComunicacoesPage() {
                   {conteudo.subtitulo || c.titulo} · {datas} · {modeloComunicacao(c.modelo).nome}
                 </p>
               </Link>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <EnviarComunicacao obter={async () => c} />
                 <Button
                   variante="secundario"
                   onClick={() => void pdf.baixar(c)}
@@ -187,7 +189,10 @@ const MODELO_INICIAL = 'desinsetizacao_comercio'
 
 function Formulario({ comunicacao }: { comunicacao: Comunicacao | null }) {
   const navigate = useNavigate()
-  const salvar = useSalvarComunicacao(comunicacao?.id ?? null)
+  // Um comunicado novo gravado pelos botões de envio continua na tela: os próximos
+  // "Salvar" alteram este mesmo, em vez de criar outro.
+  const [idGravado, setIdGravado] = useState<string | null>(comunicacao?.id ?? null)
+  const salvar = useSalvarComunicacao(idGravado)
   const pdf = useBaixarPdf()
   const tecnicosConhecidos = useTecnicosConhecidos()
   const veiculos = useVeiculosComunicacao()
@@ -286,35 +291,46 @@ function Formulario({ comunicacao }: { comunicacao: Comunicacao | null }) {
     if (conhecido && conhecido.nome !== t.nome.trim()) mudarTecnico(i, { nome: conhecido.nome })
   }
 
-  async function enviar(baixar: boolean) {
+  /**
+   * Grava a comunicação e devolve como ficou (para o PDF e o envio); null quando falta
+   * algo no formulário (o erro aparece embaixo).
+   */
+  async function gravar(): Promise<Comunicacao | null> {
     setErro(null)
-    if (!cliente) return setErro('Escolha o cliente.')
-    if (!clienteNome.trim()) return setErro('Escreva o nome do cliente que sai na comunicação.')
-    if (titulo.trim().length < 3) return setErro('Escreva o título.')
-    if (!data) return setErro('Escolha a data.')
+    if (!cliente) return (setErro('Escolha o cliente.'), null)
+    if (!clienteNome.trim())
+      return (setErro('Escreva o nome do cliente que sai na comunicação.'), null)
+    if (titulo.trim().length < 3) return (setErro('Escreva o título.'), null)
+    if (!data) return (setErro('Escolha a data.'), null)
     const conteudo = limparConteudo(c)
+    const id = await salvar.mutateAsync({
+      modelo,
+      titulo,
+      clienteId: cliente.id,
+      enderecoId: enderecoId || null,
+      clienteNome,
+      data,
+      conteudo,
+    })
+    setIdGravado(id)
+    return {
+      ...(comunicacao ?? ({} as Comunicacao)),
+      id,
+      modelo,
+      titulo: titulo.trim(),
+      cliente_id: cliente.id,
+      endereco_id: enderecoId || null,
+      cliente_nome: clienteNome.trim(),
+      data,
+      conteudo,
+    } as Comunicacao
+  }
+
+  async function enviar(baixar: boolean) {
     try {
-      const id = await salvar.mutateAsync({
-        modelo,
-        titulo,
-        clienteId: cliente.id,
-        enderecoId: enderecoId || null,
-        clienteNome,
-        data,
-        conteudo,
-      })
-      if (baixar)
-        await pdf.baixar({
-          ...(comunicacao ?? ({} as Comunicacao)),
-          id,
-          modelo,
-          titulo: titulo.trim(),
-          cliente_id: cliente.id,
-          endereco_id: enderecoId || null,
-          cliente_nome: clienteNome.trim(),
-          data,
-          conteudo,
-        } as Comunicacao)
+      const gravada = await gravar()
+      if (!gravada) return
+      if (baixar) await pdf.baixar(gravada)
       navigate('/documentos/comunicacoes')
     } catch (e) {
       setErro(mensagemDeErro(e))
@@ -699,6 +715,7 @@ function Formulario({ comunicacao }: { comunicacao: Comunicacao | null }) {
         </Card>
 
         {(erro || pdf.erro) && <Aviso tipo="erro">{erro ?? pdf.erro}</Aviso>}
+        <EnviarComunicacao obter={gravar} desativado={salvando} />
         <div className="flex flex-wrap justify-end gap-2">
           <Button variante="fantasma" onClick={() => navigate('/documentos/comunicacoes')}>
             Voltar

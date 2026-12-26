@@ -24,6 +24,7 @@ export const NOME_TIPO_EMAIL: Record<string, string> = {
   os: 'Ordem de serviço',
   cronograma: 'Cronograma',
   documentacao: 'Documentação',
+  comunicacao: 'Comunicação de serviço',
 }
 
 /** Quantos e-mails a lista carrega de cada vez. */

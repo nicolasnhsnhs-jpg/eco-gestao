@@ -442,6 +442,9 @@ verify_jwt = false
 [functions.propostas]
 verify_jwt = false
 
+[functions.comunicacoes]
+verify_jwt = false
+
 [functions.cronograma]
 verify_jwt = false
 
