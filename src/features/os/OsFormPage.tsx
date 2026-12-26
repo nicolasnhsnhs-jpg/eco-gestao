@@ -32,6 +32,7 @@ import { CampoOcorrencias, type ItemOcorrencia } from './CampoOcorrencias'
 import { nomeVeiculo } from './nomeVeiculo'
 import { EscolherProposta, PainelProposta } from './PropostaParaOs'
 import { SeletorCategoria } from './SeletorCategoria'
+import { SeletorUnidades, temUnidadesDaVisita } from './UnidadesDaVisita'
 
 /**
  * Nova OS: escolhe cliente → unidade → serviço. Se já existe um modelo para esse
@@ -245,6 +246,7 @@ export function OsFormPage() {
                     tipoId={tipoId}
                     modelo={modelo.data}
                     pragas={tipos.data?.find((t) => t.id === tipoId)?.formulario_os === 'pragas'}
+                    formulario={tipos.data?.find((t) => t.id === tipoId)?.formulario_os ?? null}
                     propostaId={p?.id ?? null}
                     etapa={etapa ? { etapa: etapa.etapa, total: etapasP.length } : null}
                     sugestao={
@@ -276,6 +278,7 @@ function FormAgendamento({
   tipoId,
   modelo,
   pragas,
+  formulario,
   propostaId,
   etapa,
   sugestao,
@@ -287,6 +290,8 @@ function FormAgendamento({
   modelo: Tables<'os_modelos'> | null
   /** Controle de pragas: pode ser OS de implantação (o técnico cadastra os pontos). */
   pragas: boolean
+  /** Formulário do tipo de serviço (coifa, reservatório, bebedouro escolhem as unidades). */
+  formulario: string | null
   /** Proposta aberta ao lado: fica gravada na OS. */
   propostaId: string | null
   /** Serviço da proposta em várias etapas: a etapa desta OS. */
@@ -308,6 +313,7 @@ function FormAgendamento({
   const [ocorrencias, setOcorrencias] = useState<ItemOcorrencia[]>([])
   const [salvarComoPadrao, setSalvarComoPadrao] = useState(!modelo)
   const [implantacao, setImplantacao] = useState(false)
+  const [foraVisita, setForaVisita] = useState<string[]>([])
   const [erro, setErro] = useState<string | null>(null)
 
   async function enviar(e: React.FormEvent) {
@@ -338,6 +344,7 @@ function FormAgendamento({
         etapa,
         salvarComoPadrao,
         implantacao: pragas && implantacao,
+        foraVisita: modelo && temUnidadesDaVisita(formulario) ? foraVisita : [],
       })
       navigate(`/os/${id}`)
     } catch (err) {
@@ -400,6 +407,15 @@ function FormAgendamento({
               </span>
             </span>
           </label>
+        )}
+
+        {modelo && formulario && temUnidadesDaVisita(formulario) && (
+          <SeletorUnidades
+            modeloId={modelo.id}
+            formulario={formulario}
+            fora={foraVisita}
+            aoMudar={setForaVisita}
+          />
         )}
 
         <div className="grid grid-cols-2 gap-3">

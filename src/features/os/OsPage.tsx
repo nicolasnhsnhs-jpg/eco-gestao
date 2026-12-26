@@ -52,6 +52,7 @@ import { EscopoArCondicionado } from './EscopoArCondicionado'
 import { EscopoBebedouro } from './EscopoBebedouro'
 import { EscopoCoifa } from './EscopoCoifa'
 import { EscopoPragas } from './EscopoPragas'
+import { temUnidadesDaVisita, UnidadesDaVisitaOs } from './UnidadesDaVisita'
 import type { AlvoEscopo } from './pragasApi'
 
 const hora = (valor: string | null) =>
@@ -452,6 +453,14 @@ export function OsPage() {
         </Card>
       </div>
 
+      {escritorio &&
+        antesDeComecar &&
+        o.modelo_id &&
+        temUnidadesDaVisita(o.tipo?.formulario_os) && (
+          <div className="mt-4">
+            <UnidadesDaVisitaOs os={o} formulario={o.tipo!.formulario_os!} />
+          </div>
+        )}
       {escritorio && alvo && o.tipo?.formulario_os === 'pragas' && (
         <div className="mt-4">
           <EscopoPragas alvo={alvo} />

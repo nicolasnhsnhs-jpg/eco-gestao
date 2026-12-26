@@ -5450,6 +5450,7 @@ export type Database = {
           numero: string
           observacoes_adm: string | null
           ocorrencia: string | null
+          pontos_fora_visita: string[]
           proposta_id: string | null
           reaberta_em: string | null
           reaberta_por: string | null
@@ -5486,6 +5487,7 @@ export type Database = {
           numero: string
           observacoes_adm?: string | null
           ocorrencia?: string | null
+          pontos_fora_visita?: string[]
           proposta_id?: string | null
           reaberta_em?: string | null
           reaberta_por?: string | null
@@ -5521,6 +5523,7 @@ export type Database = {
           numero?: string
           observacoes_adm?: string | null
           ocorrencia?: string | null
+          pontos_fora_visita?: string[]
           proposta_id?: string | null
           reaberta_em?: string | null
           reaberta_por?: string | null
@@ -10014,6 +10017,10 @@ export type Database = {
           p_taxa_tipo?: string
           p_taxa_valor?: number
         }
+        Returns: undefined
+      }
+      escolher_unidades_visita: {
+        Args: { fora: string[]; os: string }
         Returns: undefined
       }
       estoque_ativo: { Args: Record<PropertyKey, never>; Returns: boolean }

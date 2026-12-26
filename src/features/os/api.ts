@@ -288,6 +288,8 @@ export type DadosAgendamento = {
   implantacao?: boolean
   /** Serviço da proposta feito em várias etapas: qual etapa esta OS é ("2 de 3"). */
   etapa?: { etapa: number; total: number } | null
+  /** Coifa/reservatório/bebedouro: unidades do local que NÃO serão limpas nesta visita. */
+  foraVisita?: string[]
 }
 
 /** Cria (ou atualiza) o modelo do cliente/unidade/tipo e gera a OS a partir dele. */
@@ -353,6 +355,10 @@ export function useAgendarOs() {
             ...(d.etapa ? { etapa: d.etapa.etapa, etapas_total: d.etapa.total } : {}),
           })
           .eq('id', osId)
+        if (r.error) throw r.error
+      }
+      if (d.foraVisita?.length) {
+        const r = await supabase.rpc('escolher_unidades_visita', { os: osId, fora: d.foraVisita })
         if (r.error) throw r.error
       }
       const novas = (d.ocorrencias ?? []).filter((o) => o.texto.trim())
