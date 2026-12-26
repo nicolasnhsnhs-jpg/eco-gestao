@@ -4,9 +4,13 @@ O plano gratuito do Supabase **não tem backup que possamos baixar**. Por isso o
 backup, pelo GitHub Actions:
 
 - **Banco de dados:** todo dia às 3h.
-- **Arquivos** (propostas, certificados, relatórios, fotos): todo domingo às 4h.
+- **Arquivos** (propostas, certificados, relatórios, fotos): todo dia às 4h, só o que é novo.
 
-Os dois são **criptografados** e guardados por 90 dias.
+Os dois vão para o Google Drive da conta do sistema, na pasta `BACKUP ECO GESTAO (nao mexer)`:
+
+- `<UNIDADE>/BANCO DE DADOS`: banco **criptografado**, guardado por 30 dias. Uma segunda cópia fica 5 dias
+  no GitHub (Artifacts), que grátis guarda só 0,5 GB.
+- `<UNIDADE>/<bucket>`: arquivos, sem criptografia. Nada é apagado de lá.
 
 O backup roda num **repositório privado separado**, porque este repositório é público. Mesmo
 criptografado, um backup com dados de clientes nunca deve ficar acessível a qualquer pessoa.
@@ -15,11 +19,12 @@ criptografado, um backup com dados de clientes nunca deve ficar acessível a qua
 
 1. **Crie um repositório privado** no GitHub: <https://github.com/new>, nome `eco-gestao-backup`,
    **Private**, marcando _Add a README file_.
-2. **Copie dois arquivos** para esse repositório (pelo site: _Add file → Create new file_, digite o
+2. **Copie três arquivos** para esse repositório (pelo site: _Add file → Create new file_, digite o
    caminho e cole o conteúdo):
    - [`docs/backup/backup-diario.yml`](backup/backup-diario.yml) → caminho
      `.github/workflows/backup-diario.yml`
-   - [`docs/backup/backup-arquivos.mjs`](backup/backup-arquivos.mjs) → caminho `backup-arquivos.mjs`
+   - [`docs/backup/backup-banco-drive.mjs`](backup/backup-banco-drive.mjs) → caminho `backup-banco-drive.mjs`
+   - [`docs/backup/backup-drive.mjs`](backup/backup-drive.mjs) → caminho `backup-drive.mjs`
 3. **Endereço de conexão do banco** (Supabase, projeto **prod**):
    - Clique em **Connect** (o ícone de tomada ao lado do nome do projeto) e use o endereço do
      **Shared pooler / Session pooler** (porta `5432`). O GitHub precisa desse tipo de conexão.
@@ -33,7 +38,8 @@ criptografado, um backup com dados de clientes nunca deve ficar acessível a qua
 4. **Chave secreta** (Supabase, projeto **prod** → Project Settings → API Keys → _Secret keys_ →
    crie uma chamada `backup`). Ela começa com `sb_secret_`.
 5. No repositório **privado**: **Settings → Secrets and variables → Actions → New repository secret**.
-   Crie quatro segredos:
+   Crie estes segredos (e mais o `GOOGLE_DRIVE_CONTA`, um JSON com `client_id`, `client_secret` e
+   `refresh_token` da conta do Drive):
 
    | Nome                  | Valor                                                                                                           |
    | --------------------- | --------------------------------------------------------------------------------------------------------------- |
@@ -43,7 +49,7 @@ criptografado, um backup com dados de clientes nunca deve ficar acessível a qua
    | `BACKUP_SENHA`        | uma senha longa, só para os backups. **Guarde no gerenciador de senhas**: sem ela não dá para abrir os backups. |
 
 6. **Actions → Backup → Run workflow** para testar. Em poucos minutos devem aparecer dois ✔ verdes
-   (`banco` e `arquivos`) e os arquivos `.gpg` em **Artifacts**.
+   (`banco` e `arquivos`) e os arquivos `.gpg` no Google Drive e em **Artifacts**.
 
 > Os segredos ficam guardados criptografados no GitHub e não aparecem nos registros da execução.
 > A chave secreta e a senha do banco **nunca** vão para o repositório público nem para o chat.
@@ -57,12 +63,12 @@ Veja [CONFIGURACAO-RS.md](CONFIGURACAO-RS.md), passo 7. Os arquivos saem com o n
 
 ## Rotina
 
-| Quando                 | O quê                                                                              |
-| ---------------------- | ---------------------------------------------------------------------------------- |
-| Todo dia (sozinho)     | Backup do banco, guardado por 90 dias                                              |
-| Todo domingo (sozinho) | Backup dos arquivos, guardado por 90 dias                                          |
-| Todo mês               | Baixe os backups mais recentes e guarde fora da nuvem (HD externo ou Google Drive) |
-| A cada 3 meses         | Teste de restauração no projeto **dev**                                            |
+| Quando             | O quê                                                              |
+| ------------------ | ------------------------------------------------------------------ |
+| Todo dia (sozinho) | Backup do banco: Drive 30 dias, GitHub 5 dias                      |
+| Todo dia (sozinho) | Backup dos arquivos novos no Drive                                 |
+| Todo mês           | Baixe os backups mais recentes e guarde fora da nuvem (HD externo) |
+| A cada 3 meses     | Teste de restauração no projeto **dev**                            |
 
 Se uma execução falhar, o GitHub manda um e-mail para você e aparece um ✗ vermelho em **Actions**.
 
@@ -73,7 +79,6 @@ Se uma execução falhar, o GitHub manda um e-mail para você e aparece um ✗ v
 gpg --output eco-gestao.dump --decrypt eco-gestao-sc-banco-AAAA-MM-DD.dump.gpg
 pg_restore --dbname "ENDEREÇO_DO_BANCO" --no-owner --clean --if-exists eco-gestao.dump
 
-# Arquivos: descriptografar e descompactar (a pasta "arquivos" tem a mesma estrutura do Storage)
-gpg --output arquivos.tar.gz --decrypt eco-gestao-sc-arquivos-AAAA-MM-DD.tar.gz.gpg
-tar -xzf arquivos.tar.gz
+# Arquivos: estão abertos no Drive. O caminho original no Storage fica na descrição de cada arquivo
+# (no nome, as barras viram "__").
 ```

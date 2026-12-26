@@ -1,17 +1,18 @@
-# Backup do Eco Gestão: banco de dados (todo dia) e arquivos do Storage (todo domingo),
+# Backup do Eco Gestão: banco de dados (todo dia, no Google Drive por 30 dias e aqui no GitHub por 5) e
+# arquivos do Storage (todo dia, só o que é novo, no Google Drive),
 # de cada unidade (SC e RS), cada uma com os seus segredos: os de SC sem sufixo e os do RS
 # terminados em _RS (ex.: SUPABASE_DB_URL_RS). A senha BACKUP_SENHA é a mesma.
 #
 # ATENÇÃO: este arquivo NÃO roda neste repositório (que é público).
 # Copie-o para um repositório PRIVADO separado, em .github/workflows/backup-diario.yml,
-# junto com o script backup-arquivos.mjs (na raiz). Veja docs/BACKUP.md.
+# junto com os scripts backup-banco-drive.mjs e backup-drive.mjs (na raiz). Veja docs/BACKUP.md.
 
 name: Backup
 
 on:
   schedule:
     - cron: '0 6 * * *' # banco: todo dia às 03:00 (Brasília)
-    - cron: '0 7 * * 0' # arquivos: todo domingo às 04:00 (Brasília)
+    - cron: '0 7 * * *' # arquivos no Drive: todo dia às 04:00 (Brasília)
   workflow_dispatch: # botão "Run workflow": faz os dois na hora
 
 permissions:
@@ -29,6 +30,11 @@ jobs:
           - { unidade: sc, sufixo: '' }
           - { unidade: rs, sufixo: '_RS' }
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
       - name: Instalar o cliente do PostgreSQL 17
         run: |
           sudo apt-get update -qq
@@ -41,10 +47,15 @@ jobs:
           SUPABASE_DB_URL: ${{ secrets[format('SUPABASE_DB_URL{0}', matrix.sufixo)] }}
         run: |
           arquivo="eco-gestao-${{ matrix.unidade }}-banco-$(date -u +%Y-%m-%d).dump"
-          /usr/lib/postgresql/17/bin/pg_dump "$SUPABASE_DB_URL" \
-            --format=custom --no-owner --no-privileges \
-            --schema=public --schema=auth --schema=privado \
-            --file="$arquivo"
+          # O Supabase às vezes demora a responder: tenta até 4 vezes.
+          for tentativa in 1 2 3 4; do
+            if /usr/lib/postgresql/17/bin/pg_dump "$SUPABASE_DB_URL" \
+              --format=custom --no-owner --no-privileges \
+              --schema=public --schema=auth --schema=privado \
+              --file="$arquivo"; then break; fi
+            if [ "$tentativa" = 4 ]; then exit 1; fi
+            sleep $((tentativa * 30))
+          done
           echo "ARQUIVO=$arquivo" >> "$GITHUB_ENV"
           ls -lh "$arquivo"
 
@@ -56,53 +67,65 @@ jobs:
             --passphrase "$BACKUP_SENHA" --output "$ARQUIVO.gpg" "$ARQUIVO"
           rm "$ARQUIVO"
 
-      - name: Guardar o backup (90 dias)
+      - name: Guardar no Google Drive (30 dias)
+        env:
+          GOOGLE_DRIVE_CONTA: ${{ secrets.GOOGLE_DRIVE_CONTA }}
+          UNIDADE: ${{ matrix.unidade == 'rs' && 'RS' || 'SC' }}
+          DIAS: '30'
+        run: ARQUIVO_GPG="$ARQUIVO.gpg" node backup-banco-drive.mjs
+
+      # Segunda cópia. O GitHub grátis guarda só 0,5 GB: se recusar por falta de espaço, o
+      # backup do Drive já está feito. Roda também quando o envio ao Drive falha.
+      - name: Segunda cópia no GitHub (5 dias)
+        if: ${{ !cancelled() && env.ARQUIVO != '' }}
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: ${{ env.ARQUIVO }}
           path: ${{ env.ARQUIVO }}.gpg
-          retention-days: 90
+          retention-days: 5
           if-no-files-found: error
+          overwrite: true
 
+  # Arquivos (fotos, PDFs, documentos, selfies do ponto) vão para o Google Drive da conta
+  # já usada pelo sistema, na pasta "BACKUP ECO GESTAO (nao mexer)". Só envia o que falta,
+  # então depois do primeiro envio leva poucos minutos. Antes ia para o GitHub uma vez por
+  # semana, baixando tudo: passou de 60 min e era cancelado desde 29/11/2026.
   arquivos:
-    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 7 * * 0'
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 7 * * *'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 100
     strategy:
       fail-fast: false # se uma unidade falhar, a outra continua
       matrix:
         include:
-          - { unidade: sc, sufixo: '' }
-          - { unidade: rs, sufixo: '_RS' }
+          - { unidade: SC, sufixo: '' }
+          - { unidade: RS, sufixo: '_RS' }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
 
-      - name: Baixar os arquivos do Storage
+      - name: Listar os arquivos do Storage
+        env:
+          SUPABASE_DB_URL: ${{ secrets[format('SUPABASE_DB_URL{0}', matrix.sufixo)] }}
+        run: |
+          # O Supabase às vezes demora a responder: tenta até 4 vezes.
+          for tentativa in 1 2 3 4; do
+            if psql "$SUPABASE_DB_URL" -At -F $'\t' -c \
+              "select bucket_id, name, coalesce(metadata->>'size', '0') from storage.objects order by created_at" \
+              > lista.tsv; then break; fi
+            if [ "$tentativa" = 4 ]; then exit 1; fi
+            sleep $((tentativa * 30))
+          done
+          wc -l lista.tsv
+
+      - name: Enviar o que falta para o Google Drive
         env:
           SUPABASE_URL: ${{ secrets[format('SUPABASE_URL{0}', matrix.sufixo)] }}
           SUPABASE_SECRET_KEY: ${{ secrets[format('SUPABASE_SECRET_KEY{0}', matrix.sufixo)] }}
-        run: node backup-arquivos.mjs
-
-      - name: Compactar e criptografar
-        env:
-          BACKUP_SENHA: ${{ secrets.BACKUP_SENHA }}
-        run: |
-          arquivo="eco-gestao-${{ matrix.unidade }}-arquivos-$(date -u +%Y-%m-%d).tar.gz"
-          mkdir -p arquivos
-          tar -czf "$arquivo" arquivos
-          gpg --batch --yes --symmetric --cipher-algo AES256 \
-            --passphrase "$BACKUP_SENHA" --output "$arquivo.gpg" "$arquivo"
-          rm "$arquivo"
-          echo "ARQUIVO=$arquivo" >> "$GITHUB_ENV"
-          ls -lh "$arquivo.gpg"
-
-      - name: Guardar o backup (90 dias)
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ env.ARQUIVO }}
-          path: ${{ env.ARQUIVO }}.gpg
-          retention-days: 90
-          if-no-files-found: error
+          GOOGLE_DRIVE_CONTA: ${{ secrets.GOOGLE_DRIVE_CONTA }}
+          UNIDADE: ${{ matrix.unidade }}
+          LISTA: lista.tsv
+        run: node backup-drive.mjs
