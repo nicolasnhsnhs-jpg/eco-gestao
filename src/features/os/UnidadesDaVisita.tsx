@@ -105,10 +105,12 @@ export function SeletorUnidades({
                 />
                 <span>
                   {nomeUnidade(p)}
-                  {data && (
-                    <span className="ml-2 text-sm text-texto-suave">
-                      (última limpeza {formatarData(data)})
-                    </span>
+                  {data ? (
+                    <> · última limpeza {formatarData(data)}</>
+                  ) : (
+                    limpezas.isSuccess && (
+                      <span className="text-texto-suave"> · última limpeza sem registro</span>
+                    )
                   )}
                 </span>
               </label>
