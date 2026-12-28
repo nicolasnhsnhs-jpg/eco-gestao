@@ -8,6 +8,7 @@ import { formatarData } from '@/lib/datas'
 import { mensagemDeErro } from '@/lib/erros'
 import { supabase } from '@/lib/supabase'
 
+import { litrosParaM3 } from './EscopoReservatorio'
 import { usePontosModelo, useUltimasLimpezasModelo, type PontoControle } from './pragasApi'
 import { etiqueta, TIPOS_BEBEDOURO } from './tipos/bebedouro'
 
@@ -28,10 +29,14 @@ const GRUPOS: Record<string, { tipo: string; titulo: string }[]> = {
 export const temUnidadesDaVisita = (formulario: string | null | undefined) =>
   !!formulario && formulario in GRUPOS
 
-const nomeUnidade = (p: PontoControle) =>
-  p.tipo === 'bebedouro' || p.tipo === 'bebedouro_garrafao'
-    ? `${etiqueta(p.numero)} · ${p.area}`
-    : `${p.quantidade ?? 1}× ${p.area}`
+/** Reservatório leva a metragem: no mesmo local há vários com o mesmo nome (Medplex Sul). */
+function nomeUnidade(p: PontoControle) {
+  if (p.tipo === 'bebedouro' || p.tipo === 'bebedouro_garrafao')
+    return `${etiqueta(p.numero)} · ${p.area}`
+  const nome = `${p.quantidade ?? 1}× ${p.area}`
+  if (p.tipo !== 'reservatorio' || !p.capacidade_litros) return nome
+  return `${nome} · ${litrosParaM3(p.capacidade_litros)} m³${(p.quantidade ?? 1) > 1 ? ' cada' : ''}`
+}
 
 /** Lista de unidades com caixa de marcar; `fora` são as que NÃO entram nesta visita. */
 export function SeletorUnidades({
