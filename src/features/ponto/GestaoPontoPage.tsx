@@ -575,12 +575,21 @@ function DetalheFuncionario({
       {conferir.isError && <Aviso tipo="erro">{mensagemDeErro(conferir.error)}</Aviso>}
       <div className="flex flex-col divide-y divide-borda">
         {[...dias].reverse().map((d) =>
-          // Folga (sábado, domingo) ou feriado sem batida: uma linha só, cinza.
+          // Folga (sábado, domingo) ou feriado sem batida: uma linha só, cinza. Também dá para
+          // ajustar: quem trabalhou na folga e não bateu tem os horários lançados pela gestão.
           d.previsto === 0 && d.batidas.length === 0 ? (
             <div key={d.data} className="flex items-center gap-2 py-1.5 text-sm text-texto-suave">
               <span className="font-semibold">{formatarData(d.data).slice(0, 5)}</span>
               <span>{SEMANA[diaDaSemana(d.data)]}</span>
               <span>· {d.feriado ? 'Feriado' : 'Folga'}</span>
+              <Button
+                variante="fantasma"
+                className="ml-auto min-h-9 text-sm"
+                aria-label={`Ajustar ${formatarData(d.data)}`}
+                onClick={() => setAjustar(d)}
+              >
+                Ajustar
+              </Button>
             </div>
           ) : (
             <div
