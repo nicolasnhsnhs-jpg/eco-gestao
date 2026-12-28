@@ -497,8 +497,9 @@ function BatidasDoDia({
       )}
       {dia.almocoPresumido > 0 && (
         <span className="text-xs text-texto-suave">
-          sem batida do almoço: descontado {cadastro.saida_intervalo.slice(0, 5)}–
-          {cadastro.volta_intervalo.slice(0, 5)}
+          {dia.faltaUmaAlmoco
+            ? `falta uma batida do almoço: descontado o intervalo de ${hhmm(dia.almocoPresumido)}`
+            : `sem batida do almoço: descontado ${cadastro.saida_intervalo.slice(0, 5)}–${cadastro.volta_intervalo.slice(0, 5)}`}
         </span>
       )}
     </div>
@@ -609,7 +610,11 @@ function DetalheFuncionario({
                   <Etiqueta cor="verde">Extra do almoço +{hhmm(d.extraAlmoco)}</Etiqueta>
                 )}
                 {d.conflitoAlmoco && <Etiqueta cor="perigo">Conflito no almoço</Etiqueta>}
-                {d.semBatidaAlmoco && <Etiqueta cor="alerta">Sem batida do almoço</Etiqueta>}
+                {d.semBatidaAlmoco && (
+                  <Etiqueta cor={d.faltaUmaAlmoco ? 'alerta' : 'cinza'}>
+                    {d.faltaUmaAlmoco ? 'Falta uma batida do almoço' : 'Sem batida do almoço'}
+                  </Etiqueta>
+                )}
                 {d.atrasoAlmoco > 0 && (
                   <Etiqueta cor="alerta">
                     Atraso na volta do almoço +{hhmm(d.atrasoAlmoco)}

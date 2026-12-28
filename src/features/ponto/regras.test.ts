@@ -12,6 +12,7 @@ import {
   hhmm,
   minutosDe,
   montarDias,
+  posicoesDoDia,
   proximaBatida,
   totalizar,
   type CadastroPonto,
@@ -115,6 +116,60 @@ describe('ponto', () => {
     const manha = calcularDia('2026-12-01', b(['08:00', '11:30']), cad, false)
     expect(manha.almocoPresumido).toBe(0)
     expect(manha.trabalhado).toBe(210)
+  })
+
+  it('bateu só uma do almoço: desconta o intervalo previsto e pede conferência', () => {
+    // Só a saída (12:00), só a volta (13:00): mesmo resultado, 01:00 de almoço.
+    for (const meio of ['12:00', '13:00']) {
+      const d = calcularDia('2026-12-18', b(['08:00', meio, '17:48']), cad, false)
+      expect(d.trabalhado).toBe(528)
+      expect(d.almocoPresumido).toBe(60)
+      expect(d.faltaUmaAlmoco).toBe(true)
+      expect(d.semBatidaAlmoco).toBe(true)
+      expect(d.incompleto).toBe(false)
+      expect(d.atrasoAlmoco).toBe(0)
+      expect(d.falta).toBe(0)
+      expect(d.foraDoHorario).toBe(0)
+    }
+    // Chegou cedo: os 30 min antes do horário continuam sem contar.
+    expect(calcularDia('2026-12-18', b(['07:30', '12:00', '17:48']), cad, false).extra50).toBe(0)
+    expect(posicoesDoDia(['08:00', '12:00', '17:48'].map(minutosDe), cad)).toEqual([0, 1, 3])
+    expect(posicoesDoDia(['08:00', '13:05', '17:48'].map(minutosDe), cad)).toEqual([0, 2, 3])
+    // Voltou do almoço e ainda não saiu: continua faltando a saída.
+    const aberto = calcularDia('2026-12-18', b(['08:00', '12:00', '13:00']), cad, false)
+    expect(aberto.incompleto).toBe(true)
+    expect(aberto.almocoPresumido).toBe(0)
+    // Batida dobrada na entrada não é almoço; saída do dia + volta à noite também não.
+    expect(
+      calcularDia('2026-12-18', b(['08:00', '08:01', '17:48']), cad, false).faltaUmaAlmoco,
+    ).toBe(false)
+    expect(
+      calcularDia('2026-12-18', b(['08:00', '17:48', '22:00']), cad, false).faltaUmaAlmoco,
+    ).toBe(false)
+  })
+
+  it('sem batida do almoço não pede conferência; só uma batida pede', () => {
+    const montar = (horas: string[]) =>
+      montarDias(
+        ['2026-12-18'],
+        [],
+        horas.map((hora, i) => ({
+          id: String(i),
+          data: '2026-12-18',
+          tipo: 'incluir',
+          hora,
+          marcacao_id: null,
+          status: 'aprovado',
+        })),
+        cad,
+        new Map(),
+        new Map(),
+      )[0]
+    const nenhuma = montar(['08:00', '17:48'])
+    expect(nenhuma.trabalhado).toBe(528)
+    expect(nenhuma.semBatidaAlmoco).toBe(true)
+    expect(nenhuma.precisaConferir).toBe(false)
+    expect(montar(['08:00', '12:00', '17:48']).precisaConferir).toBe(true)
   })
 
   it('extra do almoço anotada soma às extras', () => {

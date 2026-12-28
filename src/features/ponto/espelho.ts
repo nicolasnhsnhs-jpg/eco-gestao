@@ -109,7 +109,13 @@ export async function gerarEspelho(d: DadosEspelho): Promise<Blob> {
             : `${horaDaBatida(b.minutos)}*`,
       )
       .join('  ')
-      .concat(dia.almocoPresumido > 0 ? '  (sem batida do almoço)' : '')
+      .concat(
+        dia.almocoPresumido > 0
+          ? dia.faltaUmaAlmoco
+            ? '  (falta uma batida do almoço)'
+            : '  (sem batida do almoço)'
+          : '',
+      )
       .concat(dia.extraAlmoco > 0 ? `  +${hhmm(dia.extraAlmoco)} almoço**` : '')
       .concat(
         dia.antecipada > 0 && dia.previsto > 0 && dia.batidas.length > 1
@@ -161,7 +167,7 @@ export async function gerarEspelho(d: DadosEspelho): Promise<Blob> {
 
   y -= 10
   txt(
-    'Sem batida do almoço: descontado o intervalo do horário acima (pré-assinalação, CLT art. 74, § 2º). Não gera marcação.',
+    'Sem batida do almoço (ou só uma): descontado o intervalo do horário acima (pré-assinalação, CLT art. 74, § 2º). Não gera marcação.',
     M,
     y,
     7,

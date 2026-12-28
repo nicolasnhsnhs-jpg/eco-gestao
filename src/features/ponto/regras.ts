@@ -3,8 +3,9 @@
  *
  * Almoço: não precisa ser batido. Com só entrada e saída no dia, o sistema desconta
  * o intervalo previsto (12:00–13:20) como feito. Se a pessoa bate o almoço, vale o
- * que bateu: voltou mais cedo ou saiu mais tarde para o almoço, vira extra. Quem não
- * almoçou (seguiu viagem) anota a "extra do almoço", que soma às horas do dia.
+ * que bateu: voltou mais cedo ou saiu mais tarde para o almoço, vira extra. Bateu só a
+ * saída ou só a volta: desconta a duração prevista. Quem não almoçou (seguiu viagem)
+ * anota a "extra do almoço", que soma às horas do dia.
  *
  * As batidas valem em pares (entrada → saída, volta do almoço → saída). Entram as
  * batidas originais menos as desconsideradas por um ajuste aprovado, mais as horas
@@ -103,6 +104,25 @@ export function almocoBatido(minutos: number[], c: CadastroPonto): boolean {
   return minutos.length >= 3 && minutos[1] < minutosDe(c.saida) - 60
 }
 
+/**
+ * Bateu só uma das duas do almoço (a saída ou a volta) e depois a saída do dia: três
+ * batidas, a do meio perto do almoço e a última já na hora de ir embora. O intervalo é
+ * calculado pela duração prevista (01:20), sem inventar a batida que faltou.
+ */
+export function faltaUmaDoAlmoco(minutos: number[], c: CadastroPonto): boolean {
+  if (minutos.length !== 3 || !almocoBatido(minutos, c)) return false
+  const [entrada, meio, saida] = minutos
+  const ini = minutosDe(c.saida_intervalo)
+  const fim = minutosDe(c.volta_intervalo)
+  return (
+    entrada < ini &&
+    meio >= ini - 60 &&
+    meio <= fim + 60 &&
+    meio - entrada >= 60 &&
+    saida >= minutosDe(c.saida) - 60
+  )
+}
+
 /** Minutos de um momento contados da meia-noite do dia do ponto (passa de 1440 à noite). */
 export function minutosDoDia(momento: string, data: string): number {
   return minutosLocais(momento) + 1440 * diasEntre(data, dataLocal(momento))
@@ -169,6 +189,8 @@ export type ResultadoDia = {
   conflitoAlmoco: string | null
   /** Bater o almoço é obrigatório: dia com almoço descontado sem batida e sem anotação. */
   semBatidaAlmoco: boolean
+  /** Bateu só a saída ou só a volta do almoço: descontada a duração prevista. */
+  faltaUmaAlmoco: boolean
   /** Almoço batido mais longo que o previsto (min além da tolerância): atraso na volta. */
   atrasoAlmoco: number
   /** Minutos batidos antes da entrada prevista (chegou cedo). */
@@ -189,6 +211,11 @@ export const JANELA_MIN = 5
  * `c` é o horário do dia (já com a escala).
  */
 export function posicoesDoDia(minutos: number[], c: CadastroPonto): number[] {
+  if (faltaUmaDoAlmoco(minutos, c)) {
+    // A do meio é a saída ou a volta do almoço, a que estiver mais perto; a última é a saída.
+    const ate = (hora: string) => Math.abs(minutos[1] - minutosDe(hora))
+    return [0, ate(c.saida_intervalo) <= ate(c.volta_intervalo) ? 1 : 2, 3]
+  }
   if (almocoBatido(minutos, c)) return minutos.map((_, i) => i)
   return minutos.map((_, i) => (i === 0 ? 0 : i + 2))
 }
@@ -321,11 +348,19 @@ export function calcularDia(
   const semana = diaDaSemana(data)
   const previsto = feriado ? 0 : jornadaDoDia(cadastro.jornada, semana)
 
+  const minutos = validas.map((b) => b.minutos)
+  const faltaUmaAlmoco = faltaUmaDoAlmoco(minutos, cadastro)
+
   let trabalhado = 0
-  for (let i = 0; i + 1 < validas.length; i += 2) {
-    trabalhado += validas[i + 1].minutos - validas[i].minutos
+  if (faltaUmaAlmoco) {
+    // Da entrada à saída do dia; o almoço previsto sai logo abaixo.
+    trabalhado = minutos[2] - minutos[0]
+  } else {
+    for (let i = 0; i + 1 < validas.length; i += 2) {
+      trabalhado += validas[i + 1].minutos - validas[i].minutos
+    }
   }
-  const incompleto = validas.length % 2 === 1
+  const incompleto = validas.length % 2 === 1 && !faltaUmaAlmoco
 
   // Chegou antes da entrada prevista: o tempo até a entrada não conta (salvo aprovação).
   let antecipada = 0
@@ -338,10 +373,16 @@ export function calcularDia(
   // Bater o almoço é obrigatório. Sem as batidas, o almoço previsto é descontado assim
   // mesmo (a parte que cai no período) e o dia fica para conferir. Quem entrou depois do
   // meio-dia (escala da tarde) já almoçou antes. Vale também com a volta à noite.
-  const minutos = validas.map((b) => b.minutos)
   const batido = almocoBatido(minutos, cadastro)
   let almocoPresumido = 0
-  if (!batido && validas.length >= 2 && validas[0].minutos < minutosDe(cadastro.saida_intervalo)) {
+  if (faltaUmaAlmoco) {
+    almocoPresumido = minutosDe(cadastro.volta_intervalo) - minutosDe(cadastro.saida_intervalo)
+    trabalhado -= almocoPresumido
+  } else if (
+    !batido &&
+    validas.length >= 2 &&
+    validas[0].minutos < minutosDe(cadastro.saida_intervalo)
+  ) {
     const ini = Math.max(validas[0].minutos, minutosDe(cadastro.saida_intervalo))
     const fim = Math.min(validas[1].minutos, minutosDe(cadastro.volta_intervalo))
     almocoPresumido = Math.max(0, fim - ini)
@@ -351,7 +392,9 @@ export function calcularDia(
   // (ex.: voltou 12:45) já dá a extra pelas batidas: anotar também seria contar duas vezes.
   const extraAlmoco = batido ? 0 : Math.min(anotadoAlmoco, almocoPresumido)
   let conflitoAlmoco: string | null = null
-  if (anotadoAlmoco > 0 && batido) {
+  if (anotadoAlmoco > 0 && faltaUmaAlmoco) {
+    conflitoAlmoco = `Bateu uma vez no almoço (${hhmm(validas[1].minutos)}) e anotou +${hhmm(anotadoAlmoco)}: não conta`
+  } else if (anotadoAlmoco > 0 && batido) {
     conflitoAlmoco = `Bateu o almoço (${hhmm(validas[1].minutos)}–${hhmm(validas[2].minutos)}) e anotou +${hhmm(anotadoAlmoco)}: vale só o das batidas`
   } else if (anotadoAlmoco > extraAlmoco && validas.length >= 2 && !incompleto) {
     conflitoAlmoco = `Anotou +${hhmm(anotadoAlmoco)}, mas o almoço descontado foi ${hhmm(almocoPresumido)}: conta ${hhmm(extraAlmoco)}`
@@ -360,11 +403,12 @@ export function calcularDia(
   }
   trabalhado += extraAlmoco
   const semBatidaAlmoco =
-    data >= ALMOCO_OBRIGATORIO_DESDE && !batido && almocoPresumido > 0 && anotadoAlmoco === 0
+    faltaUmaAlmoco ||
+    (data >= ALMOCO_OBRIGATORIO_DESDE && !batido && almocoPresumido > 0 && anotadoAlmoco === 0)
 
   // Atraso na volta do almoço: almoço batido mais longo que o previsto.
   let atrasoAlmoco = 0
-  if (batido && validas.length >= 3) {
+  if (batido && validas.length >= 3 && !faltaUmaAlmoco) {
     const previstoAlmoco = minutosDe(cadastro.volta_intervalo) - minutosDe(cadastro.saida_intervalo)
     const a = validas[2].minutos - validas[1].minutos - previstoAlmoco
     if (a > cadastro.tolerancia_min) atrasoAlmoco = a
@@ -423,6 +467,7 @@ export function calcularDia(
     extraAlmocoAnotado: anotadoAlmoco,
     conflitoAlmoco,
     semBatidaAlmoco,
+    faltaUmaAlmoco,
     atrasoAlmoco,
     antecipada,
     antecipadaAprovada: antecipada > 0 && antecipadaAprovada,
@@ -637,7 +682,9 @@ export function montarDias(
       r.incompleto ||
       r.acimaDoLimite ||
       r.intervaloCurto ||
-      r.semBatidaAlmoco ||
+      // Sem nenhuma batida do almoço e sem anotação: vale o intervalo previsto, sem conferir
+      // (decidido em 28/12/2026). Bateu só uma: confere.
+      r.faltaUmaAlmoco ||
       r.atrasoAlmoco > 0 ||
       !!r.conflitoAlmoco
     return {
