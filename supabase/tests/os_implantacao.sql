@@ -73,15 +73,15 @@ select pg_temp.conferir('armadilha luminosa já respondida',
 select pg_temp.conferir('feromônio e moscas já respondidos',
   (select count(*) from public.os_pontos where os_id = (select id from ids where nome = 'os1')
      and tipo in ('feromonio', 'armadilha_moscas') and refil = 'M' and higiene = 'S'), 2);
+-- Só com os pontos (sem horário, nível, assinatura): conclui, com a data agendada
+select public.concluir_os((select id from ids where nome = 'os1'));
 reset role;
-select pg_temp.conferir('só falta o que não é da armadilha',
-  (select count(*) from unnest(privado.pendencias_os((select id from ids where nome = 'os1'))) p
-    where p like '%armadilha%'), 0);
+select pg_temp.conferir('implantação concluída só com os pontos',
+  (select count(*) from public.ordens_servico s join public.os_execucao e on e.os_id = s.id
+    where s.id = (select id from ids where nome = 'os1') and s.status = 'concluida'
+      and e.data = '2026-12-28' and e.hora_chegada is null), 1);
 
 -- Ponto que já passou por OS concluída não é "novo" em outra implantação
-alter table public.ordens_servico disable trigger user;
-update public.ordens_servico set status = 'concluida' where id = (select id from ids where nome = 'os1');
-alter table public.ordens_servico enable trigger user;
 select pg_temp.como('00000000-0000-0000-0000-0000000008c1');
 set local role authenticated;
 insert into ids values
@@ -91,7 +91,15 @@ select pg_temp.conferir('pontos antigos entram como rotina',
   (select count(*) from public.os_pontos where os_id = (select id from ids where nome = 'os2')
      and (situacao = 'IN' or situacao_armadilha is not null)), 0);
 reset role;
+delete from public.os_pontos where os_id = (select id from ids where nome = 'os2');
+select pg_temp.conferir('implantação sem ponto nenhum não conclui',
+  (select count(*) from unnest(privado.pendencias_os((select id from ids where nome = 'os2'))) p
+    where p = 'pontos instalados'), 1);
+update public.ordens_servico set implantacao = false where id = (select id from ids where nome = 'os2');
+select pg_temp.conferir('o monitoramento continua pedindo nível e horários',
+  (select count(*) from unnest(privado.pendencias_os((select id from ids where nome = 'os2'))) p
+    where p in ('nível de infestação de roedores', 'horário de chegada')), 2);
 
-select 'Implantação: pontos novos já respondidos.' as resultado;
+select 'Implantação: pontos novos já respondidos e só eles obrigatórios.' as resultado;
 
 rollback;

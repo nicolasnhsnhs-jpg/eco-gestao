@@ -128,8 +128,17 @@ export function pendenciasLocais(
   subtipoPragas?: string | null,
   /** Tipo de serviço de sucção: pede a quantidade sugada e o código do resíduo. */
   registraResiduo?: boolean,
+  /** OS de implantação (pragas): só os pontos instalados são obrigatórios. */
+  implantacao?: boolean,
 ): string[] {
   const falta: string[] = []
+  if (formulario === 'pragas' && implantacao) {
+    if (pontos.length === 0) falta.push('pontos instalados')
+    if (faltaResponder(ocorrencias ?? [], e.ocorrencias_resultado)) {
+      falta.push('confirmação da ocorrência')
+    }
+    return falta
+  }
   if (!e.data) falta.push('data')
   if (!e.hora_chegada) falta.push('horário de chegada')
   if (!e.hora_inicio) falta.push('horário de início')
@@ -323,6 +332,7 @@ export function etapaDaPendencia(pendencia: string): string | null {
     return 'Quem acompanhou (cliente)'
   }
   if (pendencia === 'confirmação da ocorrência') return 'Ocorrência'
+  if (pendencia === 'pontos instalados') return 'Pontos instalados'
   if (pendencia === 'nível de infestação de roedores') return 'Porta-iscas'
   if (
     pendencia.startsWith('situação das armadilhas') ||

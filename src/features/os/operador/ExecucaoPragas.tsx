@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronUp, Trash2 } from 'lucide-react'
+import { Trash2 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 
 import { Aviso } from '@/components/ui/Aviso'
@@ -42,7 +42,6 @@ import {
   PROCEDIMENTOS,
   REFIL,
   FORA_DO_LOCAL,
-  situacaoPadrao,
   SITUACOES_ARMADILHA,
   SITUACOES_FEROMONIO,
   SITUACOES_ISCA,
@@ -64,7 +63,6 @@ import {
 } from '../tipos/usoProduto'
 import { MarcarProdutosProgramados } from '../ProdutosProgramados'
 import type { ChecklistProgramas } from '../tipos/programas'
-import { CadastroImplantacao } from './CadastroImplantacao'
 import { ConferenciaPortaIscas } from './ConferenciaPortaIscas'
 
 type Props = {
@@ -109,34 +107,37 @@ export function ExecucaoPragas({ os, campos, alterar, aberta, primeira }: Props)
       <Etapa numero={primeira} titulo="Porta-iscas">
         {pontos.isPending && <Carregando />}
         {pontos.isError && <Aviso tipo="erro">{mensagemDeErro(pontos.error)}</Aviso>}
-        {os.implantacao && pontos.isSuccess && (
-          <CadastroImplantacao osId={os.id} pontos={pontos.data} aberta={aberta} />
-        )}
         {portaIscas.length > 0 ? (
           <>
             <ObservacoesFixas pontos={portaIscas} />
-            <Recolhido
-              ativo={os.implantacao}
-              titulo="Algum porta-isca ficou diferente?"
-              dica="Todos já entram como isca nova (placa de cola: mantida). Abra só se precisar mudar algum."
-            >
-              <ConferenciaPortaIscas
-                osId={os.id}
-                pontos={portaIscas}
-                aberta={aberta}
-                implantacao={os.implantacao}
-              />
-              <ExcecoesPortaIscas
-                osId={os.id}
-                pontos={portaIscas}
-                aberta={aberta}
-                implantacao={os.implantacao}
-              />
-            </Recolhido>
+            <ConferenciaPortaIscas osId={os.id} pontos={portaIscas} aberta={aberta} />
+            <ExcecoesPortaIscas osId={os.id} pontos={portaIscas} aberta={aberta} />
           </>
         ) : (
-          !os.implantacao && <p className="text-texto-suave">Nenhum porta-isca neste local.</p>
+          <p className="text-texto-suave">Nenhum porta-isca neste local.</p>
         )}
+
+        <fieldset className="flex flex-wrap gap-x-4">
+          <legend className="mb-1 font-semibold">Pragas alvo</legend>
+          {PRAGAS_ALVO.map((praga) => (
+            <label key={praga} className="flex min-h-11 items-center gap-2">
+              <input
+                type="checkbox"
+                className="size-5 accent-verde"
+                disabled={!aberta}
+                checked={pragasAlvo.includes(praga)}
+                onChange={(e) =>
+                  mudar({
+                    pragas_alvo: e.target.checked
+                      ? [...pragasAlvo, praga]
+                      : pragasAlvo.filter((p) => p !== praga),
+                  })
+                }
+              />
+              {praga}
+            </label>
+          ))}
+        </fieldset>
 
         <div className="flex flex-col gap-2">
           <p className="font-semibold">
@@ -158,61 +159,33 @@ export function ExecucaoPragas({ os, campos, alterar, aberta, primeira }: Props)
           />
         </div>
 
-        <Recolhido
-          ativo={os.implantacao}
-          titulo="Pragas alvo e comentários"
-          dica="Opcional na implantação."
-        >
-          <fieldset className="flex flex-wrap gap-x-4">
-            <legend className="mb-1 font-semibold">Pragas alvo</legend>
-            {PRAGAS_ALVO.map((praga) => (
-              <label key={praga} className="flex min-h-11 items-center gap-2">
-                <input
-                  type="checkbox"
-                  className="size-5 accent-verde"
-                  disabled={!aberta}
-                  checked={pragasAlvo.includes(praga)}
-                  onChange={(e) =>
-                    mudar({
-                      pragas_alvo: e.target.checked
-                        ? [...pragasAlvo, praga]
-                        : pragasAlvo.filter((p) => p !== praga),
-                    })
-                  }
-                />
-                {praga}
-              </label>
-            ))}
-          </fieldset>
-
-          <Campo rotulo="Porta-iscas sem acesso: quais e por quê?" htmlFor="pr-sem-acesso">
-            <Textarea
-              id="pr-sem-acesso"
-              rows={2}
-              disabled={!aberta}
-              value={checklist.sem_acesso ?? ''}
-              onChange={(e) => mudar({ sem_acesso: e.target.value })}
-            />
-          </Campo>
-          <Campo rotulo="Porta-iscas quebrados: quais e por quê?" htmlFor="pr-quebrados">
-            <Textarea
-              id="pr-quebrados"
-              rows={2}
-              disabled={!aberta}
-              value={checklist.quebrados ?? ''}
-              onChange={(e) => mudar({ quebrados: e.target.value })}
-            />
-          </Campo>
-          <Campo rotulo="Comentários" htmlFor="pr-comentarios">
-            <Textarea
-              id="pr-comentarios"
-              rows={2}
-              disabled={!aberta}
-              value={checklist.comentarios_roedores ?? ''}
-              onChange={(e) => mudar({ comentarios_roedores: e.target.value })}
-            />
-          </Campo>
-        </Recolhido>
+        <Campo rotulo="Porta-iscas sem acesso: quais e por quê?" htmlFor="pr-sem-acesso">
+          <Textarea
+            id="pr-sem-acesso"
+            rows={2}
+            disabled={!aberta}
+            value={checklist.sem_acesso ?? ''}
+            onChange={(e) => mudar({ sem_acesso: e.target.value })}
+          />
+        </Campo>
+        <Campo rotulo="Porta-iscas quebrados: quais e por quê?" htmlFor="pr-quebrados">
+          <Textarea
+            id="pr-quebrados"
+            rows={2}
+            disabled={!aberta}
+            value={checklist.quebrados ?? ''}
+            onChange={(e) => mudar({ quebrados: e.target.value })}
+          />
+        </Campo>
+        <Campo rotulo="Comentários" htmlFor="pr-comentarios">
+          <Textarea
+            id="pr-comentarios"
+            rows={2}
+            disabled={!aberta}
+            value={checklist.comentarios_roedores ?? ''}
+            onChange={(e) => mudar({ comentarios_roedores: e.target.value })}
+          />
+        </Campo>
       </Etapa>
 
       <Etapa numero={primeira + 1} titulo="Produtos utilizados">
@@ -228,17 +201,9 @@ export function ExecucaoPragas({ os, campos, alterar, aberta, primeira }: Props)
       {armadilhas.length > 0 && (
         <Etapa numero={primeira + 2} titulo="Armadilhas luminosas">
           <ObservacoesFixas pontos={armadilhas} />
-          <Recolhido
-            ativo={os.implantacao}
-            // Alguma sem resposta (ex.: a OS já estava em andamento): fica aberto.
-            aberto={armadilhas.some((a) => !a.situacao_armadilha)}
-            titulo="Alguma armadilha ficou diferente?"
-            dica={`${armadilhas.length === 1 ? 'A armadilha já entra' : `As ${armadilhas.length} armadilhas já entram`} funcionando, com higiene satisfatória e sem capturas. Abra só se precisar mudar.`}
-          >
-            {armadilhas.map((a) => (
-              <Armadilha key={a.id} osId={os.id} ponto={a} aberta={aberta} />
-            ))}
-          </Recolhido>
+          {armadilhas.map((a) => (
+            <Armadilha key={a.id} osId={os.id} ponto={a} aberta={aberta} />
+          ))}
           {!temInsetos && !temMonitoramento && produtosInsetos}
         </Etapa>
       )}
@@ -248,35 +213,29 @@ export function ExecucaoPragas({ os, campos, alterar, aberta, primeira }: Props)
           numero={primeira + 2 + (armadilhas.length > 0 ? 1 : 0)}
           titulo="Feromônio e armadilhas de moscas"
         >
-          <Recolhido
-            ativo={os.implantacao}
-            titulo="Alguma armadilha ficou diferente?"
-            dica="Todas já entram com refil mantido e higiene satisfatória. Abra só se precisar mudar."
-          >
-            {feromonios.length > 0 && (
-              <>
-                <h3 className="font-semibold text-verde-escuro">
-                  Armadilha adesiva com feromônio e atrativo alimentar
-                </h3>
-                {escopo.objetivo_feromonio && (
-                  <p className="text-sm text-texto-suave">{escopo.objetivo_feromonio}</p>
-                )}
-                {feromonios.map((f) => (
-                  <Feromonio key={f.id} osId={os.id} ponto={f} aberta={aberta} />
-                ))}
-              </>
-            )}
-            {moscas.length > 0 && (
-              <>
-                <h3 className="font-semibold text-verde-escuro">
-                  Armadilha biológica para captura de moscas
-                </h3>
-                {moscas.map((m) => (
-                  <ArmadilhaMoscas key={m.id} osId={os.id} ponto={m} aberta={aberta} />
-                ))}
-              </>
-            )}
-          </Recolhido>
+          {feromonios.length > 0 && (
+            <>
+              <h3 className="font-semibold text-verde-escuro">
+                Armadilha adesiva com feromônio e atrativo alimentar
+              </h3>
+              {escopo.objetivo_feromonio && (
+                <p className="text-sm text-texto-suave">{escopo.objetivo_feromonio}</p>
+              )}
+              {feromonios.map((f) => (
+                <Feromonio key={f.id} osId={os.id} ponto={f} aberta={aberta} />
+              ))}
+            </>
+          )}
+          {moscas.length > 0 && (
+            <>
+              <h3 className="font-semibold text-verde-escuro">
+                Armadilha biológica para captura de moscas
+              </h3>
+              {moscas.map((m) => (
+                <ArmadilhaMoscas key={m.id} osId={os.id} ponto={m} aberta={aberta} />
+              ))}
+            </>
+          )}
           {!temInsetos && produtosInsetos}
         </Etapa>
       )}
@@ -324,81 +283,72 @@ export function ExecucaoPragas({ os, campos, alterar, aberta, primeira }: Props)
         numero={primeira + quantasEtapasPragas(os, pontos.data) - 1}
         titulo="Observações gerais"
       >
-        <Recolhido
-          ativo={os.implantacao}
-          titulo="Ocorrências, medidas e comentários"
-          dica="Opcional na implantação."
-        >
-          {(escopo.locais_planilha ?? []).length > 0 && (
-            <div className="flex flex-col gap-2">
-              <p className="font-semibold">Locais com planilha de ocorrência de pragas</p>
-              {(escopo.locais_planilha ?? []).map((local) => (
-                <label key={local} className="flex min-h-11 items-center gap-2">
-                  <input
-                    type="checkbox"
-                    className="size-5 accent-verde"
-                    disabled={!aberta}
-                    checked={checklist.planilha_vistos?.[local] === true}
-                    onChange={(e) =>
-                      mudar({
-                        planilha_vistos: {
-                          ...checklist.planilha_vistos,
-                          [local]: e.target.checked,
-                        },
-                      })
-                    }
-                  />
-                  {local} — visto técnico
-                </label>
-              ))}
-            </div>
-          )}
-          {escopo.planilha_ocorrencias && (
-            <PlanilhaOcorrencias checklist={checklist} aberta={aberta} mudar={mudar} />
-          )}
+        {(escopo.locais_planilha ?? []).length > 0 && (
           <div className="flex flex-col gap-2">
-            <p className="font-semibold">Sugestão de medidas físicas e preventivas?</p>
-            <BotoesCodigo
-              opcoes={{ nao: 'Não', sim: 'Sim' }}
-              valor={
-                checklist.medidas_preventivas == null
-                  ? null
-                  : checklist.medidas_preventivas
-                    ? 'sim'
-                    : 'nao'
-              }
-              desabilitado={!aberta}
-              aoMudar={(v) => mudar({ medidas_preventivas: v === null ? undefined : v === 'sim' })}
-            />
-            {checklist.medidas_preventivas && (
-              <Textarea
-                aria-label="Descreva as medidas"
-                rows={2}
-                disabled={!aberta}
-                value={checklist.medidas_descricao ?? ''}
-                onChange={(e) => mudar({ medidas_descricao: e.target.value })}
-              />
-            )}
+            <p className="font-semibold">Locais com planilha de ocorrência de pragas</p>
+            {(escopo.locais_planilha ?? []).map((local) => (
+              <label key={local} className="flex min-h-11 items-center gap-2">
+                <input
+                  type="checkbox"
+                  className="size-5 accent-verde"
+                  disabled={!aberta}
+                  checked={checklist.planilha_vistos?.[local] === true}
+                  onChange={(e) =>
+                    mudar({
+                      planilha_vistos: { ...checklist.planilha_vistos, [local]: e.target.checked },
+                    })
+                  }
+                />
+                {local} — visto técnico
+              </label>
+            ))}
           </div>
-          <Campo rotulo="Comentários e locais de aplicação" htmlFor="pr-aplicacao">
+        )}
+        {escopo.planilha_ocorrencias && (
+          <PlanilhaOcorrencias checklist={checklist} aberta={aberta} mudar={mudar} />
+        )}
+        <div className="flex flex-col gap-2">
+          <p className="font-semibold">Sugestão de medidas físicas e preventivas?</p>
+          <BotoesCodigo
+            opcoes={{ nao: 'Não', sim: 'Sim' }}
+            valor={
+              checklist.medidas_preventivas == null
+                ? null
+                : checklist.medidas_preventivas
+                  ? 'sim'
+                  : 'nao'
+            }
+            desabilitado={!aberta}
+            aoMudar={(v) => mudar({ medidas_preventivas: v === null ? undefined : v === 'sim' })}
+          />
+          {checklist.medidas_preventivas && (
             <Textarea
-              id="pr-aplicacao"
+              aria-label="Descreva as medidas"
               rows={2}
               disabled={!aberta}
-              value={checklist.comentarios_aplicacao ?? ''}
-              onChange={(e) => mudar({ comentarios_aplicacao: e.target.value })}
+              value={checklist.medidas_descricao ?? ''}
+              onChange={(e) => mudar({ medidas_descricao: e.target.value })}
             />
-          </Campo>
-          <Campo rotulo="Solicitações ou considerações do cliente" htmlFor="pr-solicitacoes">
-            <Textarea
-              id="pr-solicitacoes"
-              rows={2}
-              disabled={!aberta}
-              value={checklist.solicitacoes_cliente ?? ''}
-              onChange={(e) => mudar({ solicitacoes_cliente: e.target.value })}
-            />
-          </Campo>
-        </Recolhido>
+          )}
+        </div>
+        <Campo rotulo="Comentários e locais de aplicação" htmlFor="pr-aplicacao">
+          <Textarea
+            id="pr-aplicacao"
+            rows={2}
+            disabled={!aberta}
+            value={checklist.comentarios_aplicacao ?? ''}
+            onChange={(e) => mudar({ comentarios_aplicacao: e.target.value })}
+          />
+        </Campo>
+        <Campo rotulo="Solicitações ou considerações do cliente" htmlFor="pr-solicitacoes">
+          <Textarea
+            id="pr-solicitacoes"
+            rows={2}
+            disabled={!aberta}
+            value={checklist.solicitacoes_cliente ?? ''}
+            onChange={(e) => mudar({ solicitacoes_cliente: e.target.value })}
+          />
+        </Campo>
         {escopo.envelope && (
           <div className="flex flex-col gap-2">
             <p className="font-semibold">Foi entregue envelope?</p>
@@ -452,52 +402,6 @@ export function ExecucaoPragas({ os, campos, alterar, aberta, primeira }: Props)
 }
 
 /**
- * Na OS de implantação, o que é pergunta de visita de rotina fica fechado, com um
- * botão para abrir. Nas outras OS (ativo = false), mostra direto, como sempre.
- */
-function Recolhido({
-  ativo,
-  aberto = false,
-  titulo,
-  dica,
-  children,
-}: {
-  ativo: boolean
-  /** Obriga a ficar aberto (tem algo obrigatório sem resposta ali dentro). */
-  aberto?: boolean
-  titulo: string
-  dica: string
-  children: ReactNode
-}) {
-  const [visivel, setVisivel] = useState(false)
-  if (!ativo) return <>{children}</>
-  const mostrar = visivel || aberto
-  return (
-    <div className="flex flex-col gap-3 rounded-xl border border-borda p-3">
-      <button
-        type="button"
-        aria-expanded={mostrar}
-        disabled={aberto}
-        onClick={() => setVisivel((v) => !v)}
-        className="flex min-h-11 items-center justify-between gap-2 text-left"
-      >
-        <span>
-          <span className="block font-semibold text-verde-escuro">{titulo}</span>
-          <span className="block text-sm text-texto-suave">{dica}</span>
-        </span>
-        {!aberto &&
-          (mostrar ? (
-            <ChevronUp className="size-5 shrink-0" aria-hidden />
-          ) : (
-            <ChevronDown className="size-5 shrink-0" aria-hidden />
-          ))}
-      </button>
-      {mostrar && children}
-    </div>
-  )
-}
-
-/**
  * Observações fixas do escritório (ex.: "retirada pelo cliente em 10/11", "em
  * manutenção pelo cliente"), juntas no alto da etapa para o técnico não passar batido.
  */
@@ -529,15 +433,11 @@ function ExcecoesPortaIscas({
   osId,
   pontos: todos,
   aberta,
-  implantacao = false,
 }: {
   osId: string
   pontos: PontoOs[]
   aberta: boolean
-  /** Implantação: as iscas começam como IN (nova), e não MS. */
-  implantacao?: boolean
 }) {
-  const padrao = situacaoPadrao(null, implantacao)
   const anotar = useAnotarPontos(osId)
   const contagem = new Map<string, number>()
   for (const p of todos) contagem.set(p.situacao ?? '—', (contagem.get(p.situacao ?? '—') ?? 0) + 1)
@@ -561,20 +461,20 @@ function ExcecoesPortaIscas({
         {[...contagem].map(([codigo, n]) => `${n} ${codigo}`).join(' · ')}
       </p>
       <p className="text-sm text-texto-suave">
-        Todos começam como <strong>{padrao}</strong> (placas de cola: <strong>M</strong>). Digite só
-        os números das exceções, ex.: <strong>12, 15, 40-45</strong> (ou com espaço:{' '}
+        Todos começam como <strong>MS</strong> (placas de cola: <strong>M</strong>). Digite só os
+        números das exceções, ex.: <strong>12, 15, 40-45</strong> (ou com espaço:{' '}
         <strong>12 15 40-45</strong>) e toque em <strong>Aplicar</strong>. Os aplicados ficam
         guardados embaixo; para tirar um, toque na lixeira.
       </p>
       {temIsca &&
         Object.entries(SITUACOES_ISCA)
-          .filter(([codigo]) => codigo !== padrao)
+          .filter(([codigo]) => codigo !== 'MS')
           .map(([codigo, nome]) => (
             <LinhaExcecao
               key={`isca-${codigo}`}
               codigo={codigo}
               nome={nome}
-              padrao={padrao}
+              padrao="MS"
               grupoDe={grupoDe}
               ordemGrupos={ordemGrupos}
               pontos={pontos.filter((p) => p.tipo_isca !== 'CO')}
@@ -582,7 +482,7 @@ function ExcecoesPortaIscas({
               aberta={aberta}
               ocupado={anotar.isPending}
               aoAplicar={(ids) => anotar.mutateAsync({ ids, campos: { situacao: codigo } })}
-              aoRemover={(ids) => anotar.mutateAsync({ ids, campos: { situacao: padrao } })}
+              aoRemover={(ids) => anotar.mutateAsync({ ids, campos: { situacao: 'MS' } })}
             />
           ))}
       {temPlaca && (

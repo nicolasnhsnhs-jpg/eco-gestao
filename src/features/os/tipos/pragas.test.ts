@@ -5,7 +5,6 @@ import {
   lerFaixas,
   nivelPorContagem,
   numerosEmSequencia,
-  situacaoPadrao,
   sugerirNivelRoedores,
 } from './pragas'
 
@@ -19,14 +18,6 @@ describe('numerosEmSequencia', () => {
     expect(numerosEmSequencia(1, 501)).toBeNull()
     expect(numerosEmSequencia(9999, 2)).toBeNull()
     expect(numerosEmSequencia(0, 5)).toBeNull()
-  })
-})
-
-describe('situacaoPadrao', () => {
-  it('na implantação a isca é nova; a placa de cola continua M', () => {
-    expect(situacaoPadrao('IP')).toBe('MS')
-    expect(situacaoPadrao('IP', true)).toBe('IN')
-    expect(situacaoPadrao('CO', true)).toBe('M')
   })
 })
 

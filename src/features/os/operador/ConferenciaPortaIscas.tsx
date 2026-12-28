@@ -48,13 +48,10 @@ export function ConferenciaPortaIscas({
   osId,
   pontos,
   aberta,
-  implantacao = false,
 }: {
   osId: string
   pontos: PontoOs[]
   aberta: boolean
-  /** Implantação: o normal é "isca nova", não "mantido sem consumo". */
-  implantacao?: boolean
 }) {
   const [visivel, setVisivel] = useState(false)
   const [conferidos, setConferidos] = useState(() => lerConferidos(osId))
@@ -150,8 +147,7 @@ export function ConferenciaPortaIscas({
                 <ul className="flex flex-col">
                   {lista.map((p) => {
                     const feito = conferidos.has(p.id)
-                    const excecao =
-                      p.situacao && p.situacao !== situacaoPadrao(p.tipo_isca, implantacao)
+                    const excecao = p.situacao && p.situacao !== situacaoPadrao(p.tipo_isca)
                     const opcoes = p.tipo_isca === 'CO' ? SITUACOES_PLACA : SITUACOES_ISCA
                     return (
                       <li key={p.id} className="flex min-h-11 items-center gap-2">

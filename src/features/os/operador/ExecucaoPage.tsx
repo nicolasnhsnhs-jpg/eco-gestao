@@ -1,5 +1,14 @@
 import { nomeVeiculo } from '../nomeVeiculo'
-import { Check, CheckCircle2, CloudOff, Copy, MapPin, Phone, RefreshCw } from 'lucide-react'
+import {
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  CloudOff,
+  Copy,
+  MapPin,
+  Phone,
+  RefreshCw,
+} from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router'
 
@@ -65,6 +74,7 @@ import { areasAtendidas, type ChecklistAreas } from '../EscopoAreas'
 import { MarcarProdutosProgramados } from '../ProdutosProgramados'
 import type { ChecklistProgramas } from '../tipos/programas'
 import { ExecucaoTelas } from './ExecucaoTelas'
+import { CadastroImplantacao } from './CadastroImplantacao'
 import { ExecucaoResiduo } from './ExecucaoResiduo'
 import { AvisoPontosNovos } from './AvisoPontosNovos'
 import { useRascunhoExecucao, type EstadoEnvio } from './rascunho'
@@ -166,6 +176,8 @@ function Execucao({ os }: { os: OsCompleta }) {
   // conclui como cancelada (o escritório reagenda).
   const naoRealizado = !!campos.nao_realizado
   const pragas = os.tipo?.formulario_os === 'pragas'
+  // Implantação: só os pontos instalados (quantos e onde); o resto é opcional.
+  const implantacao = pragas && os.implantacao
   const pontos = usePontosOs(os.id)
   // Etapas: 1 chegada, depois as do tipo de serviço, depois fotos, cliente e operador.
   const coifa = os.tipo?.formulario_os === 'coifa'
@@ -308,6 +320,7 @@ function Execucao({ os }: { os: OsCompleta }) {
       ocorrencias.map((o) => o.id),
       subtipoPragas,
       os.tipo?.registra_residuo,
+      implantacao,
     )
     setMostrarFalta(pendencias.length > 0)
     let comPendencias = false
@@ -352,11 +365,193 @@ function Execucao({ os }: { os: OsCompleta }) {
           ocorrencias.map((o) => o.id),
           subtipoPragas,
           os.tipo?.registra_residuo,
+          implantacao,
         )
       : []
   // Preencheu tudo: a lista some de vez (até o próximo toque em "Concluir").
   if (mostrarFalta && falta.length === 0 && !naoRealizado) setMostrarFalta(false)
   const campo = (nome: keyof CamposExecucao) => (campos[nome] as string | null | undefined) ?? ''
+
+  // Etapas comuns a todos os serviços. Na implantação elas vão para dentro da parte
+  // opcional; nas outras OS, ficam na ordem de sempre.
+  const chegada = (
+    <Etapa numero={implantacao ? undefined : 1} titulo="Chegada e horários">
+      <div className="grid grid-cols-2 gap-3">
+        <Campo
+          rotulo="Data"
+          htmlFor="ex-data"
+          dica={aberta && !campos.data ? 'Dia agendado. Mude se for outro dia.' : undefined}
+        >
+          <Input
+            id="ex-data"
+            type="date"
+            required
+            disabled={!aberta}
+            value={dataServico}
+            onChange={(e) => alterar({ data: e.target.value || null })}
+          />
+        </Campo>
+        <Campo rotulo="KM na chegada" htmlFor="ex-km">
+          <Input
+            id="ex-km"
+            inputMode="numeric"
+            disabled={!aberta}
+            value={campos.km_chegada?.toString() ?? ''}
+            onChange={(e) => {
+              const digitos = e.target.value.replace(/\D/g, '')
+              alterar({ km_chegada: digitos ? Number(digitos) : null })
+            }}
+          />
+        </Campo>
+      </div>
+      <Campo rotulo="Veículo" htmlFor="ex-veiculo">
+        <Select
+          id="ex-veiculo"
+          disabled={!aberta}
+          value={campo('veiculo_id')}
+          onChange={(e) => alterar({ veiculo_id: e.target.value || null })}
+        >
+          <option value="">Escolha…</option>
+          {veiculos.data?.map((v) => (
+            <option key={v.id} value={v.id}>
+              {nomeVeiculo(v)}
+            </option>
+          ))}
+        </Select>
+      </Campo>
+      {gradeHorarios(HORARIOS.slice(0, 2))}
+      {os.tipo?.fotos_antes_depois && (
+        // Serviço de limpeza: a foto de antes fica logo na chegada, para não
+        // começar o serviço sem ela. A de depois fica no fim da OS.
+        <div className="flex flex-col gap-2 rounded-xl border-2 border-alerta/40 bg-alerta/10 p-3">
+          <h3 className="font-semibold text-verde-escuro">
+            Foto antes do serviço <span className="text-perigo">*</span>
+          </h3>
+          <p className="text-sm text-texto-suave">
+            Tire antes de começar a limpeza. Pode mandar várias (ex.: uma de cada reservatório ou
+            coifa).
+          </p>
+          <FotosOs
+            clienteId={os.cliente_id}
+            osId={os.id}
+            aberta={fotosAbertas}
+            categoria="foto_antes"
+            textoVazio="Nenhuma foto de antes ainda."
+          />
+        </div>
+      )}
+    </Etapa>
+  )
+  const quemAcompanhou = (
+    <Etapa numero={implantacao ? undefined : depois + 1} titulo="Quem acompanhou (cliente)">
+      {/* Ninguém do cliente acompanhou: nome, setor e assinatura ficam opcionais (ex.: portaria na saída). */}
+      <button
+        type="button"
+        disabled={!aberta}
+        aria-pressed={!!campos.sem_acompanhamento}
+        onClick={() =>
+          alterar(
+            campos.sem_acompanhamento
+              ? { sem_acompanhamento: false, ninguem_para_assinar: false }
+              : { sem_acompanhamento: true },
+          )
+        }
+        className={
+          campos.sem_acompanhamento
+            ? 'min-h-12 rounded-xl border-2 border-verde bg-verde px-4 font-bold text-white'
+            : 'min-h-12 rounded-xl border-2 border-borda bg-white px-4 font-bold'
+        }
+      >
+        Não houve acompanhamento
+      </button>
+      {campos.sem_acompanhamento && (
+        <Aviso tipo="info">
+          Ninguém do cliente acompanhou o serviço. Peça na saída a assinatura de quem recebeu
+          (portaria, recepção…) para mostrar que você esteve lá. Se não tiver ninguém para assinar,
+          toque em “Não tem ninguém para assinar”. Se alguém acompanhou, toque de novo no botão para
+          desmarcar.
+        </Aviso>
+      )}
+      <div className="grid grid-cols-2 gap-3">
+        <Campo
+          rotulo="Nome"
+          htmlFor="ex-resp-nome"
+          obrigatorio={!implantacao && !campos.sem_acompanhamento}
+        >
+          <Input
+            id="ex-resp-nome"
+            disabled={!aberta}
+            value={campo('responsavel_nome')}
+            onChange={(e) => alterar({ responsavel_nome: e.target.value })}
+          />
+        </Campo>
+        <Campo
+          rotulo="Setor"
+          htmlFor="ex-resp-setor"
+          obrigatorio={!implantacao && !campos.sem_acompanhamento}
+        >
+          <Input
+            id="ex-resp-setor"
+            disabled={!aberta}
+            placeholder={campos.sem_acompanhamento ? 'Ex.: Portaria' : 'Ex.: Manutenção'}
+            value={campo('responsavel_setor')}
+            onChange={(e) => alterar({ responsavel_setor: e.target.value })}
+          />
+        </Campo>
+      </div>
+      {campos.sem_acompanhamento && (
+        <button
+          type="button"
+          disabled={!aberta}
+          aria-pressed={!!campos.ninguem_para_assinar}
+          onClick={() => alterar({ ninguem_para_assinar: !campos.ninguem_para_assinar })}
+          className={
+            campos.ninguem_para_assinar
+              ? 'min-h-12 rounded-xl border-2 border-verde bg-verde px-4 font-bold text-white'
+              : 'min-h-12 rounded-xl border-2 border-borda bg-white px-4 font-bold'
+          }
+        >
+          Não tem ninguém para assinar
+        </button>
+      )}
+      {!(campos.sem_acompanhamento && campos.ninguem_para_assinar) && (
+        <QuadroAssinatura
+          opcional={implantacao}
+          titulo={
+            campos.sem_acompanhamento
+              ? `Assinatura de quem recebeu na saída${implantacao ? '' : ' (obrigatória)'}`
+              : 'Assinatura de quem acompanhou'
+          }
+          feita={!!campos.assinatura_cliente_id}
+          aberta={aberta}
+          ocupado={assinando === 'cliente'}
+          aoConfirmar={(img) => assinar('cliente', img)}
+          aoRefazer={() => alterar({ assinatura_cliente_id: null })}
+        />
+      )}
+    </Etapa>
+  )
+  const operador = (
+    <Etapa numero={implantacao ? undefined : depois + 2} titulo="Operador">
+      <Campo rotulo="Seu nome completo" htmlFor="ex-operador" obrigatorio={!implantacao}>
+        <Input
+          id="ex-operador"
+          disabled={!aberta}
+          value={campo('operador_nome')}
+          onChange={(e) => alterar({ operador_nome: e.target.value })}
+        />
+      </Campo>
+      <QuadroAssinatura
+        opcional={implantacao}
+        titulo="Seu visto"
+        feita={!!campos.assinatura_operador_id}
+        aberta={aberta}
+        ocupado={assinando === 'operador'}
+        aoConfirmar={(img) => assinar('operador', img)}
+        aoRefazer={() => alterar({ assinatura_operador_id: null })}
+      />
+    </Etapa>
+  )
 
   return (
     <div className="mx-auto flex max-w-xl flex-col gap-4 pb-24">
@@ -551,74 +746,49 @@ function Execucao({ os }: { os: OsCompleta }) {
           obrigatórias. Escreva o motivo no fim da OS e conclua. Para voltar a preencher, desmarque
           “Serviço não realizado”.
         </Aviso>
-      ) : (
+      ) : implantacao ? (
         <>
-          <Etapa numero={1} titulo="Chegada e horários">
-            <div className="grid grid-cols-2 gap-3">
-              <Campo
-                rotulo="Data"
-                htmlFor="ex-data"
-                dica={aberta && !campos.data ? 'Dia agendado. Mude se for outro dia.' : undefined}
-              >
-                <Input
-                  id="ex-data"
-                  type="date"
-                  required
-                  disabled={!aberta}
-                  value={dataServico}
-                  onChange={(e) => alterar({ data: e.target.value || null })}
-                />
-              </Campo>
-              <Campo rotulo="KM na chegada" htmlFor="ex-km">
-                <Input
-                  id="ex-km"
-                  inputMode="numeric"
-                  disabled={!aberta}
-                  value={campos.km_chegada?.toString() ?? ''}
-                  onChange={(e) => {
-                    const digitos = e.target.value.replace(/\D/g, '')
-                    alterar({ km_chegada: digitos ? Number(digitos) : null })
-                  }}
-                />
-              </Campo>
-            </div>
-            <Campo rotulo="Veículo" htmlFor="ex-veiculo">
-              <Select
-                id="ex-veiculo"
-                disabled={!aberta}
-                value={campo('veiculo_id')}
-                onChange={(e) => alterar({ veiculo_id: e.target.value || null })}
-              >
-                <option value="">Escolha…</option>
-                {veiculos.data?.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {nomeVeiculo(v)}
-                  </option>
-                ))}
-              </Select>
-            </Campo>
-            {gradeHorarios(HORARIOS.slice(0, 2))}
-            {os.tipo?.fotos_antes_depois && (
-              // Serviço de limpeza: a foto de antes fica logo na chegada, para não
-              // começar o serviço sem ela. A de depois fica no fim da OS.
-              <div className="flex flex-col gap-2 rounded-xl border-2 border-alerta/40 bg-alerta/10 p-3">
-                <h3 className="font-semibold text-verde-escuro">
-                  Foto antes do serviço <span className="text-perigo">*</span>
-                </h3>
-                <p className="text-sm text-texto-suave">
-                  Tire antes de começar a limpeza. Pode mandar várias (ex.: uma de cada reservatório
-                  ou coifa).
-                </p>
-                <FotosOs
-                  clienteId={os.cliente_id}
-                  osId={os.id}
-                  aberta={fotosAbertas}
-                  categoria="foto_antes"
-                  textoVazio="Nenhuma foto de antes ainda."
-                />
-              </div>
+          <Etapa numero={1} titulo="Pontos instalados">
+            {pontos.isPending && <Carregando />}
+            {pontos.isError && <Aviso tipo="erro">{mensagemDeErro(pontos.error)}</Aviso>}
+            {pontos.isSuccess && (
+              <CadastroImplantacao osId={os.id} pontos={pontos.data} aberta={aberta} />
             )}
           </Etapa>
+          <Etapa numero={2} titulo="Sugestão para a próxima visita">
+            <Campo
+              rotulo="Opcional"
+              htmlFor="ex-observacoes"
+              dica="Só se tiver algo a fazer na próxima visita. Ex.: levar mais 2 porta-iscas para o depósito."
+            >
+              <Textarea
+                id="ex-observacoes"
+                rows={3}
+                disabled={!aberta}
+                value={campo('observacoes')}
+                onChange={(e) => alterar({ observacoes: e.target.value })}
+              />
+            </Campo>
+          </Etapa>
+          <Opcional
+            titulo="Horários, produtos, fotos e assinaturas"
+            dica="Nada aqui é obrigatório na implantação. Abra só se quiser registrar."
+          >
+            {chegada}
+            <Etapa titulo="Produtos utilizados">
+              <Produtos osId={os.id} aberta={aberta} />
+            </Etapa>
+            <Etapa titulo="Fotos">
+              <FotosOs clienteId={os.cliente_id} osId={os.id} aberta={fotosAbertas} />
+            </Etapa>
+            {quemAcompanhou}
+            {operador}
+            <Etapa titulo="Término e saída">{gradeHorarios(HORARIOS.slice(2))}</Etapa>
+          </Opcional>
+        </>
+      ) : (
+        <>
+          {chegada}
 
           {pragas ? (
             <ExecucaoPragas
@@ -764,121 +934,29 @@ function Execucao({ os }: { os: OsCompleta }) {
             </Etapa>
           )}
 
-          <Etapa numero={depois + 1} titulo="Quem acompanhou (cliente)">
-            {/* Ninguém do cliente acompanhou: nome, setor e assinatura ficam opcionais (ex.: portaria na saída). */}
-            <button
-              type="button"
-              disabled={!aberta}
-              aria-pressed={!!campos.sem_acompanhamento}
-              onClick={() =>
-                alterar(
-                  campos.sem_acompanhamento
-                    ? { sem_acompanhamento: false, ninguem_para_assinar: false }
-                    : { sem_acompanhamento: true },
-                )
-              }
-              className={
-                campos.sem_acompanhamento
-                  ? 'min-h-12 rounded-xl border-2 border-verde bg-verde px-4 font-bold text-white'
-                  : 'min-h-12 rounded-xl border-2 border-borda bg-white px-4 font-bold'
-              }
-            >
-              Não houve acompanhamento
-            </button>
-            {campos.sem_acompanhamento && (
-              <Aviso tipo="info">
-                Ninguém do cliente acompanhou o serviço. Peça na saída a assinatura de quem recebeu
-                (portaria, recepção…) para mostrar que você esteve lá. Se não tiver ninguém para
-                assinar, toque em “Não tem ninguém para assinar”. Se alguém acompanhou, toque de
-                novo no botão para desmarcar.
-              </Aviso>
-            )}
-            <div className="grid grid-cols-2 gap-3">
-              <Campo rotulo="Nome" htmlFor="ex-resp-nome" obrigatorio={!campos.sem_acompanhamento}>
-                <Input
-                  id="ex-resp-nome"
-                  disabled={!aberta}
-                  value={campo('responsavel_nome')}
-                  onChange={(e) => alterar({ responsavel_nome: e.target.value })}
-                />
-              </Campo>
-              <Campo
-                rotulo="Setor"
-                htmlFor="ex-resp-setor"
-                obrigatorio={!campos.sem_acompanhamento}
-              >
-                <Input
-                  id="ex-resp-setor"
-                  disabled={!aberta}
-                  placeholder={campos.sem_acompanhamento ? 'Ex.: Portaria' : 'Ex.: Manutenção'}
-                  value={campo('responsavel_setor')}
-                  onChange={(e) => alterar({ responsavel_setor: e.target.value })}
-                />
-              </Campo>
-            </div>
-            {campos.sem_acompanhamento && (
-              <button
-                type="button"
-                disabled={!aberta}
-                aria-pressed={!!campos.ninguem_para_assinar}
-                onClick={() => alterar({ ninguem_para_assinar: !campos.ninguem_para_assinar })}
-                className={
-                  campos.ninguem_para_assinar
-                    ? 'min-h-12 rounded-xl border-2 border-verde bg-verde px-4 font-bold text-white'
-                    : 'min-h-12 rounded-xl border-2 border-borda bg-white px-4 font-bold'
-                }
-              >
-                Não tem ninguém para assinar
-              </button>
-            )}
-            {!(campos.sem_acompanhamento && campos.ninguem_para_assinar) && (
-              <QuadroAssinatura
-                titulo={
-                  campos.sem_acompanhamento
-                    ? 'Assinatura de quem recebeu na saída (obrigatória)'
-                    : 'Assinatura de quem acompanhou'
-                }
-                feita={!!campos.assinatura_cliente_id}
-                aberta={aberta}
-                ocupado={assinando === 'cliente'}
-                aoConfirmar={(img) => assinar('cliente', img)}
-                aoRefazer={() => alterar({ assinatura_cliente_id: null })}
-              />
-            )}
-          </Etapa>
-
-          <Etapa numero={depois + 2} titulo="Operador">
-            <Campo rotulo="Seu nome completo" htmlFor="ex-operador" obrigatorio>
-              <Input
-                id="ex-operador"
-                disabled={!aberta}
-                value={campo('operador_nome')}
-                onChange={(e) => alterar({ operador_nome: e.target.value })}
-              />
-            </Campo>
-            <QuadroAssinatura
-              titulo="Seu visto"
-              feita={!!campos.assinatura_operador_id}
-              aberta={aberta}
-              ocupado={assinando === 'operador'}
-              aoConfirmar={(img) => assinar('operador', img)}
-              aoRefazer={() => alterar({ assinatura_operador_id: null })}
-            />
-          </Etapa>
+          {quemAcompanhou}
+          {operador}
         </>
       )}
 
-      <Etapa numero={naoRealizado ? 1 : depois + 3} titulo="Término e saída">
-        <p className="text-sm text-texto-suave">
-          Registre ao terminar o serviço e ao sair do cliente. Depois toque em Concluir OS.
-        </p>
-        {gradeHorarios(HORARIOS.slice(2))}
+      <Etapa
+        numero={implantacao ? undefined : naoRealizado ? 1 : depois + 3}
+        titulo={implantacao ? 'Não deu para fazer?' : 'Término e saída'}
+      >
+        {!implantacao && (
+          <>
+            <p className="text-sm text-texto-suave">
+              Registre ao terminar o serviço e ao sair do cliente. Depois toque em Concluir OS.
+            </p>
+            {gradeHorarios(HORARIOS.slice(2))}
+          </>
+        )}
         {foraDeOrdem && (
           <Aviso tipo="erro">
             Confira os horários: {foraDeOrdem}. A ordem é chegada, início, término e saída.
           </Aviso>
         )}
-        <div className="flex flex-col gap-2 border-t border-borda pt-3">
+        <div className={cn('flex flex-col gap-2', !implantacao && 'border-t border-borda pt-3')}>
           <button
             type="button"
             disabled={!aberta}
@@ -951,16 +1029,19 @@ function Etapa({
   titulo,
   children,
 }: {
-  numero: number
+  /** Sem número: etapa opcional (implantação). */
+  numero?: number
   titulo: string
   children: ReactNode
 }) {
   return (
     <Card className="flex scroll-mt-20 flex-col gap-3" data-etapa={titulo}>
       <h2 className="flex items-center gap-2 font-titulo text-lg font-bold text-verde-escuro">
-        <span className="grid size-8 place-items-center rounded-full bg-lima text-verde-noite">
-          {numero}
-        </span>
+        {numero != null && (
+          <span className="grid size-8 place-items-center rounded-full bg-lima text-verde-noite">
+            {numero}
+          </span>
+        )}
         {titulo}
       </h2>
       {children}
@@ -968,8 +1049,44 @@ function Etapa({
   )
 }
 
+/** Parte fechada da tela, com o que é opcional (implantação). */
+function Opcional({
+  titulo,
+  dica,
+  children,
+}: {
+  titulo: string
+  dica: string
+  children: ReactNode
+}) {
+  const [visivel, setVisivel] = useState(false)
+  return (
+    <>
+      <Card>
+        <button
+          type="button"
+          aria-expanded={visivel}
+          onClick={() => setVisivel((v) => !v)}
+          className="flex min-h-11 w-full items-center justify-between gap-2 text-left"
+        >
+          <span>
+            <span className="block font-semibold text-verde-escuro">{titulo}</span>
+            <span className="block text-sm text-texto-suave">{dica}</span>
+          </span>
+          <ChevronDown
+            className={cn('size-5 shrink-0 transition-transform', visivel && 'rotate-180')}
+            aria-hidden
+          />
+        </button>
+      </Card>
+      {visivel && children}
+    </>
+  )
+}
+
 function QuadroAssinatura({
   titulo,
+  opcional = false,
   feita,
   aberta,
   ocupado,
@@ -977,6 +1094,7 @@ function QuadroAssinatura({
   aoRefazer,
 }: {
   titulo: string
+  opcional?: boolean
   feita: boolean
   aberta: boolean
   ocupado: boolean
@@ -986,7 +1104,7 @@ function QuadroAssinatura({
   return (
     <div className="flex flex-col gap-2">
       <p className="font-semibold">
-        {titulo} <span className="text-perigo">*</span>
+        {titulo} {!opcional && <span className="text-perigo">*</span>}
       </p>
       {feita ? (
         <div className="flex items-center gap-3">

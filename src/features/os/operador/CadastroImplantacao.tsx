@@ -162,9 +162,8 @@ export function CadastroImplantacao({
       <div>
         <p className="font-bold text-verde-escuro">Implantação: cadastre os pontos instalados</p>
         <p className="text-sm text-texto-suave">
-          Escolha a área e diga quantos instalou: o sistema numera em sequência e já deixa cada um
-          respondido como novo. Eles viram a O.S deste local para os próximos atendimentos (o
-          escritório revisa depois).
+          Escolha a área e diga quantos instalou: o sistema numera em sequência. É só isso que
+          precisa preencher; eles viram a O.S deste local para os próximos atendimentos.
         </p>
       </div>
 

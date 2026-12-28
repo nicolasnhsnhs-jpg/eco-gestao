@@ -28,6 +28,8 @@ import {
   type ChecklistPragas,
   type EscopoPragas,
   ordenarPontos,
+  FORMAS_ISCAGEM,
+  TIPOS_ISCA,
 } from '../tipos/pragas'
 import { dosesMarcadas, type ChecklistProgramas, type EscopoProgramas } from '../tipos/programas'
 import { controleDoProduto } from '../tipos/usoProduto'
@@ -528,6 +530,70 @@ function pizzaInsetos(w: EscritorPdf, fonte: PDFFont, todas: PontoOs[]) {
     fatias,
     `${comCaptura} de ${armadilhas.length} armadilhas com captura`,
   )
+}
+
+/** OS de implantação: só o que foi instalado e onde (sem consumo, captura nem nível). */
+export function escreverImplantacao(
+  w: EscritorPdf,
+  fonte: PDFFont,
+  negrito: PDFFont,
+  dados: DadosPragas,
+) {
+  w.secao('Implantação: pontos instalados')
+  for (const { titulo, total, areas } of resumoImplantacao(dados.pontos)) {
+    w.campo(titulo, `${total} no total`)
+    desenharGrade(
+      w,
+      fonte,
+      negrito,
+      areas.map((a) => ({ titulo: a.area, linhas: a.linhas })),
+      titulo,
+    )
+  }
+  if (dados.produtos.length > 0) escreverProdutos(w, dados.produtos)
+}
+
+const TIPOS_INSTALADOS = {
+  porta_isca: 'Porta-iscas',
+  armadilha_luminosa: 'Armadilhas luminosas',
+  feromonio: 'Armadilhas com feromônio',
+  armadilha_moscas: 'Armadilhas de moscas',
+} as const
+
+/** Por tipo e área: "10 un. (nº 1-10) · Porta-isca externo · Isca parafinada". */
+export function resumoImplantacao(pontos: PontoOs[]) {
+  return Object.entries(TIPOS_INSTALADOS).flatMap(([tipo, titulo]) => {
+    const doTipo = pontos.filter((p) => p.tipo === tipo)
+    if (doTipo.length === 0) return []
+    const areas = new Map<string, Map<string, number[]>>()
+    for (const p of doTipo) {
+      const area = p.area.trim()
+      const detalhe = [
+        FORMAS_ISCAGEM[p.forma_iscagem as keyof typeof FORMAS_ISCAGEM],
+        TIPOS_ISCA[p.tipo_isca as keyof typeof TIPOS_ISCA],
+        tipo === 'armadilha_luminosa' && nomeModeloArmadilha(p.modelo_armadilha),
+      ]
+        .filter(Boolean)
+        .join(' · ')
+      const grupos = areas.get(area) ?? new Map<string, number[]>()
+      grupos.set(detalhe, [...(grupos.get(detalhe) ?? []), p.numero])
+      areas.set(area, grupos)
+    }
+    return [
+      {
+        titulo,
+        total: doTipo.length,
+        areas: [...areas].map(([area, grupos]) => ({
+          area,
+          linhas: [...grupos].map(([detalhe, numeros]) =>
+            [`${numeros.length} un. (nº ${escreverFaixas(numeros)})`, detalhe]
+              .filter(Boolean)
+              .join(' · '),
+          ),
+        })),
+      },
+    ]
+  })
 }
 
 export function escreverPragas(

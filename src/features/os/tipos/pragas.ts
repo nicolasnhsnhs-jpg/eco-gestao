@@ -142,9 +142,8 @@ export const FORMAS_PRODUTO = {
 
 export type Nivel = keyof typeof NIVEIS
 
-/** Situação padrão de um porta-isca: placa de cola começa M; as iscas, MS (na implantação, IN). */
-export const situacaoPadrao = (tipoIsca: string | null, implantacao = false) =>
-  tipoIsca === 'CO' ? 'M' : implantacao ? 'IN' : 'MS'
+/** Situação padrão de um porta-isca: placa de cola começa M; as iscas, MS. */
+export const situacaoPadrao = (tipoIsca: string | null) => (tipoIsca === 'CO' ? 'M' : 'MS')
 
 /** Áreas mais comuns, oferecidas como botão na implantação. */
 export const AREAS_COMUNS = [

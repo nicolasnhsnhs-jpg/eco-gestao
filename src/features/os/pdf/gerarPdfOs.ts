@@ -20,6 +20,7 @@ import { areasAtendidas, type ChecklistAreas } from '../EscopoAreas'
 import { descreverReservatorio, ultimaLimpeza } from '../EscopoReservatorio'
 import {
   buscarDadosPragas,
+  escreverImplantacao,
   escreverPragas,
   escreverProdutos,
   escreverProgramas,
@@ -447,12 +448,21 @@ export async function gerarPdfOs(
 
   w.secao('Execução')
   w.campo('Data', formatarData(e?.data))
-  w.campo('Veículo', os.veiculo ? nomeVeiculo(os.veiculo) : '')
-  w.campo('KM na chegada', e?.km_chegada?.toLocaleString('pt-BR'))
-  w.campo(
-    'Horários',
-    `Chegada ${hora(e?.hora_chegada ?? null)} · Início ${hora(e?.hora_inicio ?? null)} · Término ${hora(e?.hora_termino ?? null)} · Saída ${hora(e?.hora_saida ?? null)}`,
-  )
+  // Implantação sem nada disso preenchido: não sai uma lista de traços.
+  if (!(
+    os.implantacao &&
+    !e?.hora_chegada &&
+    !e?.hora_inicio &&
+    !e?.hora_termino &&
+    !e?.hora_saida
+  )) {
+    w.campo('Veículo', os.veiculo ? nomeVeiculo(os.veiculo) : '')
+    w.campo('KM na chegada', e?.km_chegada?.toLocaleString('pt-BR'))
+    w.campo(
+      'Horários',
+      `Chegada ${hora(e?.hora_chegada ?? null)} · Início ${hora(e?.hora_inicio ?? null)} · Término ${hora(e?.hora_termino ?? null)} · Saída ${hora(e?.hora_saida ?? null)}`,
+    )
+  }
   if (os.tipo?.registra_residuo) {
     const r = residuoDoChecklist(e?.checklist)
     w.campo('Quantidade sugada', quantidadeValida(r) ? formatarM3(r.quantidade_m3!) : '')
@@ -490,8 +500,13 @@ export async function gerarPdfOs(
     escreverProgramas(w, os.escopo, e?.checklist)
     if (pragas) escreverProdutos(w, pragas.produtos)
   }
-  w.campo('Observações', e?.observacoes)
-  if (pragas && os.tipo?.formulario_os === 'pragas') escreverPragas(w, normal, negrito, os, pragas)
+  // Implantação: o único texto é a sugestão do técnico (só sai se ele escreveu).
+  const implantacao = os.tipo?.formulario_os === 'pragas' && os.implantacao
+  if (!implantacao) w.campo('Observações', e?.observacoes)
+  else if (e?.observacoes?.trim()) w.campo('Próxima visita', e.observacoes)
+  if (pragas && implantacao) escreverImplantacao(w, normal, negrito, pragas)
+  else if (pragas && os.tipo?.formulario_os === 'pragas')
+    escreverPragas(w, normal, negrito, os, pragas)
   if (pragas && os.tipo?.formulario_os === 'coifa') escreverCoifa(w, os, pragas.pontos)
   if (pragas && os.tipo?.formulario_os === 'bebedouro') escreverBebedouro(w, os, pragas.pontos)
   if (pragas && os.tipo?.formulario_os === 'telas') escreverTelas(w, os, pragas.pontos)
@@ -559,6 +574,8 @@ export async function gerarPdfOs(
     [assinaturaCliente, rotuloCliente, quemAssinou],
     [assinaturaOperador, 'Operador', e?.operador_nome ?? ''],
   ] as const) {
+    // Na implantação ninguém é obrigado a assinar: quadro vazio não sai.
+    if (implantacao && !arquivo && !nome) continue
     const bytes = arquivo && imagens.get(arquivo.id)
     quadros.push({ imagem: bytes ? await pdf.embedJpg(bytes) : null, nome, rotulo })
   }
@@ -571,6 +588,7 @@ export async function gerarPdfOs(
     })
   }
 
+  if (quadros.length === 0) return pdf.save()
   w.secao('Assinaturas')
   w.garantir(150)
   const espaco = 16
@@ -578,7 +596,7 @@ export async function gerarPdfOs(
   const xDe = (i: number) => MARGEM + i * (coluna + espaco)
   for (const [i, q] of quadros.entries()) {
     if (!q.imagem) continue
-    if (i < 2) {
+    if (q.rotulo !== 'Responsável técnica') {
       w.imagem(q.imagem, xDe(i), coluna, 70)
     } else {
       // Assinatura escaneada: sem moldura, com a linha embaixo.

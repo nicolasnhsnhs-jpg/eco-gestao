@@ -465,3 +465,18 @@ describe('fotos de antes e depois', () => {
     expect(falta).toEqual([])
   })
 })
+
+describe('implantação', () => {
+  const conferir = (pontos: Parameters<typeof pendenciasLocais>[2], implantacao = true) =>
+    pendenciasLocais('pragas', {}, pontos, undefined, null, 'insetos_roedores', false, implantacao)
+
+  it('só os pontos instalados são obrigatórios', () => {
+    expect(conferir([])).toEqual(['pontos instalados'])
+    expect(conferir([{ tipo: 'porta_isca', numero: 1 } as never])).toEqual([])
+  })
+
+  it('a visita de monitoramento continua pedindo tudo', () => {
+    expect(conferir([], false)).toContain('nível de infestação de roedores')
+    expect(conferir([], false)).toContain('horário de chegada')
+  })
+})
