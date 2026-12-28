@@ -401,9 +401,10 @@ function FormAgendamento({
             <span>
               <span className="font-semibold">OS de implantação</span>
               <span className="block text-sm text-texto-suave">
-                O técnico cadastra em campo os porta-iscas e armadilhas que instalar (área, número,
-                forma de iscagem e tipo de isca). Eles vão para a O.S salva deste local: depois da
-                conferência, ela fica pronta para os próximos atendimentos.
+                O técnico cadastra em campo os porta-iscas e armadilhas que instalar (área e
+                quantidade) e o formulário vem enxuto, com cada ponto já respondido como novo. Eles
+                vão para a O.S salva deste local: depois da conferência, ela fica pronta para os
+                próximos atendimentos.
               </span>
             </span>
           </label>

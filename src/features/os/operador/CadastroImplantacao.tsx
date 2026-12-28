@@ -5,13 +5,16 @@ import { Aviso } from '@/components/ui/Aviso'
 import { Button } from '@/components/ui/Button'
 import { Campo, Input, Select } from '@/components/ui/Campo'
 import { mensagemDeErro } from '@/lib/erros'
+import { cn } from '@/lib/utils'
 
 import { useImplantacao, type PontoImplantacao, type PontoOs } from '../pragasApi'
 import {
+  AREAS_COMUNS,
   escreverFaixas,
   FORMAS_ISCAGEM,
   lerFaixas,
   MODELOS_ARMADILHA,
+  numerosEmSequencia,
   TIPOS_ISCA,
 } from '../tipos/pragas'
 
@@ -56,6 +59,11 @@ export function CadastroImplantacao({
   const { adicionar, remover } = useImplantacao(osId)
   const [tipo, setTipo] = useState<PontoImplantacao['tipo']>('porta_isca')
   const [area, setArea] = useState('')
+  const [quantidade, setQuantidade] = useState('')
+  /** Vazio = continua do próximo número livre. */
+  const [inicio, setInicio] = useState('')
+  // Números salteados (3, 7, 12-15): o técnico digita, em vez de só a quantidade.
+  const [salteados, setSalteados] = useState(false)
   const [numeros, setNumeros] = useState('')
   const [forma, setForma] = useState('PIE')
   const [tipoIsca, setTipoIsca] = useState('IP')
@@ -63,20 +71,37 @@ export function CadastroImplantacao({
   const [erro, setErro] = useState<string | null>(null)
   const [sucesso, setSucesso] = useState<string | null>(null)
 
-  const areas = [...new Set(pontos.map((p) => p.area.trim()))].sort((a, b) =>
+  const usadas = [...new Set(pontos.map((p) => p.area.trim()))].sort((a, b) =>
     a.localeCompare(b, 'pt-BR'),
   )
+  // As áreas já usadas primeiro; depois as comuns que ainda não apareceram.
+  const areas = [...usadas, ...AREAS_COMUNS.filter((c) => !usadas.some((u) => mesmaArea(u, c)))]
   const doTipo = pontos.filter((p) => p.tipo === tipo)
   const proximo = Math.max(0, ...doTipo.map((p) => p.numero)) + 1
+  const sequencia = numerosEmSequencia(Number(inicio || proximo), Number(quantidade || 0))
+
+  function escolherArea(nome: string) {
+    setArea(nome)
+    // Porta-isca lá fora é externo; nas outras áreas da lista, interno. Isca exposta fica.
+    if (forma !== 'IE' && AREAS_COMUNS.some((c) => c === nome))
+      setForma(nome === 'Área externa' ? 'PIE' : 'PII')
+  }
 
   async function cadastrar(e: React.FormEvent) {
     e.preventDefault()
     setErro(null)
     setSucesso(null)
     if (!area.trim()) return setErro('Diga a área onde está instalando.')
-    const { numeros: lista, invalidos } = lerFaixas(numeros)
-    if (invalidos.length) return setErro(`Não entendi: ${invalidos.join(', ')}.`)
-    if (!lista.length) return setErro('Diga o número (ou os números: 1-10, 15).')
+    let lista: number[]
+    if (salteados) {
+      const lido = lerFaixas(numeros)
+      if (lido.invalidos.length) return setErro(`Não entendi: ${lido.invalidos.join(', ')}.`)
+      if (!lido.numeros.length) return setErro('Diga o número (ou os números: 1-10, 15).')
+      lista = lido.numeros
+    } else {
+      if (!sequencia) return setErro('Diga quantos está instalando nesta área (de 1 a 500).')
+      lista = sequencia
+    }
     const repetidos = lista.filter((n) =>
       doTipo.some((p) => p.numero === n && mesmaArea(p.area, area)),
     )
@@ -97,9 +122,11 @@ export function CadastroImplantacao({
         })),
       )
       setSucesso(
-        `${lista.length > 1 ? `${lista.length} pontos cadastrados` : 'Ponto cadastrado'} em ${area.trim()}.`,
+        `${lista.length > 1 ? `${lista.length} pontos cadastrados` : 'Ponto cadastrado'} em ${area.trim()} (nº ${escreverFaixas(lista)}).`,
       )
       setNumeros('')
+      setQuantidade('')
+      setInicio('')
     } catch (e) {
       setErro(mensagemDeErro(e))
     }
@@ -135,8 +162,9 @@ export function CadastroImplantacao({
       <div>
         <p className="font-bold text-verde-escuro">Implantação: cadastre os pontos instalados</p>
         <p className="text-sm text-texto-suave">
-          Para cada área, diga os números, a forma de iscagem e o tipo de isca. Eles viram a O.S
-          deste local para os próximos atendimentos (o escritório revisa depois).
+          Escolha a área e diga quantos instalou: o sistema numera em sequência e já deixa cada um
+          respondido como novo. Eles viram a O.S deste local para os próximos atendimentos (o
+          escritório revisa depois).
         </p>
       </div>
 
@@ -155,29 +183,86 @@ export function CadastroImplantacao({
               ))}
             </Select>
           </Campo>
-          <Campo rotulo="Área" htmlFor="imp-area">
-            <Input
-              id="imp-area"
-              list="imp-areas"
-              placeholder="Ex.: Área externa, Depósito"
-              value={area}
-              onChange={(e) => setArea(e.target.value)}
-            />
-            <datalist id="imp-areas">
-              {areas.map((a) => (
-                <option key={a} value={a} />
-              ))}
-            </datalist>
-          </Campo>
-          <Campo rotulo="Números" htmlFor="imp-numeros" dica="Um ou vários: 1-10, 15">
-            <Input
-              id="imp-numeros"
-              inputMode="numeric"
-              placeholder={String(proximo)}
-              value={numeros}
-              onChange={(e) => setNumeros(e.target.value)}
-            />
-          </Campo>
+          <div className="flex flex-col gap-2 sm:col-span-2">
+            <Campo rotulo="Área" htmlFor="imp-area">
+              <Input
+                id="imp-area"
+                placeholder="Toque numa abaixo ou digite outra"
+                autoComplete="off"
+                value={area}
+                onChange={(e) => setArea(e.target.value)}
+              />
+            </Campo>
+            <div className="flex flex-wrap gap-2">
+              {areas.map((a) => {
+                const escolhida = mesmaArea(a, area)
+                return (
+                  <button
+                    key={a}
+                    type="button"
+                    aria-pressed={escolhida}
+                    onClick={() => escolherArea(a)}
+                    className={cn(
+                      'min-h-11 rounded-lg border px-3 text-sm font-semibold',
+                      escolhida
+                        ? 'border-verde bg-verde text-white'
+                        : 'border-borda bg-white text-texto',
+                    )}
+                  >
+                    {a}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+          {salteados ? (
+            <Campo
+              rotulo="Números"
+              htmlFor="imp-numeros"
+              dica="Um ou vários: 1-10, 15"
+              className="sm:col-span-2"
+            >
+              <Input
+                id="imp-numeros"
+                // Teclado normal: o numérico do iPhone não tem vírgula nem hífen.
+                inputMode="text"
+                autoComplete="off"
+                placeholder={String(proximo)}
+                value={numeros}
+                onChange={(e) => setNumeros(e.target.value)}
+              />
+            </Campo>
+          ) : (
+            <div className="grid grid-cols-2 gap-3 sm:col-span-2">
+              <Campo rotulo="Quantos" htmlFor="imp-quantidade">
+                <Input
+                  id="imp-quantidade"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  placeholder="Ex.: 10"
+                  value={quantidade}
+                  onChange={(e) => setQuantidade(e.target.value.replace(/\D/g, ''))}
+                />
+              </Campo>
+              <Campo rotulo="Começa no nº" htmlFor="imp-inicio">
+                <Input
+                  id="imp-inicio"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  placeholder={String(proximo)}
+                  value={inicio}
+                  onChange={(e) => setInicio(e.target.value.replace(/\D/g, ''))}
+                />
+              </Campo>
+            </div>
+          )}
+          <button
+            type="button"
+            className="min-h-11 text-left text-sm font-semibold text-verde underline sm:col-span-2"
+            onClick={() => setSalteados((v) => !v)}
+          >
+            {salteados ? 'Cadastrar pela quantidade' : 'Os números não são seguidos? Digite quais'}
+          </button>
           {tipo === 'porta_isca' && (
             <>
               <Campo rotulo="Forma de iscagem" htmlFor="imp-forma">
@@ -217,7 +302,11 @@ export function CadastroImplantacao({
           )}
           <Button type="submit" className="sm:col-span-2" disabled={adicionar.isPending}>
             <Plus className="size-4" aria-hidden />
-            {adicionar.isPending ? 'Cadastrando…' : 'Cadastrar'}
+            {adicionar.isPending
+              ? 'Cadastrando…'
+              : !salteados && sequencia
+                ? `Cadastrar nº ${escreverFaixas(sequencia)}`
+                : 'Cadastrar'}
           </Button>
         </form>
       )}

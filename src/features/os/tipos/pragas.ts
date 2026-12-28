@@ -142,8 +142,32 @@ export const FORMAS_PRODUTO = {
 
 export type Nivel = keyof typeof NIVEIS
 
-/** Situação padrão de um porta-isca: placa de cola começa M; as iscas, MS. */
-export const situacaoPadrao = (tipoIsca: string | null) => (tipoIsca === 'CO' ? 'M' : 'MS')
+/** Situação padrão de um porta-isca: placa de cola começa M; as iscas, MS (na implantação, IN). */
+export const situacaoPadrao = (tipoIsca: string | null, implantacao = false) =>
+  tipoIsca === 'CO' ? 'M' : implantacao ? 'IN' : 'MS'
+
+/** Áreas mais comuns, oferecidas como botão na implantação. */
+export const AREAS_COMUNS = [
+  'Área externa',
+  'Área interna',
+  'Depósito',
+  'Produção',
+  'Expedição',
+  'Recebimento',
+  'Cozinha',
+  'Refeitório',
+] as const
+
+/**
+ * Números de quem cadastra por quantidade: 10 a partir do 11 → 11 a 20. Devolve null
+ * quando a quantidade ou o início não servem (no máximo 500 de uma vez, até o 9999).
+ */
+export function numerosEmSequencia(inicio: number, quantidade: number): number[] | null {
+  if (!Number.isInteger(inicio) || !Number.isInteger(quantidade)) return null
+  if (inicio < 1 || quantidade < 1 || quantidade > 500) return null
+  if (inicio + quantidade - 1 > 9999) return null
+  return Array.from({ length: quantidade }, (_, i) => inicio + i)
+}
 
 /**
  * Lê uma lista de números com faixas: "12, 15, 40-45" → [12, 15, 40, …, 45].

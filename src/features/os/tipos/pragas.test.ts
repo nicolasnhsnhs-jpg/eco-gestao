@@ -1,6 +1,34 @@
 import { describe, expect, it } from 'vitest'
 
-import { escreverFaixas, lerFaixas, nivelPorContagem, sugerirNivelRoedores } from './pragas'
+import {
+  escreverFaixas,
+  lerFaixas,
+  nivelPorContagem,
+  numerosEmSequencia,
+  situacaoPadrao,
+  sugerirNivelRoedores,
+} from './pragas'
+
+describe('numerosEmSequencia', () => {
+  it('continua do número informado', () => {
+    expect(numerosEmSequencia(11, 3)).toEqual([11, 12, 13])
+  })
+
+  it('recusa quantidade zerada, grande demais ou número acima de 9999', () => {
+    expect(numerosEmSequencia(1, 0)).toBeNull()
+    expect(numerosEmSequencia(1, 501)).toBeNull()
+    expect(numerosEmSequencia(9999, 2)).toBeNull()
+    expect(numerosEmSequencia(0, 5)).toBeNull()
+  })
+})
+
+describe('situacaoPadrao', () => {
+  it('na implantação a isca é nova; a placa de cola continua M', () => {
+    expect(situacaoPadrao('IP')).toBe('MS')
+    expect(situacaoPadrao('IP', true)).toBe('IN')
+    expect(situacaoPadrao('CO', true)).toBe('M')
+  })
+})
 
 describe('lerFaixas', () => {
   it('entende números soltos e faixas', () => {
