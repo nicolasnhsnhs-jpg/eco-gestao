@@ -3,7 +3,7 @@ import { FunctionsHttpError } from '@supabase/supabase-js'
 
 import { nomeSeguro, TAMANHO_MAXIMO } from '@/lib/arquivos'
 import type { Database, TablesInsert } from '@/lib/database.types'
-import { hojeISO } from '@/lib/datas'
+import { hojeISO, somarMeses } from '@/lib/datas'
 import { supabase } from '@/lib/supabase'
 import { UNIDADE } from '@/lib/unidade'
 
@@ -41,8 +41,8 @@ const RELACOES = `
 export type FiltroNotas = {
   /** "2026-11" (mês de competência) ou vazio = todos. */
   mes: string
-  /** "2026-11-10" (dia da emissão) ou vazio = todos. */
-  dia?: string
+  /** "2026-11" (mês da emissão, e não da competência) ou vazio = todos. */
+  mesEmissao?: string
   tipo: TipoNota | 'todos'
   status: StatusNota | 'todos'
   busca: string
@@ -64,7 +64,10 @@ export function useNotasFiscais(filtro: FiltroNotas) {
         .limit(1000)
 
       if (filtro.mes) consulta = consulta.eq('competencia', `${filtro.mes}-01`)
-      if (filtro.dia) consulta = consulta.eq('data_emissao', filtro.dia)
+      if (filtro.mesEmissao) {
+        const inicio = `${filtro.mesEmissao}-01`
+        consulta = consulta.gte('data_emissao', inicio).lt('data_emissao', somarMeses(inicio, 1))
+      }
       if (filtro.tipo !== 'todos') consulta = consulta.eq('tipo', filtro.tipo)
       if (filtro.status === 'emitida' && filtro.comSubstituidas)
         consulta = consulta.or(FILTRO_EMITIDAS_E_SUBSTITUIDAS)

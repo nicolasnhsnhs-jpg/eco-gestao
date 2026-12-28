@@ -8,7 +8,7 @@ import { Card } from '@/components/ui/Card'
 import { Input, Select } from '@/components/ui/Campo'
 import { Carregando } from '@/components/ui/Carregando'
 import { Etiqueta } from '@/components/ui/Etiqueta'
-import { formatarData, formatarMes, hojeISO } from '@/lib/datas'
+import { formatarData, formatarMes, hojeISO, mesDe } from '@/lib/datas'
 import { formatarReais } from '@/lib/dinheiro'
 import { juntarEmails } from '@/lib/emails'
 import { mensagemDeErro } from '@/lib/erros'
@@ -79,12 +79,13 @@ function ordenarNotas(notas: NotaFiscalCompleta[], ordem: Ordem) {
 export function NotasFiscaisPage() {
   // Filtros no endereço (?mes=2026-11&tipo=contrato…): "voltar" mantém tudo.
   const [parametros, setParametros] = useSearchParams()
-  // Modo antecipar: só notas emitidas com a conta a receber em aberto, filtradas pelo dia
-  // da emissão (?antecipar=1&dia=2026-11-10), com caixinhas para escolher.
+  // Modo antecipar: só notas emitidas com a conta a receber em aberto, do mês inteiro
+  // da emissão (?antecipar=1&emissao=2026-11), com caixinhas para escolher. O dia (&dia=2026-11-10)
+  // só encurta a lista na tela: as marcadas dos outros dias continuam valendo.
   const antecipando = parametros.get('antecipar') === '1'
   const filtro: FiltroNotas = {
     mes: antecipando ? '' : (parametros.get('mes') ?? ''),
-    dia: antecipando ? (parametros.get('dia') ?? '') : '',
+    mesEmissao: antecipando ? (parametros.get('emissao') ?? '') : '',
     tipo: (parametros.get('tipo') as FiltroNotas['tipo']) ?? 'todos',
     status: antecipando
       ? 'emitida'
@@ -93,6 +94,7 @@ export function NotasFiscaisPage() {
     // As substituídas pelo sistema continuam aparecendo nas emitidas, marcadas.
     comSubstituidas: !antecipando,
   }
+  const dia = antecipando ? (parametros.get('dia') ?? '') : ''
   const buscaAtrasada = useValorAtrasado(filtro.busca)
   const notas = useNotasFiscais({ ...filtro, busca: buscaAtrasada })
   const ambiente = useAmbienteNfse()
@@ -112,6 +114,8 @@ export function NotasFiscaisPage() {
     const novos = new URLSearchParams(parametros)
     if (valor) novos.set(chave, valor)
     else novos.delete(chave)
+    // Trocou o mês da emissão: o dia escolhido era do outro mês.
+    if (chave === 'emissao') novos.delete('dia')
     setParametros(novos, { replace: true })
   }
 
@@ -119,9 +123,11 @@ export function NotasFiscaisPage() {
     const novos = new URLSearchParams(parametros)
     if (ligar) {
       novos.set('antecipar', '1')
-      novos.set('dia', hojeISO())
+      novos.set('emissao', mesDe(hojeISO()))
+      novos.delete('dia')
     } else {
       novos.delete('antecipar')
+      novos.delete('emissao')
       novos.delete('dia')
     }
     setParametros(novos, { replace: true })
@@ -132,11 +138,17 @@ export function NotasFiscaisPage() {
   const ordem =
     (parametros.get('ordem') as Ordem) || (filtro.status === 'rascunho' ? 'az' : 'numero')
   const todasDoFiltro = ordenarNotas(notas.data ?? [], ordem)
-  // Na antecipação só aparecem as que dá para antecipar; as outras do dia são contadas à parte.
-  const lista = antecipando ? todasDoFiltro.filter((n) => contaParaAntecipar(n)) : todasDoFiltro
-  const foraDaAntecipacao = todasDoFiltro.length - lista.length
-  // Só valem as marcadas que ainda aparecem na lista (o filtro pode ter mudado).
-  const notasMarcadas = antecipando ? lista.filter((n) => marcadas.has(n.id)) : []
+  // Na antecipação só aparecem as que dá para antecipar; as outras são contadas à parte.
+  const doMes = antecipando ? todasDoFiltro.filter((n) => contaParaAntecipar(n)) : todasDoFiltro
+  const doDia = (n: NotaFiscalCompleta) => !dia || n.data_emissao === dia
+  const lista = doMes.filter(doDia)
+  const foraDaAntecipacao = todasDoFiltro.filter(doDia).length - lista.length
+  // Dias do mês que têm nota para antecipar (e o escolhido, mesmo que já não tenha mais).
+  const diasComNota = [
+    ...new Set([...doMes.map((n) => n.data_emissao), dia].filter((d): d is string => !!d)),
+  ].sort()
+  // Valem as marcadas de todos os dias do mês, mesmo com a lista mostrando um dia só.
+  const notasMarcadas = antecipando ? doMes.filter((n) => marcadas.has(n.id)) : []
   const contasMarcadas = notasMarcadas.map((n) => contaParaAntecipar(n)!)
   const somar = (lista: NotaFiscalCompleta[]) =>
     lista.reduce((s, n) => s + Number(n.valor_servico), 0)
@@ -179,10 +191,11 @@ export function NotasFiscaisPage() {
       {antecipando && (
         <div className="mb-4">
           <Aviso>
-            Escolha o <strong>dia da emissão</strong>, marque as notas que foram antecipadas e toque
-            em <strong>Antecipar</strong>. Aparecem as notas com a conta a receber em aberto e as
-            avulsas ainda sem conta (o sistema acha a conta do cliente ou cria uma no Sicredi); os
-            vencimentos dos clientes continuam registrados e no saldo entra só o que caiu na conta.{' '}
+            Marque as notas que foram antecipadas, de um ou de vários dias do mês, e toque em{' '}
+            <strong>Antecipar</strong>. Aparecem as notas emitidas no mês, com a conta a receber em
+            aberto e as avulsas ainda sem conta (o sistema acha a conta do cliente ou cria uma no
+            Sicredi); os vencimentos dos clientes continuam registrados e no saldo entra só o que
+            caiu na conta.{' '}
             <Link to="/financeiro/antecipacoes" className="font-semibold underline">
               Ver antecipações feitas
             </Link>
@@ -190,7 +203,12 @@ export function NotasFiscaisPage() {
         </div>
       )}
 
-      <Card className="mb-4 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-5">
+      <Card
+        className={cn(
+          'mb-4 grid gap-3 p-4 sm:grid-cols-2',
+          antecipando ? 'lg:grid-cols-3' : 'lg:grid-cols-5',
+        )}
+      >
         <label className="relative sm:col-span-2 lg:col-span-1">
           <span className="sr-only">
             Buscar pelo cliente, CNPJ, número da nota, da O.S ou descrição
@@ -228,13 +246,27 @@ export function NotasFiscaisPage() {
           <option value="todos">Todas</option>
         </Select>
         {antecipando ? (
-          <Input
-            type="date"
-            aria-label="Dia da emissão"
-            title="Dia da emissão (vazio = todos)"
-            value={filtro.dia}
-            onChange={(e) => mudar('dia', e.target.value)}
-          />
+          <>
+            <Input
+              type="month"
+              aria-label="Mês da emissão"
+              title="Mês da emissão (vazio = todos)"
+              value={filtro.mesEmissao}
+              onChange={(e) => mudar('emissao', e.target.value)}
+            />
+            <Select
+              aria-label="Dia da emissão"
+              value={dia}
+              onChange={(e) => mudar('dia', e.target.value)}
+            >
+              <option value="">Todos os dias</option>
+              {diasComNota.map((d) => (
+                <option key={d} value={d}>
+                  {formatarData(d)}
+                </option>
+              ))}
+            </Select>
+          </>
         ) : (
           <Input
             type="month"
@@ -566,6 +598,15 @@ function MarcarTodas({
   rotulo?: string
 }) {
   const todas = lista.length > 0 && lista.every((n) => marcadas.has(n.id))
+  // Mexe só nas que estão na lista: na antecipação, as marcadas de outro dia ficam.
+  function alternar() {
+    const novas = new Set(marcadas)
+    for (const n of lista) {
+      if (todas) novas.delete(n.id)
+      else novas.add(n.id)
+    }
+    aoMarcar(novas)
+  }
   return (
     <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
       <input
@@ -573,7 +614,7 @@ function MarcarTodas({
         className="size-5 accent-verde"
         checked={todas}
         disabled={disabled || lista.length === 0}
-        onChange={() => aoMarcar(todas ? new Set() : new Set(lista.map((n) => n.id)))}
+        onChange={alternar}
       />
       {rotulo} ({lista.length})
     </label>
