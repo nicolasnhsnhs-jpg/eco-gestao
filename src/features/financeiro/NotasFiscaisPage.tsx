@@ -20,6 +20,8 @@ import { totalBruto } from './antecipacao'
 import {
   aceitaBoletoEmLote,
   contaParaAntecipar,
+  mesDaVirada,
+  naVirada,
   oQueFoiEnviado,
   osDaNota,
   substituidaPela,
@@ -99,8 +101,19 @@ export function NotasFiscaisPage() {
   const notas = useNotasFiscais({ ...filtro, busca: buscaAtrasada })
   const ambiente = useAmbienteNfse()
   const configBoleto = useConfigBoleto()
+  // Os rascunhos de contrato do dia 1 ficam numa aba própria, sem misturar com os do dia a dia.
+  const nosRascunhos = !antecipando && filtro.status === 'rascunho'
+  const todosRascunhos = useNotasFiscais(TODOS_OS_RASCUNHOS)
+  const virada = nosRascunhos ? mesDaVirada(todosRascunhos.data ?? [], hojeISO()) : null
+  // O aviso do sistema abre com o mês no endereço (?status=rascunho&mes=2027-01).
+  const abaVirada =
+    !!virada &&
+    (parametros.get('aba')
+      ? parametros.get('aba') === 'dia1'
+      : !!filtro.mes && filtro.mes === mesDe(virada))
+  const viradaBloqueada = abaVirada && virada > hojeISO()
   // Na lista de rascunhos, com a emissão ligada: marcar várias e emitir de uma vez.
-  const emLote = !antecipando && filtro.status === 'rascunho' && ambiente.data === 'producao'
+  const emLote = nosRascunhos && !viradaBloqueada && ambiente.data === 'producao'
   // Na lista de emitidas, com um banco ligado: marcar as sem boleto e gerar de uma vez.
   // Só com o mês escolhido no filtro, para não pegar as notas antigas que nunca tiveram boleto.
   const bancoLigado = BANCOS_DA_UNIDADE.some((b) => configBoleto.data?.ambiente[b] === 'producao')
@@ -116,7 +129,17 @@ export function NotasFiscaisPage() {
     else novos.delete(chave)
     // Trocou o mês da emissão: o dia escolhido era do outro mês.
     if (chave === 'emissao') novos.delete('dia')
+    // Trocou o mês ou a situação: a aba dos rascunhos volta a ser a do filtro.
+    if (chave === 'mes' || chave === 'status') novos.delete('aba')
     setParametros(novos, { replace: true })
+  }
+
+  function abrirAba(aba: 'outros' | 'dia1') {
+    const novos = new URLSearchParams(parametros)
+    novos.set('aba', aba)
+    novos.delete('mes')
+    setParametros(novos, { replace: true })
+    setMarcadas(new Set())
   }
 
   function alternarAntecipacao(ligar: boolean) {
@@ -137,7 +160,9 @@ export function NotasFiscaisPage() {
   // Ordem da lista: rascunho (ainda sem número) vem de A a Z; as outras pelo número.
   const ordem =
     (parametros.get('ordem') as Ordem) || (filtro.status === 'rascunho' ? 'az' : 'numero')
-  const todasDoFiltro = ordenarNotas(notas.data ?? [], ordem)
+  const todasDoFiltro = ordenarNotas(notas.data ?? [], ordem).filter(
+    (n) => !virada || naVirada(n, virada) === abaVirada,
+  )
   // Na antecipação só aparecem as que dá para antecipar; as outras são contadas à parte.
   const doMes = antecipando ? todasDoFiltro.filter((n) => contaParaAntecipar(n)) : todasDoFiltro
   const doDia = (n: NotaFiscalCompleta) => !dia || n.data_emissao === dia
@@ -286,6 +311,42 @@ export function NotasFiscaisPage() {
       </Card>
 
       {!antecipando && <RascunhosDoMes />}
+
+      {virada && (
+        <div
+          role="group"
+          aria-label="Quais rascunhos"
+          className="mb-4 flex flex-wrap gap-1 rounded-xl border border-borda bg-white p-1"
+        >
+          {(['outros', 'dia1'] as const).map((aba) => {
+            const ativa = (aba === 'dia1') === abaVirada
+            const quantas = (todosRascunhos.data ?? []).filter(
+              (n) => naVirada(n, virada) === (aba === 'dia1'),
+            ).length
+            return (
+              <button
+                key={aba}
+                type="button"
+                aria-pressed={ativa}
+                onClick={() => abrirAba(aba)}
+                className={cn(
+                  'min-h-11 flex-1 rounded-lg px-4 text-sm font-semibold',
+                  ativa ? 'bg-verde text-white' : 'text-verde-escuro hover:bg-lima-claro',
+                )}
+              >
+                {aba === 'dia1' ? `Rascunhos para ${diaCurto(virada)}` : 'Outros rascunhos'} (
+                {quantas})
+              </button>
+            )
+          })}
+        </div>
+      )}
+      {viradaBloqueada && (
+        <p className="mb-3 text-sm text-texto-suave">
+          Notas de contrato para conferir agora. A emissão fica liberada a partir de{' '}
+          {formatarData(virada)}.
+        </p>
+      )}
 
       {notas.isError && <Aviso tipo="erro">{mensagemDeErro(notas.error)}</Aviso>}
       {notas.isPending && <Carregando />}
@@ -484,24 +545,52 @@ export function LinhaNota({
   )
 }
 
-/** Aviso no topo: notas do mês montadas pelo sistema que ainda não foram emitidas. */
+const TODOS_OS_RASCUNHOS: FiltroNotas = { mes: '', tipo: 'todos', status: 'rascunho', busca: '' }
+
+/** "2027-01-01" → "01/01/27". */
+const diaCurto = (iso: string) => formatarData(iso).replace(/\d{2}(\d{2})$/, '$1')
+
+/** Aviso no topo: rascunhos que ainda não foram emitidos; os do dia 1 contam à parte. */
 function RascunhosDoMes() {
   const [parametros, setParametros] = useSearchParams()
-  const rascunhos = useNotasFiscais({ mes: '', tipo: 'todos', status: 'rascunho', busca: '' })
-  const total = rascunhos.data?.length ?? 0
-  if (total === 0 || parametros.get('status') === 'rascunho') return null
+  const rascunhos = useNotasFiscais(TODOS_OS_RASCUNHOS)
+  const todos = rascunhos.data ?? []
+  if (todos.length === 0 || parametros.get('status') === 'rascunho') return null
+  const virada = mesDaVirada(todos, hojeISO())
+  const doDia1 = virada ? todos.filter((n) => naVirada(n, virada)).length : 0
+  const outros = todos.length - doDia1
+  const abrir = (aba: 'outros' | 'dia1') =>
+    setParametros({ status: 'rascunho', aba }, { replace: true })
   return (
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-alerta/30 bg-amber-50 px-4 py-3 text-sm">
-      <span>
-        <strong>{total}</strong> nota(s) de contrato em rascunho, prontas para conferir e emitir.
-      </span>
-      <button
-        type="button"
-        className="font-semibold text-verde-escuro underline"
-        onClick={() => setParametros({ status: 'rascunho' }, { replace: true })}
-      >
-        Ver rascunhos
-      </button>
+    <div className="mb-4 space-y-2 rounded-xl border border-alerta/30 bg-amber-50 px-4 py-3 text-sm">
+      {outros > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span>
+            <strong>{outros}</strong> nota(s) em rascunho, para conferir e emitir.
+          </span>
+          <button
+            type="button"
+            className="font-semibold text-verde-escuro underline"
+            onClick={() => abrir('outros')}
+          >
+            Ver rascunhos
+          </button>
+        </div>
+      )}
+      {virada && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span>
+            <strong>{doDia1}</strong> nota(s) de contrato em rascunho para {diaCurto(virada)}.
+          </span>
+          <button
+            type="button"
+            className="font-semibold text-verde-escuro underline"
+            onClick={() => abrir('dia1')}
+          >
+            Ver rascunhos para {diaCurto(virada)}
+          </button>
+        </div>
+      )}
     </div>
   )
 }

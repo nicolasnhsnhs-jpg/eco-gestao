@@ -336,3 +336,23 @@ export function numeroDeOs(busca: string): string | null {
   if (!m || !(m[1] || m[2] || m[3].startsWith('0'))) return null
   return `-${m[2]}${m[3].padStart(4, '0')}`
 }
+
+type RascunhoDaLista = { tipo: string; competencia: string }
+
+/**
+ * Mês dos rascunhos de contrato que saem no dia 1 (aba própria na lista): o mais novo
+ * entre o mês atual e os seguintes. Null quando não há nenhum. Os de contrato de meses
+ * anteriores que sobraram ficam com os outros rascunhos.
+ */
+export function mesDaVirada(rascunhos: RascunhoDaLista[], hoje: string): string | null {
+  const meses = rascunhos
+    .filter((n) => n.tipo === 'contrato' && n.competencia.slice(0, 7) >= hoje.slice(0, 7))
+    .map((n) => `${n.competencia.slice(0, 7)}-01`)
+    .sort()
+  return meses.at(-1) ?? null
+}
+
+/** O rascunho é dos de contrato do dia 1 daquele mês? */
+export function naVirada(n: RascunhoDaLista, virada: string): boolean {
+  return n.tipo === 'contrato' && n.competencia.slice(0, 7) === virada.slice(0, 7)
+}

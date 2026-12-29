@@ -7,6 +7,8 @@ import {
   calcularPisCofins,
   contaParaAntecipar,
   retencaoDaNotaDoAdn,
+  mesDaVirada,
+  naVirada,
   notaDoContrato,
   numeroDeOs,
   proximaNota,
@@ -353,5 +355,27 @@ describe('numeroDeOs', () => {
   it('número solto é o da nota', () => {
     expect(numeroDeOs('4838')).toBeNull()
     expect(numeroDeOs('Ibis')).toBeNull()
+  })
+})
+
+describe('rascunhos do dia 1', () => {
+  const contrato = (competencia: string) => ({ tipo: 'contrato', competencia })
+  const avulsa = (competencia: string) => ({ tipo: 'avulsa', competencia })
+
+  it('separa os de contrato do mês seguinte dos outros', () => {
+    const lista = [contrato('2027-01-01'), contrato('2026-12-01'), avulsa('2026-12-01')]
+    const virada = mesDaVirada(lista, '2026-12-29')
+    expect(virada).toBe('2027-01-01')
+    expect(lista.map((n) => naVirada(n, virada!))).toEqual([true, false, false])
+  })
+
+  it('continua separado depois da virada do mês, até emitir', () => {
+    expect(mesDaVirada([contrato('2027-01-01'), avulsa('2027-01-01')], '2027-01-04')).toBe(
+      '2027-01-01',
+    )
+  })
+
+  it('sem rascunho de contrato do mês, não há aba', () => {
+    expect(mesDaVirada([avulsa('2026-12-01'), contrato('2026-11-01')], '2026-12-29')).toBeNull()
   })
 })
