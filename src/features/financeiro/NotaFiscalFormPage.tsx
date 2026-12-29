@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { ArrowLeft, Copy, ExternalLink, MapPin, Search, Trash2 } from 'lucide-react'
+import { ArrowLeft, CircleCheck, Copy, ExternalLink, MapPin, Search, Trash2 } from 'lucide-react'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { useForm, useWatch, type UseFormReturn } from 'react-hook-form'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
@@ -61,6 +61,7 @@ import {
   ligarNotaAoLancamento,
   useAliquotaCsll,
   useAliquotaIssDaCidade,
+  useConferirNota,
   useDescartarRascunho,
   useIbsCbs,
   useMensalidadesDoContrato,
@@ -242,6 +243,7 @@ function Formulario({ nota }: { nota?: NotaFiscalCompleta }) {
   const [p] = useSearchParams()
   const salvar = useSalvarNotaFiscal()
   const descartar = useDescartarRascunho()
+  const conferir = useConferirNota()
   const location = useLocation()
   const erroAoFaturar = (location.state as { erroOs?: string } | null)?.erroOs
   // Nota a partir da OS (Abrir OS > Emitir nota): vem preenchida pela proposta e, ao
@@ -440,6 +442,16 @@ function Formulario({ nota }: { nota?: NotaFiscalCompleta }) {
         },
       )()
     })
+  }
+
+  /** Conferida: grava o que estiver na tela e marca; de novo, desmarca. */
+  async function alternarConferida(notaId: string, conferida: boolean) {
+    try {
+      if (conferida && !(await salvarRascunho())) return
+      await conferir.mutateAsync({ notaId, conferida })
+    } catch (erro) {
+      mostrarErro(erro)
+    }
   }
 
   const titulo = editando
@@ -717,6 +729,17 @@ function Formulario({ nota }: { nota?: NotaFiscalCompleta }) {
             >
               Cancelar
             </Link>
+            {nota?.status === 'rascunho' && (
+              <Button
+                variante={nota.conferida_em ? 'primario' : 'secundario'}
+                aria-pressed={!!nota.conferida_em}
+                disabled={isSubmitting || conferir.isPending}
+                onClick={() => void alternarConferida(nota.id, !nota.conferida_em)}
+              >
+                <CircleCheck className="size-4" aria-hidden />
+                {nota.conferida_em ? 'Conferida' : 'Salvar e marcar conferida'}
+              </Button>
+            )}
             <Button type="submit" disabled={isSubmitting}>
               {isSubmitting ? 'Salvando…' : editando ? 'Salvar alterações' : 'Registrar nota'}
             </Button>

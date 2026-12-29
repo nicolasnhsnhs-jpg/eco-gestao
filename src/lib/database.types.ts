@@ -5014,6 +5014,8 @@ export type Database = {
           codigo_nbs: string | null
           codigo_tributacao: string | null
           competencia: string
+          conferida_em: string | null
+          conferida_por: string | null
           contrato_id: string | null
           criado_em: string
           criado_por: string | null
@@ -5090,6 +5092,8 @@ export type Database = {
           codigo_nbs?: string | null
           codigo_tributacao?: string | null
           competencia: string
+          conferida_em?: string | null
+          conferida_por?: string | null
           contrato_id?: string | null
           criado_em?: string
           criado_por?: string | null
@@ -5165,6 +5169,8 @@ export type Database = {
           codigo_nbs?: string | null
           codigo_tributacao?: string | null
           competencia?: string
+          conferida_em?: string | null
+          conferida_por?: string | null
           contrato_id?: string | null
           criado_em?: string
           criado_por?: string | null
@@ -5208,6 +5214,13 @@ export type Database = {
           vencimento?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: 'notas_fiscais_conferida_por_fkey'
+            columns: ['conferida_por']
+            isOneToOne: false
+            referencedRelation: 'perfis'
+            referencedColumns: ['id']
+          },
           {
             foreignKeyName: 'notas_fiscais_arquivo_boleto_id_fkey'
             columns: ['arquivo_boleto_id']

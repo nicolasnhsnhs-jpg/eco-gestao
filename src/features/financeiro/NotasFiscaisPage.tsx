@@ -1,4 +1,4 @@
-import { FileText, HandCoins, Landmark, Plus, Search, Send, X } from 'lucide-react'
+import { CircleCheck, FileText, HandCoins, Landmark, Plus, Search, Send, X } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 
@@ -33,6 +33,7 @@ import {
   NOME_BANCO,
   NOME_TIPO_NOTA,
   useAmbienteNfse,
+  useConferirNota,
   useConfigBoleto,
   useEmitirNota,
   useEnviarNotaPorEmail,
@@ -121,6 +122,7 @@ export function NotasFiscaisPage() {
   const pedirMes = !antecipando && filtro.status === 'emitida' && bancoLigado && !filtro.mes
   // Cada barra só conta as marcadas que estão na lista dela (rascunhos e emitidas são outras notas).
   const [marcadas, setMarcadas] = useState<Set<string>>(new Set())
+  const conferir = useConferirNota()
   const [antecipacaoAberta, setAntecipacaoAberta] = useState(false)
 
   function mudar(chave: string, valor: string) {
@@ -160,9 +162,13 @@ export function NotasFiscaisPage() {
   // Ordem da lista: rascunho (ainda sem número) vem de A a Z; as outras pelo número.
   const ordem =
     (parametros.get('ordem') as Ordem) || (filtro.status === 'rascunho' ? 'az' : 'numero')
-  const todasDoFiltro = ordenarNotas(notas.data ?? [], ordem).filter(
+  const daAba = ordenarNotas(notas.data ?? [], ordem).filter(
     (n) => !virada || naVirada(n, virada) === abaVirada,
   )
+  // Rascunhos: quantos já foram conferidos e, se quiser, só os que faltam.
+  const conferidas = nosRascunhos ? daAba.filter((n) => n.conferida_em) : []
+  const soFaltam = nosRascunhos && parametros.get('faltam') === '1'
+  const todasDoFiltro = soFaltam ? daAba.filter((n) => !n.conferida_em) : daAba
   // Na antecipação só aparecem as que dá para antecipar; as outras são contadas à parte.
   const doMes = antecipando ? todasDoFiltro.filter((n) => contaParaAntecipar(n)) : todasDoFiltro
   const doDia = (n: NotaFiscalCompleta) => !dia || n.data_emissao === dia
@@ -351,11 +357,34 @@ export function NotasFiscaisPage() {
       {notas.isError && <Aviso tipo="erro">{mensagemDeErro(notas.error)}</Aviso>}
       {notas.isPending && <Carregando />}
 
+      {nosRascunhos && notas.isSuccess && daAba.length > 0 && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-sm">
+          <span role="status">
+            <strong>{conferidas.length}</strong> de <strong>{daAba.length}</strong> conferida(s)
+            {conferidas.length === daAba.length
+              ? ': tudo conferido.'
+              : ` · faltam ${daAba.length - conferidas.length}`}
+          </span>
+          <label className="flex min-h-11 cursor-pointer items-center gap-2 font-semibold">
+            <input
+              type="checkbox"
+              className="size-5 accent-verde"
+              checked={soFaltam}
+              onChange={(e) => mudar('faltam', e.target.checked ? '1' : '')}
+            />
+            Só as que faltam conferir
+          </label>
+        </div>
+      )}
+      {conferir.isError && <Aviso tipo="erro">{mensagemDeErro(conferir.error)}</Aviso>}
+
       {notas.isSuccess && lista.length === 0 && (
         <Card className="py-10 text-center text-texto-suave">
           {antecipando
             ? 'Nenhuma nota para antecipar com estes filtros.'
-            : 'Nenhuma nota fiscal com estes filtros.'}
+            : soFaltam && daAba.length > 0
+              ? 'Todas conferidas.'
+              : 'Nenhuma nota fiscal com estes filtros.'}
         </Card>
       )}
 
@@ -398,6 +427,12 @@ export function NotasFiscaisPage() {
                     : undefined
                 }
                 antecipacao={antecipando}
+                aoConferir={
+                  nosRascunhos
+                    ? (sim) => conferir.mutate({ notaId: n.id, conferida: sim })
+                    : undefined
+                }
+                conferindo={conferir.isPending && conferir.variables.notaId === n.id}
                 aoMarcar={(sim) => {
                   const novas = new Set(marcadas)
                   if (sim) novas.add(n.id)
@@ -456,6 +491,8 @@ export function LinhaNota({
   marcada,
   aoMarcar,
   antecipacao,
+  aoConferir,
+  conferindo,
 }: {
   n: NotaFiscalCompleta
   /** Com valor, a linha ganha a caixa de marcar (emissão em lote). */
@@ -463,6 +500,9 @@ export function LinhaNota({
   aoMarcar?: (sim: boolean) => void
   /** Na antecipação mostra o líquido da nota (o valor do boleto, que é o antecipado). */
   antecipacao?: boolean
+  /** Na lista de rascunhos: o botão "Conferir" / "Conferida". */
+  aoConferir?: (sim: boolean) => void
+  conferindo?: boolean
 }) {
   const cancelada = n.status === 'cancelada'
   const substituida = substituidaPela(n)
@@ -470,7 +510,7 @@ export function LinhaNota({
   const envioPendente = n.status === 'emitida' && !!n.pdf && !n.enviada_em
   const ordens = osDaNota(n)
   return (
-    <li className="flex items-center">
+    <li className={cn('flex items-center', aoConferir && 'flex-wrap sm:flex-nowrap')}>
       {marcada !== undefined && (
         <label className="flex min-h-11 cursor-pointer items-center self-stretch pl-4">
           <span className="sr-only">Marcar esta nota</span>
@@ -541,6 +581,26 @@ export function LinhaNota({
           </span>
         </div>
       </Link>
+      {aoConferir && (
+        <div className="basis-full px-4 pb-3 sm:basis-auto sm:py-2 sm:pl-0">
+          <button
+            type="button"
+            aria-pressed={!!n.conferida_em}
+            disabled={conferindo}
+            title={n.conferida_em ? 'Toque para desmarcar' : 'Marcar esta nota como conferida'}
+            onClick={() => aoConferir(!n.conferida_em)}
+            className={cn(
+              'inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border px-3 text-sm font-semibold disabled:opacity-60 sm:w-32',
+              n.conferida_em
+                ? 'border-verde bg-verde text-white hover:bg-verde-escuro'
+                : 'border-borda bg-white text-verde-escuro hover:bg-lima-claro',
+            )}
+          >
+            {n.conferida_em && <CircleCheck className="size-4" aria-hidden />}
+            {n.conferida_em ? 'Conferida' : 'Conferir'}
+          </button>
+        </div>
+      )}
     </li>
   )
 }
@@ -732,15 +792,20 @@ function EmitirMarcadas({
   const { progresso, rodando, rodar } = useLote()
   const escolhidas = lista.filter((n) => marcadas.has(n.id))
   const porBoleto = escolhidas.filter((n) => n.forma_pagamento === 'boleto')
+  const conferidas = lista.filter((n) => n.conferida_em)
 
   async function emitirTodas() {
+    const semConferir = escolhidas.filter((n) => !n.conferida_em).length
+    const falta = semConferir
+      ? ` Atenção: ${semConferir} ainda não foram marcadas como conferidas.`
+      : ''
     const comBoleto =
       boleto && boleto !== 'sem' && porBoleto.length
         ? ` ${porBoleto.length} delas por boleto: o boleto sai no ${NOME_BANCO[boleto]} e vai junto no e-mail.`
         : ''
     if (
       !window.confirm(
-        `Emitir ${escolhidas.length} nota(s) agora? Elas vão para o Sistema Nacional NFS-e e o PDF segue a cada cliente.${comBoleto}`,
+        `Emitir ${escolhidas.length} nota(s) agora? Elas vão para o Sistema Nacional NFS-e e o PDF segue a cada cliente.${comBoleto}${falta}`,
       )
     )
       return
@@ -756,7 +821,18 @@ function EmitirMarcadas({
   return (
     <Card className="mb-3 flex flex-col gap-3 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <MarcarTodas lista={lista} marcadas={marcadas} aoMarcar={aoMarcar} disabled={rodando} />
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+          <MarcarTodas lista={lista} marcadas={marcadas} aoMarcar={aoMarcar} disabled={rodando} />
+          {conferidas.length > 0 && conferidas.length < lista.length && (
+            <MarcarTodas
+              lista={conferidas}
+              marcadas={marcadas}
+              aoMarcar={aoMarcar}
+              disabled={rodando}
+              rotulo="Marcar as conferidas"
+            />
+          )}
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           {ligados.length > 0 && (
             <Select

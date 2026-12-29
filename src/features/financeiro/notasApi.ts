@@ -270,6 +270,35 @@ export function useLigarOsNota() {
   })
 }
 
+/** Marca (ou desmarca) o rascunho como conferido; quem marcou o banco preenche. */
+export function useConferirNota() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ notaId, conferida }: { notaId: string; conferida: boolean }) => {
+      const conferida_em = conferida ? new Date().toISOString() : null
+      const { data, error } = await supabase
+        .from('notas_fiscais')
+        .update({ conferida_em })
+        .eq('id', notaId)
+        .eq('status', 'rascunho')
+        .select('id')
+      if (error) throw error
+      if (data.length === 0) throw new Error('Esta nota não está mais em rascunho.')
+      return { notaId, conferida_em }
+    },
+    // São centenas de notas marcadas uma a uma: troca só esta na tela, sem buscar tudo de novo.
+    onSuccess: ({ notaId, conferida_em }) => {
+      const trocar = (n: unknown) =>
+        n && typeof n === 'object' && 'id' in n && n.id === notaId ? { ...n, conferida_em } : n
+      queryClient.setQueriesData<unknown>(
+        { queryKey: ['financeiro', 'notas'] },
+        (atual: unknown) => (Array.isArray(atual) ? atual.map(trocar) : atual),
+      )
+      queryClient.setQueryData<unknown>(['financeiro', 'nota', notaId], trocar)
+    },
+  })
+}
+
 /** O rascunho que não vai ser emitido (nota emitida não se apaga: cancela-se). */
 export function useDescartarRascunho() {
   const atualizar = useAtualizarNotas()
