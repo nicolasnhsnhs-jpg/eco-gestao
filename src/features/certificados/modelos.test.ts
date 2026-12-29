@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import {
+  areasComCoifas,
   calcularValidade,
+  coifasDoCertificado,
   declaracao,
   fimDoMes,
   lerBebedouros,
@@ -178,5 +180,33 @@ describe('bebedouros', () => {
     expect(textoFiltro('')).toBe('-')
     expect(textoFiltro('sim', '1019')).toBe('Sim · 1019')
     expect(textoFiltro('', ' 1144 ')).toBe('1144')
+  })
+})
+
+describe('coifas', () => {
+  const coifa = (area: string, quantidade = 1, nao_realizado: string | null = null) => ({
+    area,
+    quantidade,
+    nao_realizado,
+  })
+
+  it('uma linha por coifa, sem as não realizadas', () => {
+    expect(
+      coifasDoCertificado([
+        coifa('Coifa grande do refeitório'),
+        coifa('Coifa pequena', 2),
+        coifa('Coifa da churrasqueira', 1, 'outra_visita'),
+      ]),
+    ).toEqual(['Coifa grande do refeitório', '2× Coifa pequena'])
+  })
+
+  it('junta com a descrição da OS sem repetir', () => {
+    expect(areasComCoifas('Limpeza de coifa industrial', ['Refeitório', 'Churrasqueira'])).toBe(
+      'Limpeza de coifa industrial\nRefeitório\nChurrasqueira',
+    )
+    expect(areasComCoifas('Limpeza da coifa do REFEITÓRIO', ['Coifa do refeitório'])).toBe(
+      'Limpeza da coifa do REFEITÓRIO',
+    )
+    expect(areasComCoifas('', ['Refeitório'])).toBe('Refeitório')
   })
 })

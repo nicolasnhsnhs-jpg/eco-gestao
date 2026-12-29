@@ -41,6 +41,7 @@ import { EnviarAoCliente } from './EnviarAoCliente'
 import { lerMtrs, limparMtrs, MTR_VAZIA, resumoMtrs } from './mtrs'
 import { PainelOs } from './PainelOs'
 import {
+  areasComCoifas,
   calcularValidade,
   lerBebedouros,
   lerProdutos,
@@ -204,7 +205,9 @@ function valoresIniciais(tipos: Tipo[], c?: CertificadoResumo, origem?: Origem):
     areas:
       arranjo === 'descricao' || (arranjo === 'bebedouros' && daOsBebedouros.length > 0)
         ? ''
-        : (origem?.areas ?? ''),
+        : modelo === 'coifa'
+          ? areasComCoifas(origem?.areas ?? '', origem?.coifas ?? [])
+          : (origem?.areas ?? ''),
     produtos: origem?.produtos ?? [],
     reservatorios:
       arranjo !== 'reservatorios'

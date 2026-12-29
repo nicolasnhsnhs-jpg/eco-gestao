@@ -13,7 +13,12 @@ import {
   type EscopoProgramas,
 } from '@/features/os/tipos/programas'
 
-import type { BebedouroCertificado, ProdutoCertificado, ReservatorioCertificado } from './modelos'
+import {
+  coifasDoCertificado,
+  type BebedouroCertificado,
+  type ProdutoCertificado,
+  type ReservatorioCertificado,
+} from './modelos'
 import { juntarProdutos, type ProdutoCitado } from './produtosDaOs'
 
 /*
@@ -274,22 +279,27 @@ export type Origem = {
   reservatorios: ReservatorioCertificado[]
   /** Bebedouros limpos na OS, um por linha (a data vazia = a da execução). */
   bebedouros: BebedouroCertificado[]
+  /** Coifas limpas na OS, uma por linha (vão em "Áreas atendidas"). */
+  coifas: string[]
 }
 
 /**
- * Reservatórios e bebedouros da OS para o certificado: entram os marcados como limpos;
+ * Reservatórios, bebedouros e coifas da OS para o certificado: entram os marcados como limpos;
  * se a OS ainda não teve nenhum marcado, entram todos (menos os "não limpo").
+ * A coifa não tem "limpo": entram todas, menos as marcadas como não realizadas.
  */
-export async function pontosDaOs(
-  osId: string,
-): Promise<{ reservatorios: ReservatorioCertificado[]; bebedouros: BebedouroCertificado[] }> {
+export async function pontosDaOs(osId: string): Promise<{
+  reservatorios: ReservatorioCertificado[]
+  bebedouros: BebedouroCertificado[]
+  coifas: string[]
+}> {
   const { data, error } = await supabase
     .from('os_pontos')
     .select(
-      'tipo, numero, area, quantidade, capacidade_litros, material, limpo, filtro_trocado, codigo_filtro',
+      'tipo, numero, area, quantidade, capacidade_litros, material, limpo, filtro_trocado, codigo_filtro, nao_realizado',
     )
     .eq('os_id', osId)
-    .in('tipo', ['reservatorio', 'bebedouro', 'bebedouro_garrafao'])
+    .in('tipo', ['reservatorio', 'bebedouro', 'bebedouro_garrafao', 'coifa'])
     .order('tipo')
     .order('numero')
   if (error) throw error
@@ -310,14 +320,17 @@ export async function pontosDaOs(
       produto: '',
     }
   })
-  const bebedouros = escolher(data.filter((p) => p.tipo !== 'reservatorio')).map((b) => ({
+  const bebedouros = escolher(
+    data.filter((p) => p.tipo === 'bebedouro' || p.tipo === 'bebedouro_garrafao'),
+  ).map((b) => ({
     numero: String(b.numero).padStart(2, '0'),
     local: b.tipo === 'bebedouro_garrafao' ? `${b.area} (garrafão)` : b.area,
     data: '',
     filtro: b.filtro_trocado == null ? '' : b.filtro_trocado ? 'sim' : 'nao',
     codigo: b.codigo_filtro ?? '',
   }))
-  return { reservatorios, bebedouros }
+  const coifas = coifasDoCertificado(data.filter((p) => p.tipo === 'coifa'))
+  return { reservatorios, bebedouros, coifas }
 }
 
 /** "a, b e c" */
@@ -466,6 +479,7 @@ export function useOrigemServico(servicoId: string | null) {
         produtos: [],
         reservatorios: [],
         bebedouros: [],
+        coifas: [],
       }
     },
   })

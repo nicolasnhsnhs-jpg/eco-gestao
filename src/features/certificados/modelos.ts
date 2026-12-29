@@ -409,6 +409,24 @@ export function lerReservatorios(valor: unknown): ReservatorioCertificado[] {
     .filter((r) => Object.values(r).some((v) => v.trim() !== ''))
 }
 
+/** Coifas limpas na OS, uma por linha; as marcadas como não realizadas ficam de fora. */
+export function coifasDoCertificado(
+  coifas: { area: string; quantidade: number | null; nao_realizado: string | null }[],
+): string[] {
+  return coifas
+    .filter((c) => !c.nao_realizado)
+    .map((c) => ((c.quantidade ?? 1) > 1 ? `${c.quantidade}× ${c.area.trim()}` : c.area.trim()))
+    .filter(Boolean)
+}
+
+/** Descrição da OS seguida das coifas, sem repetir as que a descrição já cita. */
+export function areasComCoifas(areas: string, coifas: string[]): string {
+  const jaCitadas = semAcento(areas)
+  return [areas, ...coifas.filter((c) => !jaCitadas.includes(semAcento(c)))]
+    .filter(Boolean)
+    .join('\n')
+}
+
 export function lerBebedouros(valor: unknown): BebedouroCertificado[] {
   if (!Array.isArray(valor)) return []
   return valor
