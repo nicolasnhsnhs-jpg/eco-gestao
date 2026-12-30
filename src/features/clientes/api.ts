@@ -33,7 +33,9 @@ const VENDEDOR = 'vendedor:perfis!clientes_vendedor_responsavel_id_fkey(id, nome
 function consultaBuscaClientes(termo: string, incluirInativos: boolean) {
   return supabase
     .rpc('buscar_clientes', { termo, incluir_inativos: incluirInativos })
-    .select(`*, ${VENDEDOR}, enderecos(cidade, uf, principal)`)
+    .select(
+      `*, ${VENDEDOR}, enderecos(apelido, logradouro, numero, bairro, cidade, uf, principal, ativo)`,
+    )
 }
 
 /**

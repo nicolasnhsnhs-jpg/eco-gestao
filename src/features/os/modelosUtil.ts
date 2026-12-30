@@ -6,6 +6,45 @@ export const nomeCliente = (c: { nome: string; nome_fantasia: string | null } | 
 export const nomeUnidade = (e: ModeloResumo['endereco']) =>
   e ? e.apelido || `${e.logradouro}, ${e.numero ?? 's/n'} · ${e.cidade}/${e.uf}` : null
 
+const semAcento = (t: string) =>
+  t
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+
+/**
+ * A O.S salva combina com a pesquisa? Todas as palavras precisam aparecer no nome
+ * (fantasia ou razão social), no endereço ou no serviço, sem ligar para acentos; só
+ * números também procuram no CNPJ.
+ */
+export function combinaComBusca(
+  m: {
+    cliente: { nome: string; nome_fantasia: string | null; cpf_cnpj: string | null } | null
+    endereco: ModeloResumo['endereco']
+    tipo: { nome: string } | null
+  },
+  busca: string,
+) {
+  const termo = semAcento(busca.trim())
+  if (!termo) return true
+  const e = m.endereco
+  const texto = semAcento(
+    [
+      m.cliente?.nome_fantasia,
+      m.cliente?.nome,
+      e && [e.apelido, e.logradouro, e.numero, e.cidade, e.uf].filter(Boolean).join(' '),
+      m.tipo?.nome,
+    ]
+      .filter(Boolean)
+      .join(' '),
+  )
+  if (termo.split(/\s+/).every((p) => texto.includes(p))) return true
+  const numeros = termo.replace(/[.\-/\s]/g, '')
+  return (
+    /^\d{3,}$/.test(numeros) && (m.cliente?.cpf_cnpj ?? '').replace(/\D/g, '').includes(numeros)
+  )
+}
+
 export const linkAgendar = (m: {
   categoria?: CategoriaOs
   cliente_id?: string

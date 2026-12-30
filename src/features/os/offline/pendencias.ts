@@ -11,7 +11,7 @@ import type { ChecklistTelas } from '../tipos/telas'
 
 /*
  * O que falta para concluir a OS — a MESMA regra de privado.pendencias_os no banco
- * (migration 20270119120000_os_varias_ocorrencias.sql). O celular usa esta cópia para concluir
+ * (migrations 20270210120100, 20270412120000 e 20270414120000). O celular usa esta cópia para concluir
  * sem internet; quando o sinal volta, o banco confere de novo e é quem garante.
  * Se mudar uma, mude a outra (os testes de pendencias.test.ts e de os*.sql ajudam).
  */
@@ -24,6 +24,7 @@ type Ponto = {
   situacao_armadilha?: string | null
   capturas?: unknown
   sujidade?: string | null
+  quantidade_telas?: number | null
   nao_realizado?: string | null
   limpo?: boolean | null
   coletado?: boolean | null
@@ -223,6 +224,15 @@ export function pendenciasLocais(
       .sort((a, b) => a.numero - b.numero)
       .map((p) => p.area)
     if (semSujidade.length) falta.push(`sujidade de: ${semSujidade.join(', ')}`)
+    // Telas: "Sim" sem o número fica nulo ("Não" grava 0).
+    const semTelas = pontos
+      .filter((p) => p.tipo === 'coifa' && p.quantidade_telas == null && !p.nao_realizado)
+      .sort((a, b) => a.numero - b.numero)
+      .map((p) => p.area)
+    if (semTelas.length) falta.push(`quantidade de telas de: ${semTelas.join(', ')}`)
+    if (c.telas_retiradas?.sim && !c.telas_retiradas.quantidade) {
+      falta.push('quantidade de telas retiradas')
+    }
     if (typeof c.produto_ml !== 'number') falta.push('quantidade de produto')
     const finais = ['limpeza_eficiente', 'equipamentos_religados', 'ambiente_liberado'] as const
     if (finais.some((p) => typeof c.conferencia?.[p]?.sim !== 'boolean')) {
@@ -351,7 +361,10 @@ export function etapaDaPendencia(pendencia: string): string | null {
   if (pendencia === 'liberação para instalação de telas') {
     return 'Liberação para instalação de telas'
   }
-  if (pendencia.startsWith('sujidade de')) return 'Coifas'
+  if (pendencia.startsWith('sujidade de') || pendencia.startsWith('quantidade de telas de:')) {
+    return 'Coifas'
+  }
+  if (pendencia === 'quantidade de telas retiradas') return 'Telas e fotos depois'
   if (pendencia === 'quantidade de produto') return 'Produto utilizado'
   if (
     pendencia === 'conferência final com o cliente' ||

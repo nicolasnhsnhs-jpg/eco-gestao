@@ -13,6 +13,46 @@ export type ClienteEscolhido = {
   nome: string
   /** Vendedor responsável pelo cliente (para sugerir em propostas). */
   vendedorId?: string | null
+  /** Razão social, documento e endereço, para conferir que é a unidade certa. */
+  detalhe?: string
+}
+
+/** "ATRIO HOTEIS S.A. · 12.345.678/0001-90" (a razão social só quando há nome fantasia). */
+const documentoDoCliente = (c: {
+  nome: string
+  nome_fantasia: string | null
+  cpf_cnpj: string | null
+  tipo_pessoa: Parameters<typeof formatarDocumento>[1]
+}) =>
+  [c.nome_fantasia ? c.nome : null, formatarDocumento(c.cpf_cnpj, c.tipo_pessoa)]
+    .filter(Boolean)
+    .join(' · ')
+
+type Endereco = {
+  apelido: string | null
+  logradouro: string
+  numero: string | null
+  bairro: string | null
+  cidade: string
+  uf: string
+  principal: boolean
+  ativo: boolean
+}
+
+/** Endereço principal (ou o primeiro em uso) e quantos outros o cliente tem. */
+function enderecoDoCliente(enderecos: Endereco[]) {
+  const ativos = enderecos.filter((e) => e.ativo)
+  const e = ativos.find((x) => x.principal) ?? ativos[0]
+  if (!e) return ''
+  const rua = [e.logradouro, e.numero].filter(Boolean).join(', ')
+  const outros = ativos.length - 1
+  return [
+    e.apelido,
+    [rua, e.bairro, `${e.cidade}/${e.uf}`].filter(Boolean).join(' - '),
+    outros > 0 && `+ ${outros} endereço${outros === 1 ? '' : 's'}`,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 type Props = {
@@ -33,12 +73,15 @@ export function ClienteSeletor({ id, valor, aoMudar }: Props) {
     false,
     perfil.papel === 'vendedor' ? perfil.id : undefined,
   )
-  const resultados = termoAtrasado.length >= 2 ? (busca.data ?? []).slice(0, 8) : []
+  const resultados = termoAtrasado.length >= 2 ? (busca.data ?? []) : []
 
   if (valor) {
     return (
       <div className="flex min-h-11 items-center justify-between gap-2 rounded-xl border border-borda bg-lima-claro px-3">
-        <span className="truncate font-semibold text-verde-escuro">{valor.nome}</span>
+        <span className="min-w-0 py-1.5">
+          <span className="block truncate font-semibold text-verde-escuro">{valor.nome}</span>
+          {valor.detalhe && <span className="block text-xs text-texto-suave">{valor.detalhe}</span>}
+        </span>
         <button
           type="button"
           onClick={() => aoMudar(null)}
@@ -95,17 +138,19 @@ export function ClienteSeletor({ id, valor, aoMudar }: Props) {
                     id: c.id,
                     nome: c.nome_fantasia || c.nome,
                     vendedorId: c.vendedor_responsavel_id,
+                    detalhe: [documentoDoCliente(c), enderecoDoCliente(c.enderecos)]
+                      .filter(Boolean)
+                      .join(' · '),
                   })
                   setTermo('')
                   setAberto(false)
                 }}
               >
                 <span className="block font-semibold">{c.nome_fantasia || c.nome}</span>
-                <span className="block text-xs text-texto-suave">
-                  {[c.nome_fantasia ? c.nome : null, formatarDocumento(c.cpf_cnpj, c.tipo_pessoa)]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </span>
+                <span className="block text-xs text-texto-suave">{documentoDoCliente(c)}</span>
+                {enderecoDoCliente(c.enderecos) && (
+                  <span className="block text-xs text-texto">{enderecoDoCliente(c.enderecos)}</span>
+                )}
               </button>
             </li>
           ))}

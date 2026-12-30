@@ -10260,6 +10260,7 @@ export type Database = {
           os: string
           ponto: string
           quantidade: number
+          quantidade_telas?: number
         }
         Returns: undefined
       }

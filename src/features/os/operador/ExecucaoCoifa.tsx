@@ -117,9 +117,10 @@ export function ExecucaoCoifa({ os, campos, alterar, aberta, primeira }: Props) 
           />
           {c.telas_retiradas?.sim && (
             <Input
-              aria-label="Quantidade de telas retiradas"
+              aria-label="Quantidade de telas retiradas (obrigatório)"
               inputMode="numeric"
-              placeholder="Quantidade"
+              placeholder="Quantas telas? (obrigatório)"
+              aria-invalid={!c.telas_retiradas.quantidade}
               disabled={!aberta}
               value={c.telas_retiradas.quantidade?.toString() ?? ''}
               onChange={(e) => {
@@ -289,7 +290,7 @@ function Telas({
   const [digitando, setDigitando] = useState(false)
   const temTelas = digitando || (qtd ?? 0) > 0
   return (
-    <Pergunta texto="Tem telas?">
+    <Pergunta texto="Tem telas? *">
       <BotoesCodigo
         opcoes={SIM_NAO}
         valor={temTelas ? 'sim' : qtd === 0 ? 'nao' : null}
@@ -307,6 +308,7 @@ function Telas({
       {temTelas && (
         <Campo
           rotulo="Quantidade exata de telas"
+          obrigatorio
           htmlFor={`telas-${coifa.id}`}
           dica={
             (qtd ?? 0) > 0

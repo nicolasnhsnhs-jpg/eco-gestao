@@ -31,7 +31,13 @@ import {
   useVeiculos,
   type RotaCompleta,
 } from './api'
-import { contagemPontos, contarPontos, nomeCliente, nomeUnidade } from './modelosUtil'
+import {
+  combinaComBusca,
+  contagemPontos,
+  contarPontos,
+  nomeCliente,
+  nomeUnidade,
+} from './modelosUtil'
 import { nomeVeiculo } from './nomeVeiculo'
 
 /*
@@ -126,6 +132,10 @@ function Rota({ rota }: { rota: RotaCompleta }) {
   const setMarcados = (novos: Set<string>) =>
     setDesmarcados(new Set(itens.map((i) => i.modelo!.id).filter((id) => !novos.has(id))))
   const [obs, setObs] = useState<Record<string, string>>({})
+  // A pesquisa só filtra o que aparece: as marcadas continuam marcadas.
+  const [busca, setBusca] = useState('')
+  const buscando = busca.trim() !== ''
+  const visiveis = itens.filter((i) => combinaComBusca(i.modelo!, busca))
   const tirar = useTirarDaRota()
   const apagar = useApagarRota()
   const navigate = useNavigate()
@@ -195,7 +205,7 @@ function Rota({ rota }: { rota: RotaCompleta }) {
           <Card className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-titulo text-lg font-bold text-verde-escuro">O.S da rota</h2>
-              {itens.length > 0 && (
+              {itens.length > 0 && !buscando && (
                 <Button
                   variante="fantasma"
                   className="min-h-9"
@@ -214,8 +224,26 @@ function Rota({ rota }: { rota: RotaCompleta }) {
             {itens.length === 0 && (
               <p className="text-texto-suave">Nenhuma O.S nesta rota ainda. Adicione abaixo.</p>
             )}
+            {itens.length > 0 && (
+              <Input
+                type="search"
+                aria-label="Pesquisar nesta rota"
+                placeholder="Pesquisar nesta rota: nome, endereço ou CNPJ…"
+                value={busca}
+                onChange={(e) => setBusca(e.target.value)}
+              />
+            )}
+            {buscando && (
+              <p role="status" className="text-sm text-texto-suave">
+                {visiveis.length === 0
+                  ? 'Nenhuma O.S desta rota com essa pesquisa.'
+                  : `Mostrando ${visiveis.length} de ${itens.length}.`}{' '}
+                {marcados.size} marcada{marcados.size === 1 ? '' : 's'} para agendar na rota toda.
+              </p>
+            )}
             <ol className="flex flex-col gap-2">
-              {itens.map((item, i) => {
+              {visiveis.map((item) => {
+                const i = itens.indexOf(item)
                 const m = item.modelo!
                 const contagem = contagemPontos(contarPontos(m.pontos))
                 const marcado = marcados.has(m.id)
@@ -255,7 +283,7 @@ function Rota({ rota }: { rota: RotaCompleta }) {
                           variante="fantasma"
                           className="min-h-9 px-2"
                           title="Subir"
-                          disabled={i === 0 || trocar.isPending}
+                          disabled={buscando || i === 0 || trocar.isPending}
                           onClick={() => void acao(() => trocar.mutateAsync([item, itens[i - 1]]))}
                         >
                           <ArrowUp className="size-4" aria-hidden />
@@ -265,7 +293,7 @@ function Rota({ rota }: { rota: RotaCompleta }) {
                           variante="fantasma"
                           className="min-h-9 px-2"
                           title="Descer"
-                          disabled={i === itens.length - 1 || trocar.isPending}
+                          disabled={buscando || i === itens.length - 1 || trocar.isPending}
                           onClick={() => void acao(() => trocar.mutateAsync([item, itens[i + 1]]))}
                         >
                           <ArrowDown className="size-4" aria-hidden />

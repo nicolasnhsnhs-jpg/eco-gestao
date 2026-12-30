@@ -80,7 +80,7 @@ select public.iniciar_os((select id from ids where nome = 'os'));
 
 do $$ begin
   begin
-    update public.os_pontos set quantidade_telas = 9 where os_id = (select id from ids where nome = 'os');
+    update public.os_pontos set material = 'aluminio' where os_id = (select id from ids where nome = 'os');
     raise exception 'FALHOU: operador mudou o escopo da coifa';
   exception when insufficient_privilege then null;
   end;
@@ -115,7 +115,7 @@ update public.os_execucao set checklist = '{
     "risco_pintura": {"sim": false}, "equipamentos_desligados": {"sim": true, "texto": "Fritadeiras"},
     "motor_desligado": {"sim": true}, "gas_fechado": {"sim": true, "texto": "1"},
     "condicoes": "LE", "escoamento": "eficiente"},
-  "telas_retiradas": {"sim": true, "quantidade": 6},
+  "telas_retiradas": {"sim": true},
   "produto_ml": 3000,
   "conferencia": {
     "limpeza_eficiente": {"sim": true}, "equipamentos_religados": {"sim": true},
@@ -123,6 +123,21 @@ update public.os_execucao set checklist = '{
 }' where os_id = (select id from ids where nome = 'os');
 update public.os_pontos set sujidade = 'B', foto_antes = true
  where os_id = (select id from ids where nome = 'os');
+
+-- Telas "Sim" sem o número: fica pendente (nas retiradas e em cada coifa).
+update public.os_pontos set quantidade_telas = null
+ where os_id = (select id from ids where nome = 'os') and area = 'Coifa do forno';
+select pg_temp.conferir('pendências da quantidade de telas',
+  (select count(*) from unnest(public.pendencias_os((select id from ids where nome = 'os'))) p
+    where p in ('quantidade de telas retiradas', 'quantidade de telas de: Coifa do forno')), 2);
+update public.os_pontos set quantidade_telas = 2
+ where os_id = (select id from ids where nome = 'os') and area = 'Coifa do forno';
+update public.os_execucao
+   set checklist = jsonb_set(checklist, '{telas_retiradas,quantidade}', '6')
+ where os_id = (select id from ids where nome = 'os');
+select pg_temp.conferir('com o número, nada de telas pendente',
+  (select count(*) from unnest(public.pendencias_os((select id from ids where nome = 'os'))) p
+    where p like '%telas%'), 0);
 
 -- Limpeza: sem foto de antes e de depois, não conclui.
 do $$
@@ -156,6 +171,17 @@ reset role;
 select pg_temp.conferir('coifa concluída',
   (select count(*) from public.ordens_servico where id = (select id from ids where nome = 'os')
      and status = 'concluida'), 1);
+
+-- O escritório corrige a coifa também na OS já concluída.
+select pg_temp.como('00000000-0000-0000-0000-0000000007c1');
+set local role authenticated;
+select public.os_corrigir_ponto(p.os_id, p.ponto_id, 'Coifa da chapa', 2, null, 'aluminio', 5)
+  from public.os_pontos p
+ where p.os_id = (select id from ids where nome = 'os') and p.area = 'Coifa do fogão';
+reset role;
+select pg_temp.conferir('coifa corrigida na OS',
+  (select count(*) from public.os_pontos where os_id = (select id from ids where nome = 'os')
+     and area = 'Coifa da chapa' and quantidade = 2 and material = 'aluminio' and quantidade_telas = 5), 1);
 
 select 'Limpeza de coifa: escopo e conclusão conferidos.' as resultado;
 

@@ -136,7 +136,7 @@ describe('pendenciasLocais', () => {
 
   it('coifa: liberação, sujidade, produto e conferência final', () => {
     const coifas = [
-      { tipo: 'coifa', numero: 1, area: 'Coifa do fogão', sujidade: null },
+      { tipo: 'coifa', numero: 1, area: 'Coifa do fogão', sujidade: null, quantidade_telas: null },
       { tipo: 'coifa', numero: 2, area: 'Coifa do forno', sujidade: null },
     ]
     expect(pendenciasLocais('coifa', comum, coifas)).toEqual([
@@ -144,6 +144,7 @@ describe('pendenciasLocais', () => {
       'condições do ambiente',
       'escoamento do piso',
       'sujidade de: Coifa do fogão, Coifa do forno',
+      'quantidade de telas de: Coifa do fogão, Coifa do forno',
       'quantidade de produto',
       'conferência final com o cliente',
     ])
@@ -167,9 +168,22 @@ describe('pendenciasLocais', () => {
       pendenciasLocais(
         'coifa',
         { ...comum, checklist },
-        coifas.map((c) => ({ ...c, sujidade: 'B' })),
+        coifas.map((c) => ({ ...c, sujidade: 'B', quantidade_telas: 0 })),
       ),
     ).toEqual([])
+    // Telas retiradas "Sim": tem que dizer quantas. "Não" não pede nada.
+    const comTelas = (telas_retiradas: { sim?: boolean; quantidade?: number }) =>
+      pendenciasLocais(
+        'coifa',
+        { ...comum, checklist: { ...checklist, telas_retiradas } },
+        coifas.map((c) => ({ ...c, sujidade: 'B', quantidade_telas: 4 })),
+      )
+    expect(comTelas({ sim: true })).toEqual(['quantidade de telas retiradas'])
+    expect(comTelas({ sim: true, quantidade: 0 })).toEqual(['quantidade de telas retiradas'])
+    expect(comTelas({ sim: true, quantidade: 6 })).toEqual([])
+    expect(comTelas({ sim: false })).toEqual([])
+    expect(etapaDaPendencia('quantidade de telas retiradas')).toBe('Telas e fotos depois')
+    expect(etapaDaPendencia('quantidade de telas de: Coifa do fogão')).toBe('Coifas')
   })
 
   it('bebedouro: preventivo/corretivo, limpeza de cada um e conferência', () => {
