@@ -12,7 +12,7 @@ export function AlternarPlanilha() {
   return (
     <nav
       aria-label="Planilhas"
-      className="mb-4 flex w-fit rounded-xl border border-borda bg-white p-1"
+      className="mb-4 flex w-fit max-w-full overflow-x-auto rounded-xl border border-borda bg-white p-1"
     >
       {OPCOES.map((o) => (
         <NavLink

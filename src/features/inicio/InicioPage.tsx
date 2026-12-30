@@ -32,7 +32,7 @@ export function InicioPage() {
     <>
       <PageHeader titulo={`Olá, ${primeiroNome}!`} />
       <BuscaRapida />
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         {acessoTotal && <ResumoFinanceiro />}
         {perfil.papel === 'vendedor' && <MinhaComissao />}
         <Avisos />
