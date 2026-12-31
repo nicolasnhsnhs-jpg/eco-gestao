@@ -136,7 +136,7 @@ export function valorPorAliquota(base: number, aliquota: number | null): number 
   return aliquota != null && base > 0 ? Math.round(base * aliquota) / 100 : null
 }
 
-type DadosRetencao = {
+export type DadosRetencao = {
   iss_retido: boolean
   aliquota_iss: number | null
   valor_servico: number

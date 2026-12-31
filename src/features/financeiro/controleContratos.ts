@@ -1,6 +1,6 @@
 import type { Celula, PlanilhaXlsx } from '@/lib/xlsx'
 
-import { retencoes, substituidaPela, textoSubstituida } from './notas'
+import { retencoes, substituidaPela, textoSubstituida, type DadosRetencao } from './notas'
 import { siglasDoServico } from './planilhaFaturamento'
 
 /*
@@ -139,7 +139,7 @@ const pct = (valor: number, bruto: number) => {
  * As retenções da nota como o financeiro escreve ao lado do nome: "INSS 11%", os
  * federais juntos (PIS/COFINS/CSLL + IR: "4,65%", "5,65%") e "ISS 2%". Sem retenção: "".
  */
-export function impostosDaNota(n: NotaDoControle): string {
+export function impostosDaNota(n: DadosRetencao): string {
   const bruto = Number(n.valor_servico)
   if (!(bruto > 0)) return ''
   const r = retencoes(n)
@@ -153,7 +153,7 @@ export function impostosDaNota(n: NotaDoControle): string {
 }
 
 /** Líquido da nota: o valor menos o que o tomador retém. */
-export function liquidoDaNota(n: NotaDoControle): number {
+export function liquidoDaNota(n: DadosRetencao): number {
   const r = retencoes(n)
   const total = r.inss + r.iss + r.pis + r.cofins + r.csll + r.irrf
   return Math.round((Number(n.valor_servico) - total) * 100) / 100

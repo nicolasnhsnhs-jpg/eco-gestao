@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils'
 
 import { AntecipacaoModal } from './AntecipacaoModal'
 import { totalBruto } from './antecipacao'
+import { impostosDaNota, liquidoDaNota } from './controleContratos'
 import {
   aceitaBoletoEmLote,
   contaParaAntecipar,
@@ -452,8 +453,17 @@ export function NotasFiscaisPage() {
               <strong className="text-verde">{formatarReais(somar(avulsas))}</strong>
             </span>
             <span>
-              Total: <strong>{formatarReais(somar(queContam))}</strong>
+              {nosRascunhos ? 'Total bruto' : 'Total'}:{' '}
+              <strong>{formatarReais(somar(queContam))}</strong>
             </span>
+            {nosRascunhos && (
+              <span>
+                Total líquido:{' '}
+                <strong className="text-verde">
+                  {formatarReais(queContam.reduce((s, n) => s + liquidoDaNota(n), 0))}
+                </strong>
+              </span>
+            )}
           </div>
         </>
       )}
@@ -560,11 +570,29 @@ export function LinhaNota({
           )}
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
-          <strong className="text-sm">
-            {formatarReais(
-              antecipacao ? (contaParaAntecipar(n)?.valor ?? n.valor_servico) : n.valor_servico,
-            )}
-          </strong>
+          {rascunho ? (
+            // No rascunho, bruto e líquido juntos: dá para conferir sem abrir a nota.
+            <div className="text-right text-sm">
+              <p>
+                <span className="text-texto-suave">Bruto</span>{' '}
+                <strong>{formatarReais(n.valor_servico)}</strong>
+              </p>
+              <p>
+                <span className="text-texto-suave">Líquido</span>{' '}
+                <strong className="text-verde">{formatarReais(liquidoDaNota(n))}</strong>
+              </p>
+              <p className="text-xs text-texto-suave">{impostosDaNota(n) || 'sem retenção'}</p>
+              {n.iss_retido && !n.aliquota_iss && (
+                <p className="text-xs font-semibold text-alerta">ISS retido sem alíquota</p>
+              )}
+            </div>
+          ) : (
+            <strong className="text-sm">
+              {formatarReais(
+                antecipacao ? (contaParaAntecipar(n)?.valor ?? n.valor_servico) : n.valor_servico,
+              )}
+            </strong>
+          )}
           <span className="flex gap-1">
             {substituida !== null ? (
               <Etiqueta cor="cinza">{textoSubstituida(substituida)}</Etiqueta>
