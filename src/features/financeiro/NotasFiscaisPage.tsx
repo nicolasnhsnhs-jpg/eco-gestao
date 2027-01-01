@@ -1,4 +1,14 @@
-import { CircleCheck, FileText, HandCoins, Landmark, Plus, Search, Send, X } from 'lucide-react'
+import {
+  CircleCheck,
+  FileCheck,
+  FileText,
+  HandCoins,
+  Landmark,
+  Plus,
+  Search,
+  Send,
+  X,
+} from 'lucide-react'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 
@@ -801,6 +811,7 @@ function MarcarTodas({
 /**
  * Barra acima da lista de rascunhos: marca todas e emite as marcadas, uma a uma. Nas notas
  * por boleto, dá para escolher o banco: o boleto sai junto na emissão e vai no mesmo e-mail.
+ * "Só emitir" para antes do boleto e do e-mail: o financeiro anexa o boleto e envia depois.
  */
 function EmitirMarcadas({
   lista,
@@ -817,12 +828,13 @@ function EmitirMarcadas({
   const ligados = BANCOS_DA_UNIDADE.filter((b) => config.data?.ambiente[b] === 'producao')
   // "" = como está em cada nota; "sem" = nenhuma gera boleto; ou o banco de todas.
   const [boleto, setBoleto] = useState<'' | 'sem' | BancoBoleto>('')
+  const [soEmitiu, setSoEmitiu] = useState(false)
   const { progresso, rodando, rodar } = useLote()
   const escolhidas = lista.filter((n) => marcadas.has(n.id))
   const porBoleto = escolhidas.filter((n) => n.forma_pagamento === 'boleto')
   const conferidas = lista.filter((n) => n.conferida_em)
 
-  async function emitirTodas() {
+  async function emitirTodas(enviar: boolean) {
     const semConferir = escolhidas.filter((n) => !n.conferida_em).length
     const falta = semConferir
       ? ` Atenção: ${semConferir} ainda não foram marcadas como conferidas.`
@@ -833,15 +845,18 @@ function EmitirMarcadas({
         : ''
     if (
       !window.confirm(
-        `Emitir ${escolhidas.length} nota(s) agora? Elas vão para o Sistema Nacional NFS-e e o PDF segue a cada cliente.${comBoleto}${falta}`,
+        enviar
+          ? `Emitir e ENVIAR ${escolhidas.length} nota(s) agora? Elas vão para o Sistema Nacional NFS-e e o PDF segue a cada cliente.${comBoleto}${falta}`
+          : `Só emitir ${escolhidas.length} nota(s) agora? Elas vão para o Sistema Nacional NFS-e, mas nada é enviado aos clientes e nenhum boleto é gerado. Depois anexe o boleto em cada nota e clique em Enviar.${falta}`,
       )
     )
       return
+    setSoEmitiu(!enviar)
     // Uma de cada vez: a Sefin recusa pedidos demais seguidos.
     await rodar(escolhidas, async (n) => {
-      if (boleto && n.forma_pagamento === 'boleto')
+      if (enviar && boleto && n.forma_pagamento === 'boleto')
         await preparar.mutateAsync({ notaId: n.id, banco: boleto === 'sem' ? null : boleto })
-      return textoEmissao(await emitir.mutateAsync(n.id))
+      return textoEmissao(await emitir.mutateAsync({ notaId: n.id, enviar }))
     })
     aoMarcar(new Set())
   }
@@ -879,18 +894,35 @@ function EmitirMarcadas({
               <option value="sem">Sem boleto (gerar depois)</option>
             </Select>
           )}
-          <Button disabled={rodando || escolhidas.length === 0} onClick={() => void emitirTodas()}>
-            <Send className="size-4" aria-hidden />
-            {rodando
+          <Button
+            variante="secundario"
+            disabled={rodando || escolhidas.length === 0}
+            onClick={() => void emitirTodas(false)}
+          >
+            <FileCheck className="size-4" aria-hidden />
+            {rodando && soEmitiu
               ? `Emitindo ${progresso!.feitas + 1} de ${progresso!.total}…`
-              : `Emitir marcadas (${escolhidas.length})`}
+              : `Só emitir (${escolhidas.length})`}
+          </Button>
+          <Button
+            disabled={rodando || escolhidas.length === 0}
+            onClick={() => void emitirTodas(true)}
+          >
+            <Send className="size-4" aria-hidden />
+            {rodando && !soEmitiu
+              ? `Emitindo ${progresso!.feitas + 1} de ${progresso!.total}…`
+              : `Emitir e enviar (${escolhidas.length})`}
           </Button>
         </div>
       </div>
+      <p className="text-sm text-texto-suave">
+        <strong>Só emitir</strong>: não manda nada ao cliente nem gera boleto. Depois anexe o boleto
+        na nota e clique em Enviar.
+      </p>
       <ProgressoLote
         progresso={progresso}
         rodando={rodando}
-        feito="emitida(s)"
+        feito={soEmitiu ? 'emitida(s), sem enviar ao cliente' : 'emitida(s)'}
         seErro="As que deram erro continuam na lista como rascunho."
       />
     </Card>
